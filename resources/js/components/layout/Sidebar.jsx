@@ -3,11 +3,13 @@ import { X } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import { BrandLockup } from '@/components/layout/Brand';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useNavBadges } from '@/hooks/useNavBadges';
 import { useWorkspace } from '@/hooks/useWorkspace';
 
 export default function Sidebar({ nav, base, workspace, section, onClose }) {
-    const { page, navBadges } = useWorkspace();
+    const { page } = useWorkspace();
     const { can } = usePermissions();
+    const navBadges = useNavBadges(section === 'admin' && can('upwork.manage'));
 
     return (
         <aside className="sidebar">
@@ -22,7 +24,7 @@ export default function Sidebar({ nav, base, workspace, section, onClose }) {
                     }
 
                     const isActive = (active || [slug]).includes(page);
-                    // Counts come from the server (bootstrap navBadges), never computed here.
+                    // Counts come from the server (/admin/api/nav-badges), never computed here.
                     const count = badge ? Number(navBadges?.[badge] || 0) : 0;
 
                     return (

@@ -8,6 +8,7 @@ import LoadingState from '@/components/ui/LoadingState';
 import StatsGrid from '@/components/ui/StatsGrid';
 import PageHeader from '@/components/layout/PageHeader';
 import { getDatabaseStatus, rollbackLastBatch, rollbackMigration, runPendingMigrations, runSeeder } from '@/api/adminDatabase';
+import { useAuth } from '@/hooks/useAuth';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import ConsoleOutput from '@/pages/admin/database/components/ConsoleOutput';
 import MigrationTable from '@/pages/admin/database/components/MigrationTable';
@@ -23,6 +24,8 @@ import '@/../css/admin-database.css';
  */
 export default function AdminDatabase() {
     const { formatDateTime } = useDateFormatter();
+    // Set when another admin page redirected here because migrations are pending.
+    const { status: redirectNotice } = useAuth();
     const [status, setStatus] = useState(null);
     const [loadError, setLoadError] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -100,6 +103,10 @@ export default function AdminDatabase() {
                     <TriangleAlert size={18} aria-hidden="true" />
                     <p>This is the live database. Back it up before running migrations. Rollbacks and seeders are disabled in production.</p>
                 </div>
+            ) : null}
+
+            {redirectNotice && status.totals.pending > 0 ? (
+                <div className="db-banner" role="status"><p>{redirectNotice}</p></div>
             ) : null}
 
             {status.running && !busy ? (

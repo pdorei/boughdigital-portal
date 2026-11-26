@@ -11,7 +11,7 @@ use App\Models\ClientDocument;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Services\Database\DatabaseMaintenanceService;
+use App\Services\Database\PendingMigrations;
 use App\Services\Storage\StorageSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,7 +45,7 @@ class AdminPageController extends PortalPageController
 
         // "The database is N updates behind the code" banner (Super Admins only: this controller is behind the admin gate).
         if ($page === 'dashboard') {
-            $pageData['pending_migrations'] = rescue(fn () => app(DatabaseMaintenanceService::class)->pendingCount(), 0, report: false);
+            $pageData['pending_migrations'] = app(PendingMigrations::class)->count() ?? 0;
         }
 
         return $this->render($page, 'admin', $pageData);

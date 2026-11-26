@@ -30,7 +30,6 @@ use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\DateTime\DateTimePreferenceService;
-use App\Services\Upwork\UpworkOverviewService;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\View\View;
 
@@ -57,7 +56,6 @@ class PortalComposer
             'user' => $user ? $this->user($user) : null,
             'workspace' => $workspace ? $this->workspace($workspace) : null,
             'abilities' => $user ? $this->abilities($user, $workspace, $data['section'] ?? null) : [],
-            'navBadges' => $user && ($data['section'] ?? null) === 'admin' && $user->can('manage-upwork') ? $this->adminBadges() : [],
             'options' => $this->options(),
             'datePreferences' => $this->dates->resolveWithSources($user, $workspace),
             'datePreferenceOptions' => $this->dates->options($user, $workspace),
@@ -127,18 +125,6 @@ class PortalComposer
             'settings.update' => $user->can('updateSettings', $workspace),
             'activity.view' => $user->can('viewActivity', $workspace),
         ];
-    }
-
-    /**
-     * Sidebar counts, computed here so React never derives them.
-     *
-     * @return array<string, int>
-     */
-    private function adminBadges(): array
-    {
-        $badges = app(UpworkOverviewService::class)->badges();
-
-        return ['upwork-review' => $badges['review'], 'upwork-proposals' => $badges['proposals']];
     }
 
     private function options(): array

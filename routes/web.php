@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\Api\DatabaseController;
+use App\Http\Controllers\Admin\Api\NavBadgeController;
 use App\Http\Controllers\Admin\Api\PlatformConnectionController;
 use App\Http\Controllers\Admin\Api\PlatformController;
 use App\Http\Controllers\Admin\Api\StorageSettingsController;
@@ -41,7 +42,7 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->name('logout');
 
 Route::prefix('admin')
-    ->middleware(['auth', 'can:create,App\Models\Workspace'])
+    ->middleware(['auth', 'can:create,App\Models\Workspace', 'admin.migrations'])
     ->group(function (): void {
         Route::redirect('/', '/admin/dashboard');
 
@@ -63,6 +64,8 @@ Route::prefix('admin')
             Route::get('/upwork/{page}', [UpworkPageController::class, 'page'])
                 ->whereIn('page', ['overview', 'review', 'proposals', 'jobs', 'automation'])
                 ->name('admin.upwork.page');
+
+            Route::get('/api/nav-badges', NavBadgeController::class)->name('admin.api.nav-badges');
 
             Route::prefix('/api/upwork')->name('admin.api.upwork.')->group(function (): void {
                 Route::get('/overview', [UpworkOverviewController::class, 'show'])->name('overview');

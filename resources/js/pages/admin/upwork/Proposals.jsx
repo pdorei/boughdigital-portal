@@ -13,6 +13,7 @@ import Toast from '@/components/ui/Toast';
 import PageHeader from '@/components/layout/PageHeader';
 import { approveUpworkProposal, getUpworkProposals, rejectUpworkProposal } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
+import { refreshNavBadges } from '@/hooks/useNavBadges';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import ProposalDrawer from '@/pages/admin/upwork/components/ProposalDrawer';
@@ -49,6 +50,7 @@ export default function UpworkProposals() {
         url.searchParams.delete('proposal');
         window.history.replaceState(null, '', url);
         list.reload();
+        refreshNavBadges();
     }
 
     async function act(action, successMessage) {
@@ -57,6 +59,7 @@ export default function UpworkProposals() {
             const response = await action();
             setMessage(response.message || successMessage);
             list.reload();
+            refreshNavBadges();
         } catch (apiError) {
             const firstError = Object.values(apiError.errors || {})[0]?.[0];
             setError(firstError || apiError.message);

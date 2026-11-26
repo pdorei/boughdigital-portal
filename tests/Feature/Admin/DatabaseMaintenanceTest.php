@@ -446,14 +446,15 @@ class DatabaseMaintenanceTest extends TestCase
 
     // Dashboard and navigation --------------------------------------------------
 
-    public function test_dashboard_banner_count_is_for_super_admins(): void
+    public function test_pending_migrations_send_super_admins_to_the_database_page(): void
     {
         $this->useFixture('probe');
 
+        // The dashboard no longer loads with a banner: pending migrations redirect here first.
         $this->actingAs($this->superAdmin())
             ->get('/admin/dashboard')
-            ->assertOk()
-            ->assertViewHas('pageData', fn (array $pageData) => $pageData['pending_migrations'] === 1);
+            ->assertRedirect('/admin/database')
+            ->assertSessionHas('status', '1 pending migration — run them to finish the update.');
 
         $this->actingAs($this->workspaceUser(UserRole::Admin))->get('/admin/dashboard')->assertForbidden();
     }

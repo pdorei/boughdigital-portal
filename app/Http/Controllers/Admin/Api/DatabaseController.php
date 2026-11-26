@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\Database\RunSeederRequest;
 use App\Services\Database\DatabaseMaintenanceService;
 use App\Services\Database\DatabaseOperationRefused;
 use App\Services\Database\MaintenanceResult;
+use App\Services\Database\PendingMigrations;
 use Closure;
 use Illuminate\Http\JsonResponse;
 
@@ -69,6 +70,8 @@ class DatabaseController extends Controller
         try {
             $result = $operation();
         } catch (DatabaseOperationRefused $refused) {
+            app(PendingMigrations::class)->forget();
+
             return response()->json([
                 'message' => $refused->getMessage(),
                 'reason' => $refused->reason,
@@ -76,6 +79,9 @@ class DatabaseController extends Controller
                 'state' => $this->maintenance->status(),
             ], $refused->status);
         }
+
+        // MigrationsEnded also clears it; this covers a failed or partial run.
+        app(PendingMigrations::class)->forget();
 
         return response()->json(['data' => [
             ...$result->toArray(),

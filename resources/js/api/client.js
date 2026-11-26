@@ -18,6 +18,7 @@ export function readableApiError(status) {
     if (status === 404) return 'The requested record could not be found.';
     if (status === 419) return 'This page has expired. Refresh the page and try again.';
     if (status === 422) return 'Please review the highlighted fields.';
+    if (status === 503) return 'The portal is being updated, please try again in a few minutes.';
     if (status >= 500) return 'The server could not complete the request.';
 
     return 'The request could not be completed.';
@@ -53,7 +54,8 @@ export async function request(path, options = {}) {
 
     if (!response.ok) {
         // Validation messages from Laravel are specific; other statuses get a consistent message.
-        const message = response.status === 422 && payload?.message ? payload.message : readableApiError(response.status);
+        // 409 (e.g. migrations pending) and 503 (portal updating) also carry a useful message.
+        const message = [409, 422, 503].includes(response.status) && payload?.message ? payload.message : readableApiError(response.status);
 
         throw new ApiError(message, response, payload);
     }

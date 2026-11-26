@@ -25,11 +25,15 @@ use App\Policies\TaskPolicy;
 use App\Policies\UpworkPolicy;
 use App\Policies\UserPolicy;
 use App\Policies\WorkspacePolicy;
+use App\Services\Database\PendingMigrations;
 use App\Services\Upwork\Client\FakeUpworkClient;
 use App\Services\Upwork\Client\GraphqlUpworkClient;
 use App\Services\Upwork\Client\UpworkClient;
+use App\Services\Upwork\UpworkSchema;
 use App\Support\Tenancy\TenantContext;
 use App\View\Composers\PortalComposer;
+use Illuminate\Database\Events\MigrationsEnded;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -39,6 +43,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
+        $this->app->scoped(PendingMigrations::class);
+        $this->app->scoped(UpworkSchema::class);
 
         // The real API is used only when explicitly configured; fixtures otherwise.
         $this->app->bind(UpworkClient::class, fn ($app) => config('upwork.driver') === 'graphql'
@@ -49,6 +55,9 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         View::composer('welcome', PortalComposer::class);
+
+        // Any migrate or rollback (Admin > Database or artisan) refreshes the pending count.
+        Event::listen(MigrationsEnded::class, fn () => $this->app->make(PendingMigrations::class)->forget());
 
         Gate::policy(Workspace::class, WorkspacePolicy::class);
         Gate::policy(Client::class, ClientPolicy::class);

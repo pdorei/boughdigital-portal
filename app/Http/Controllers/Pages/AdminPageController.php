@@ -11,6 +11,7 @@ use App\Models\ClientDocument;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Database\DatabaseMaintenanceService;
 use App\Services\Storage\StorageSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -40,6 +41,11 @@ class AdminPageController extends PortalPageController
 
         if ($page === 'settings') {
             $pageData['storage_settings'] = app(StorageSettingsService::class)->publicSettings();
+        }
+
+        // "The database is N updates behind the code" banner (Super Admins only: this controller is behind the admin gate).
+        if ($page === 'dashboard') {
+            $pageData['pending_migrations'] = rescue(fn () => app(DatabaseMaintenanceService::class)->pendingCount(), 0, report: false);
         }
 
         return $this->render($page, 'admin', $pageData);

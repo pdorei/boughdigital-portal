@@ -1,0 +1,249 @@
+/* Admin › Database page and the dashboard pending-migrations banner. */
+
+.db-banner,
+.db-live-warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    border: 1px solid rgba(178, 106, 0, 0.3);
+    border-radius: var(--radius);
+    background: #fff8eb;
+    padding: 12px 14px;
+    color: var(--brand-warning);
+    font-size: 0.9rem;
+}
+
+.db-banner p,
+.db-live-warning p {
+    flex: 1 1 260px;
+    margin: 0;
+}
+
+.db-live-warning {
+    border-color: rgba(180, 35, 24, 0.3);
+    background: #fef3f2;
+    color: var(--brand-danger);
+}
+
+.db-console {
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--brand-navy);
+    color: #d6dde2;
+}
+
+.db-console-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 9px 14px;
+}
+
+.db-console-command {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+.db-console-command svg {
+    flex: 0 0 auto;
+    color: var(--brand-green);
+}
+
+.db-console-badge {
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.db-console-badge.is-ok {
+    background: var(--brand-green);
+    color: var(--brand-navy);
+}
+
+.db-console-badge.is-failed {
+    background: var(--brand-danger);
+    color: #fff;
+}
+
+.db-console-output {
+    max-height: 18rem;
+    margin: 0;
+    overflow: auto;
+    padding: 12px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.db-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+/* Let wide tables scroll inside their card instead of widening the page. */
+.db-layout > * {
+    min-width: 0;
+}
+
+/* Side by side only when the migrations table still fits without scrolling. */
+@media (min-width: 1600px) {
+    .db-layout {
+        grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+        align-items: start;
+    }
+}
+
+.db-migration-name {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.db-migration-name code,
+.db-review-list code,
+.db-seeder-text code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+/* Keeps the visually hidden "Actions" header label inside the scroll area on phones. */
+.db-migration-table .table-wrap {
+    position: relative;
+}
+
+.db-migration-table .data-table td {
+    vertical-align: top;
+}
+
+.db-problem {
+    color: var(--brand-danger);
+    font-size: 0.8rem;
+}
+
+.db-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--brand-muted);
+    font-size: 0.82rem;
+}
+
+.db-seeders {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.db-seeders li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-top: 1px solid var(--brand-border);
+    padding: 12px 16px;
+}
+
+.db-seeders li:first-child {
+    border-top: 0;
+}
+
+.db-seeder-icon {
+    display: grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: var(--radius);
+    background: var(--brand-green-soft);
+    color: var(--brand-green-dark);
+}
+
+.db-seeder-text {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+}
+
+.db-seeder-text strong {
+    color: var(--brand-navy);
+    font-size: 0.9rem;
+}
+
+.db-seeder-text code {
+    color: var(--brand-muted);
+}
+
+.db-card-note {
+    margin: 0;
+    border-top: 1px solid var(--brand-border);
+    padding: 10px 16px;
+    color: var(--brand-muted);
+    font-size: 0.82rem;
+}
+
+.db-review-list {
+    display: grid;
+    max-height: 16rem;
+    gap: 8px;
+    margin: 0;
+    overflow: auto;
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius);
+    padding: 10px 10px 10px 32px;
+}
+
+.db-review-list li {
+    display: grid;
+    gap: 3px;
+}
+
+.db-inline-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0;
+    color: var(--brand-warning);
+    font-size: 0.86rem;
+}
+
+.db-inline-warning svg {
+    flex: 0 0 auto;
+    margin-top: 2px;
+}
+
+.db-typed-confirm {
+    display: grid;
+    gap: 8px;
+}
+
+.db-typed-confirm label {
+    color: var(--brand-charcoal);
+    font-size: 0.88rem;
+}
+
+.db-typed-confirm code {
+    border-radius: 4px;
+    background: var(--brand-bg-soft);
+    padding: 1px 5px;
+    font-size: 0.82rem;
+    overflow-wrap: anywhere;
+}
+
+.db-refusal ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}

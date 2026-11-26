@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\Api\DatabaseController;
 use App\Http\Controllers\Admin\Api\PlatformConnectionController;
 use App\Http\Controllers\Admin\Api\PlatformController;
 use App\Http\Controllers\Admin\Api\StorageSettingsController;
@@ -94,6 +95,8 @@ Route::prefix('admin')
                 ->whereIn('provider', ['upwork', 'anthropic'])
                 ->name('admin.api.connections.disconnect');
         });
+        // Admin › Database: migrations and seeders (Super Admin only, see DatabaseMaintenanceService).
+        Route::get('/database', [AdminPageController::class, 'page'])->defaults('page', 'database')->middleware('can:manage-database')->name('admin.database');
 
         Route::get('/workspaces/create', [AdminPageController::class, 'createWorkspace'])->name('admin.workspaces.create');
         Route::get('/workspaces/{workspace}', [AdminPageController::class, 'showWorkspace'])->name('admin.workspaces.show');
@@ -117,6 +120,14 @@ Route::prefix('admin')
         Route::get('/api/storage-settings', [StorageSettingsController::class, 'show'])->name('admin.api.storage-settings.show');
         Route::patch('/api/storage-settings', [StorageSettingsController::class, 'update'])->name('admin.api.storage-settings.update');
         Route::post('/api/storage-settings/test', [StorageSettingsController::class, 'test'])->name('admin.api.storage-settings.test');
+
+        Route::middleware('can:manage-database')->controller(DatabaseController::class)->group(function (): void {
+            Route::get('/api/database', 'show')->name('admin.api.database.show');
+            Route::post('/api/database/migrate', 'migrate')->name('admin.api.database.migrate');
+            Route::post('/api/database/rollback', 'rollback')->name('admin.api.database.rollback');
+            Route::post('/api/database/rollback-migration', 'rollbackMigration')->name('admin.api.database.rollback-migration');
+            Route::post('/api/database/seed', 'seed')->name('admin.api.database.seed');
+        });
 
         Route::post('/profile', [ProfileController::class, 'update'])->name('admin.profile.update');
         Route::post('/profile/date-time', [UserDateTimePreferenceController::class, 'update'])->name('admin.profile.date-time');

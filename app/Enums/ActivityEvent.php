@@ -77,6 +77,14 @@ enum ActivityEvent: string
     case UpworkProposalRejected = 'upwork.proposal_rejected';
     case UpworkProposalSent = 'upwork.proposal_sent';
     case PlatformIntegrationUpdated = 'platform_integration.updated';
+    case DatabaseMigrated = 'database.migrated';
+    case DatabaseMigrationFailed = 'database.migration_failed';
+    case DatabaseBatchRolledBack = 'database.batch_rolled_back';
+    case DatabaseMigrationRolledBack = 'database.migration_rolled_back';
+    case DatabaseRollbackFailed = 'database.rollback_failed';
+    case DatabaseSeeded = 'database.seeded';
+    case DatabaseSeedFailed = 'database.seed_failed';
+    case DatabaseOperationRefused = 'database.operation_refused';
 
     public function label(): string
     {
@@ -103,6 +111,14 @@ enum ActivityEvent: string
             self::UpworkProposalRejected => 'Rejected an Upwork proposal',
             self::UpworkProposalSent => 'Marked an Upwork proposal as sent',
             self::PlatformIntegrationUpdated => 'Updated a platform connection',
+            self::DatabaseMigrated => 'Ran pending migrations',
+            self::DatabaseMigrationFailed => 'Running migrations failed',
+            self::DatabaseBatchRolledBack => 'Rolled back a migration batch',
+            self::DatabaseMigrationRolledBack => 'Rolled back a migration',
+            self::DatabaseRollbackFailed => 'Rolling back failed',
+            self::DatabaseSeeded => 'Ran a seeder',
+            self::DatabaseSeedFailed => 'Running a seeder failed',
+            self::DatabaseOperationRefused => 'Database operation refused',
             default => Str::of($this->value)->replace(['.', '_'], ' ')->ucfirst()->toString(),
         };
     }

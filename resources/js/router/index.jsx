@@ -2,6 +2,7 @@ import React from 'react';
 import AdminActivity from '@/pages/admin/Activity';
 import AdminClients from '@/pages/admin/Clients';
 import AdminDashboard from '@/pages/admin/Dashboard';
+import AdminDatabase from '@/pages/admin/Database';
 import AdminDocuments from '@/pages/admin/Documents';
 import AdminIntegrations from '@/pages/admin/Integrations';
 import AdminMcp from '@/pages/admin/Mcp';
@@ -76,6 +77,7 @@ const ADMIN_PAGES = {
     'upwork-proposals': UpworkProposals,
     'upwork-jobs': UpworkJobs,
     'upwork-automation': UpworkAutomation,
+    database: AdminDatabase,
     profile: AdminProfile,
 };
 

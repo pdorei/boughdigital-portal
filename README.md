@@ -60,6 +60,51 @@ Create the first production super admin without hard-coded credentials:
 php artisan bough:create-super-admin admin@example.com "Admin Name"
 ```
 
+## Super Admin Access
+
+Super Admin is the platform-level role (`users.role = super_admin`). A Super Admin:
+
+- has no workspace (`users.workspace_id` is `NULL`)
+- must be active (`users.is_active = true`)
+- lands on `/admin/dashboard` after signing in at `/login`, and is the only role that can manage `/admin/workspaces` and platform users
+
+### Check who has Super Admin access
+
+Read-only, safe to run against any database:
+
+```bash
+php artisan tinker --execute="App\Models\User::where('role', 'super_admin')->get(['id', 'name', 'email', 'workspace_id', 'is_active', 'last_login'])->each(fn (\$u) => print(json_encode(\$u).PHP_EOL));" < /dev/null
+```
+
+Check one account:
+
+```bash
+php artisan tinker --execute="echo json_encode(App\Models\User::where('email', 'you@example.com')->first(['id', 'email', 'role', 'workspace_id', 'is_active']));" < /dev/null
+```
+
+The account has working Super Admin access when the result shows `"role":"super_admin"`, `"workspace_id":null` and `"is_active":true`. `null` means no user has that email.
+
+### Grant or restore Super Admin access
+
+```bash
+php artisan bough:create-super-admin you@example.com "Your Name"
+```
+
+The command asks for a password (at least 12 characters) and never stores it in shell history. It creates the account, or updates the existing one with that email.
+
+Updating an existing account **resets its password, makes it Super Admin, removes it from its workspace and reactivates it**. Check the email first (see above) so you don't promote a workspace user by mistake.
+
+On a fresh copy of the portal (no `.env`), the web installer at `/install` creates the first Super Admin instead.
+
+### If sign-in doesn't reach `/admin/dashboard`
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| "These credentials do not match" | Wrong password, no user with that email, or the account is deactivated (`is_active = false`); all three show the same message | Check the account, then run `bough:create-super-admin` for that email to set a new password and reactivate it |
+| Lands on a workspace dashboard, or `/admin` is refused | Role is not `super_admin` | Check the account, then run `bough:create-super-admin` for that email |
+
+Never put real Super Admin emails or passwords in this README, `.env.example` or seeders.
+
 ## URLs
 
 - Login: `/login`

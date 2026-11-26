@@ -52,5 +52,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Article::class, ArticlePolicy::class);
         Gate::policy(Task::class, TaskPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
+
+        // Admin › Database: running migrations, rollbacks and seeders.
+        Gate::define('manage-database', fn (User $user): bool => $user->isSuperAdmin());
     }
 }

@@ -5,6 +5,7 @@ import {
     CheckCircle2,
     ClipboardList,
     Database,
+    DatabaseZap,
     FileText,
     LayoutDashboard,
     Mail,
@@ -44,4 +45,5 @@ export const ADMIN_NAV_ITEMS = [
     { slug: 'activity', label: 'Activity', icon: Activity },
     { type: 'section', label: 'Configuration' },
     { slug: 'system', label: 'System', icon: Settings },
+    { slug: 'database', label: 'Database', icon: DatabaseZap },
 ];

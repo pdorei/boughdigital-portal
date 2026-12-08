@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\Api\DatabaseController;
 use App\Http\Controllers\Admin\Api\PlatformConnectionController;
 use App\Http\Controllers\Admin\Api\PlatformController;
 use App\Http\Controllers\Admin\Api\StorageSettingsController;
@@ -54,6 +55,12 @@ Route::prefix('admin')
         Route::redirect('/settings/storage', '/admin/settings')->name('admin.settings.storage');
         Route::get('/connections', [AdminPageController::class, 'page'])->defaults('page', 'connections')
             ->middleware('can:manage-platform-settings')->name('admin.connections');
+
+        Route::middleware('can:manage-database')->group(function (): void {
+            Route::get('/database', [AdminPageController::class, 'page'])->defaults('page', 'database')->name('admin.database');
+            Route::get('/api/database', [DatabaseController::class, 'show'])->name('admin.api.database.show');
+            Route::post('/api/database/migrate', [DatabaseController::class, 'migrate'])->name('admin.api.database.migrate');
+        });
 
         // Upwork proposal automation (Super Admin only, no workspace).
         Route::middleware('can:manage-upwork')->group(function (): void {

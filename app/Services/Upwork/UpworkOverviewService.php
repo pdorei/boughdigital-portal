@@ -13,8 +13,7 @@ use App\Services\Anthropic\ClaudeClient;
 use App\Services\Integrations\PlatformIntegrationService;
 
 /**
- * Counts for the Upwork overview and the sidebar badges. "Today" uses the
- * business timezone (config upwork.timezone), not the viewer's.
+ * Counts for the Upwork overview. "Today" uses the configured business timezone.
  */
 class UpworkOverviewService
 {
@@ -26,17 +25,6 @@ class UpworkOverviewService
     ) {}
 
     /**
-     * @return array{review: int, proposals: int}
-     */
-    public function badges(): array
-    {
-        return [
-            'review' => UpworkJob::query()->where('status', UpworkJobStatus::Review)->count(),
-            'proposals' => UpworkProposal::query()->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved])->count(),
-        ];
-    }
-
-    /**
      * @return array<string, mixed>
      */
     public function summary(): array
@@ -45,7 +33,6 @@ class UpworkOverviewService
         $startOfDay = now(config('upwork.timezone'))->startOfDay()->utc();
         $runsToday = UpworkRun::query()->where('started_at', '>=', $startOfDay);
         $lastRun = UpworkRun::query()->latest('started_at')->first();
-        $badges = $this->badges();
 
         return [
             'stats' => [
@@ -53,8 +40,8 @@ class UpworkOverviewService
                 'runs_today' => (clone $runsToday)->count(),
                 'errors_today' => (clone $runsToday)->whereIn('status', [UpworkRunStatus::Failed, UpworkRunStatus::RateLimited])->count(),
                 'api_calls_today' => (int) (clone $runsToday)->sum('api_calls'),
-                'awaiting_review' => $badges['review'],
-                'open_proposals' => $badges['proposals'],
+                'awaiting_review' => UpworkJob::query()->where('status', UpworkJobStatus::Review)->count(),
+                'open_proposals' => UpworkProposal::query()->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved])->count(),
                 'sent_today' => UpworkProposal::query()->where('status', UpworkProposalStatus::Sent)->where('sent_at', '>=', $startOfDay)->count(),
                 'connects_used_today' => $this->proposals->connectsUsedToday(),
             ],

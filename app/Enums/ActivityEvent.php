@@ -77,6 +77,8 @@ enum ActivityEvent: string
     case UpworkProposalRejected = 'upwork.proposal_rejected';
     case UpworkProposalSent = 'upwork.proposal_sent';
     case PlatformIntegrationUpdated = 'platform_integration.updated';
+    case DatabaseMigrated = 'database.migrated';
+    case DatabaseMigrationFailed = 'database.migration_failed';
 
     public function label(): string
     {
@@ -103,6 +105,8 @@ enum ActivityEvent: string
             self::UpworkProposalRejected => 'Rejected an Upwork proposal',
             self::UpworkProposalSent => 'Marked an Upwork proposal as sent',
             self::PlatformIntegrationUpdated => 'Updated a platform connection',
+            self::DatabaseMigrated => 'Ran pending migrations',
+            self::DatabaseMigrationFailed => 'Running migrations failed',
             default => Str::of($this->value)->replace(['.', '_'], ' ')->ucfirst()->toString(),
         };
     }

@@ -65,5 +65,6 @@ class AppServiceProvider extends ServiceProvider
         // Upwork automation and platform settings are Super Admin only.
         Gate::define('manage-upwork', [UpworkPolicy::class, 'manage']);
         Gate::define('manage-platform-settings', [UpworkPolicy::class, 'manageSettings']);
+        Gate::define('manage-database', fn (User $user): bool => $user->isSuperAdmin() && $user->is_active);
     }
 }

@@ -42,6 +42,8 @@ For normal migration updates, run:
 php artisan migrate
 ```
 
+After a production upload finishes, sign in as a Super Admin and open **Configuration → Database**. Refresh the status, review the pending Laravel migration files, then select **Run pending migrations** and confirm the upload is complete.
+
 For non-destructive seed updates, run:
 
 ```bash

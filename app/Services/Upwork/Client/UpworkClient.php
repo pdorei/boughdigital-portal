@@ -31,4 +31,13 @@ interface UpworkClient
      * @throws UpworkRateLimitedException|UpworkAuthenticationException|UpworkApiException
      */
     public function jobDetails(string $postingId): ?UpworkJobDetails;
+
+    /**
+     * Errors that came back alongside usable data since the last call (the
+     * data was kept). Callers record them so a partial result is visible.
+     * Not an API request.
+     *
+     * @return list<array{type: string, message: string, fields: list<string>}>
+     */
+    public function pullWarnings(): array;
 }

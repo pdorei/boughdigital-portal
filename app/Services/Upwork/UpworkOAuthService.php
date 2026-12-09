@@ -5,9 +5,12 @@ namespace App\Services\Upwork;
 use App\Enums\PlatformIntegrationProvider;
 use App\Models\User;
 use App\Services\Integrations\PlatformIntegrationService;
+use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -18,6 +21,8 @@ use Throwable;
 class UpworkOAuthService
 {
     private const REFRESH_MARGIN_SECONDS = 300;
+
+    private const DEFAULT_ACCESS_TOKEN_SECONDS = 86400;
 
     public function __construct(private PlatformIntegrationService $integrations) {}
 
@@ -75,21 +80,68 @@ class UpworkOAuthService
 
     /**
      * A valid access token, refreshed when it is about to expire.
+     *
+     * @throws UpworkAuthenticationException when the connection is missing or
+     *                                       Upwork refused the refresh (marked as needing reconnection)
+     * @throws UpworkApiException when Upwork could not be reached (the connection is kept)
      */
     public function accessToken(): string
     {
-        $integration = $this->integrations->get(PlatformIntegrationProvider::Upwork);
-
-        if (! $integration->isConnected()) {
-            throw new UpworkAuthenticationException('Upwork is not connected.');
-        }
-
-        $credentials = $integration->credentials ?? [];
+        $credentials = $this->connectedCredentials();
         $expiresAt = $credentials['expires_at'] ?? null;
 
         if ($expiresAt !== null && $expiresAt - self::REFRESH_MARGIN_SECONDS <= now()->getTimestamp()) {
+            return $this->refresh();
+        }
+
+        return (string) $credentials['access_token'];
+    }
+
+    /**
+     * Upwork refresh tokens expire two weeks after their last use, so an
+     * account with automation switched off would silently lapse. Called daily
+     * by the scheduler: refreshes when the last refresh is older than
+     * $idleDays. Returns whether a refresh happened.
+     */
+    public function refreshIfIdle(int $idleDays = 7): bool
+    {
+        $integration = $this->integrations->get(PlatformIntegrationProvider::Upwork);
+
+        if ($this->usesFixtures() || ! $integration->isConnected() || blank($integration->credentials['refresh_token'] ?? null)) {
+            return false;
+        }
+
+        if ($integration->last_refreshed_at && $integration->last_refreshed_at->gt(now()->subDays($idleDays))) {
+            return false;
+        }
+
+        $this->refresh();
+
+        return true;
+    }
+
+    /**
+     * Exchanges the refresh token under a lock, so two workers never spend
+     * the same refresh token at once (Upwork may rotate it). A worker that
+     * waited for the lock uses the token the other one just stored.
+     */
+    private function refresh(): string
+    {
+        return Cache::lock('upwork:token-refresh', 30)->block(15, function (): string {
+            $credentials = $this->connectedCredentials();
+            $expiresAt = $credentials['expires_at'] ?? null;
+            $refreshed = $this->integrations->get(PlatformIntegrationProvider::Upwork)->last_refreshed_at;
+
+            // Another worker refreshed while this one waited.
+            if ($refreshed && $refreshed->gt(now()->subMinute()) && ($expiresAt === null || $expiresAt - self::REFRESH_MARGIN_SECONDS > now()->getTimestamp())) {
+                return (string) $credentials['access_token'];
+            }
+
             if (blank($credentials['refresh_token'] ?? null)) {
-                throw new UpworkAuthenticationException('The Upwork token expired. Reconnect Upwork.');
+                $message = 'The Upwork access token expired and there is no refresh token. Reconnect Upwork.';
+                $this->integrations->markError(PlatformIntegrationProvider::Upwork, $message);
+
+                throw new UpworkAuthenticationException($message);
             }
 
             try {
@@ -98,22 +150,39 @@ class UpworkOAuthService
                     'refresh_token' => $credentials['refresh_token'],
                 ]);
             } catch (UpworkAuthenticationException $exception) {
-                $this->integrations->markError(PlatformIntegrationProvider::Upwork, $exception->getMessage());
+                $message = 'Upwork refused to refresh the connection: '.$exception->getMessage().' Reconnect Upwork.';
+                $this->integrations->markError(PlatformIntegrationProvider::Upwork, $message);
 
-                throw $exception;
+                throw new UpworkAuthenticationException($message, previous: $exception);
             }
 
             $this->integrations->storeUpworkTokens($tokens, refresh: true);
 
             return $tokens['access_token'];
-        }
-
-        return (string) $credentials['access_token'];
+        });
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function connectedCredentials(): array
+    {
+        $integration = $this->integrations->get(PlatformIntegrationProvider::Upwork);
+
+        if (! $integration->isConnected()) {
+            throw new UpworkAuthenticationException('Upwork is not connected.');
+        }
+
+        return $integration->credentials ?? [];
+    }
+
+    /**
+     * A 4xx answer from the token endpoint (invalid_grant, invalid_client,
+     * revoked consent) means the connection must be redone. An unreachable
+     * endpoint or a 5xx is temporary and keeps the connection.
+     *
      * @param  array<string, string>  $params
-     * @return array{access_token: string, refresh_token: ?string, expires_at: ?int}
+     * @return array{access_token: string, refresh_token: ?string, expires_at: int}
      */
     private function tokenRequest(array $params): array
     {
@@ -131,11 +200,18 @@ class UpworkOAuthService
                     'client_secret' => config('upwork.client_secret'),
                 ]);
         } catch (ConnectionException) {
-            throw new UpworkAuthenticationException('Could not reach Upwork to authorise the connection.');
+            throw new UpworkApiException('Could not reach Upwork\'s token endpoint. The connection is kept; the next run will try again.');
+        }
+
+        if ($response->serverError()) {
+            throw new UpworkApiException("Upwork's token endpoint failed (HTTP {$response->status()}). The connection is kept; the next run will try again.");
         }
 
         if ($response->failed() || blank($response->json('access_token'))) {
-            throw new UpworkAuthenticationException("Upwork did not issue a token (HTTP {$response->status()}).");
+            // OAuth error codes and descriptions are safe to show; tokens are never echoed back.
+            $reason = collect([$response->json('error'), $response->json('error_description')])->filter(fn ($value) => is_string($value) && $value !== '')->implode(': ');
+
+            throw new UpworkAuthenticationException("Upwork did not issue a token (HTTP {$response->status()}".($reason !== '' ? ', '.Str::limit($reason, 200) : '').').');
         }
 
         $expiresIn = $response->json('expires_in');
@@ -143,7 +219,8 @@ class UpworkOAuthService
         return [
             'access_token' => (string) $response->json('access_token'),
             'refresh_token' => $response->json('refresh_token'),
-            'expires_at' => is_numeric($expiresIn) ? now()->addSeconds((int) $expiresIn)->getTimestamp() : null,
+            // Upwork documents a 24-hour access token; assume that if expires_in is missing.
+            'expires_at' => now()->addSeconds(is_numeric($expiresIn) ? (int) $expiresIn : self::DEFAULT_ACCESS_TOKEN_SECONDS)->getTimestamp(),
         ];
     }
 

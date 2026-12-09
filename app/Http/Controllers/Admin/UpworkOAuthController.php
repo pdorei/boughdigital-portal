@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Services\Upwork\Client\UpworkAuthenticationException;
+use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\UpworkOAuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,7 +55,8 @@ class UpworkOAuthController extends Controller
 
         try {
             $this->oauth->completeAuthorization((string) $request->query('code'), $request->user());
-        } catch (UpworkAuthenticationException $exception) {
+        } catch (UpworkApiException $exception) {
+            // Covers a refused code (UpworkAuthenticationException) and an unreachable token endpoint.
             report($exception);
 
             return redirect(self::RETURN_TO)->with('status', 'Upwork connection failed: '.$exception->getMessage());

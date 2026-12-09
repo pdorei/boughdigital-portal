@@ -98,7 +98,7 @@ export default function UpworkOverview() {
                 <MetricCard label="Awaiting review" value={formatNumber(stats.awaiting_review)} note="Yes / No decisions" />
                 <MetricCard label="Open proposals" value={formatNumber(stats.open_proposals)} note="Pending or approved" />
                 <MetricCard label="Sent today" value={formatNumber(stats.sent_today)} note={`${stats.connects_used_today} Connects recorded`} />
-                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed or rate-limited runs" />
+                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed, partial or rate-limited runs" />
             </div>
 
             <Card title="Recent runs">

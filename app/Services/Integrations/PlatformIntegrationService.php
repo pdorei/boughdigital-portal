@@ -18,6 +18,9 @@ use Illuminate\Support\Facades\DB;
  */
 class PlatformIntegrationService
 {
+    /** Upwork: a refresh token lasts two weeks from its last use. */
+    public const UPWORK_REFRESH_TOKEN_DAYS = 14;
+
     public function __construct(private ActivityLogger $activity) {}
 
     public function get(PlatformIntegrationProvider $provider): PlatformIntegration
@@ -45,6 +48,9 @@ class PlatformIntegrationService
 
         if ($provider === PlatformIntegrationProvider::Upwork) {
             $status['account_name'] = $integration->setting('account_name');
+            $status['needs_reconnect'] = $integration->exists && $integration->status === IntegrationStatus::Error;
+            $status['last_tested_at'] = $integration->setting('last_tested_at');
+            $status['refresh_token_expires_at'] = $integration->isConnected() ? $integration->setting('refresh_token_expires_at') : null;
             $status['driver'] = config('upwork.driver');
             $status['app_configured'] = config('upwork.driver') === 'fake'
                 || (filled(config('upwork.client_id')) && filled(config('upwork.client_secret')));
@@ -79,6 +85,12 @@ class PlatformIntegrationService
         $integration = $this->get(PlatformIntegrationProvider::Upwork);
         $wasConnected = $integration->isConnected();
 
+        // Upwork may or may not rotate the refresh token: keep the current one
+        // when a refresh response does not include a new one.
+        if ($refresh && blank($tokens['refresh_token'] ?? null)) {
+            $tokens['refresh_token'] = $integration->credentials['refresh_token'] ?? null;
+        }
+
         $integration->forceFill([
             'credentials' => $tokens,
             'status' => IntegrationStatus::Connected,
@@ -86,11 +98,20 @@ class PlatformIntegrationService
             'last_error' => null,
         ]);
 
+        // Upwork documents refresh tokens as valid for two weeks from their
+        // last use. Stored as a non-secret estimate for the Connections page.
+        $settings = $integration->settings ?? [];
+        $settings['refresh_token_expires_at'] = filled($tokens['refresh_token'] ?? null)
+            ? now()->addDays(self::UPWORK_REFRESH_TOKEN_DAYS)->toISOString()
+            : null;
+
         if (! $refresh) {
             $integration->connected_at = now();
             $integration->connected_by = $user?->id;
-            $integration->settings = [...($integration->settings ?? []), 'account_name' => $accountName];
+            $settings['account_name'] = $accountName;
         }
+
+        $integration->settings = $settings;
 
         $integration->save();
 
@@ -180,6 +201,42 @@ class PlatformIntegrationService
         }
 
         $integration->forceFill(['status' => IntegrationStatus::Error, 'last_error' => mb_substr($message, 0, 500)])->save();
+    }
+
+    /**
+     * Shows a problem on the connection (e.g. a missing API scope) without
+     * changing its status: the credentials still work.
+     */
+    public function recordProblem(PlatformIntegrationProvider $provider, string $message): void
+    {
+        $integration = $this->get($provider);
+
+        if (! $integration->exists) {
+            return;
+        }
+
+        $integration->forceFill(['last_error' => mb_substr($message, 0, 500)])->save();
+    }
+
+    /**
+     * A successful connection test: clears any earlier problem and records
+     * when it passed (and the account name Upwork reported).
+     */
+    public function recordSuccessfulTest(PlatformIntegrationProvider $provider, ?string $accountName = null): void
+    {
+        $integration = $this->get($provider);
+
+        if (! $integration->exists) {
+            return;
+        }
+
+        $settings = [...($integration->settings ?? []), 'last_tested_at' => now()->toISOString()];
+
+        if (filled($accountName)) {
+            $settings['account_name'] = $accountName;
+        }
+
+        $integration->forceFill(['last_error' => null, 'settings' => $settings])->save();
     }
 
     /**

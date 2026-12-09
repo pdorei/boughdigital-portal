@@ -10,6 +10,8 @@ enum UpworkRunStatus: string
 
     case Running = 'running';
     case Completed = 'completed';
+    // Finished, but some searches or detail calls failed or returned partial data.
+    case Partial = 'partial';
     case RateLimited = 'rate_limited';
     case Failed = 'failed';
 
@@ -17,7 +19,18 @@ enum UpworkRunStatus: string
     {
         return match ($this) {
             self::RateLimited => 'Rate limited',
+            self::Partial => 'Completed with errors',
             default => ucfirst($this->value),
         };
+    }
+
+    /**
+     * Statuses counted as "Errors today" on the overview.
+     *
+     * @return list<self>
+     */
+    public static function withErrors(): array
+    {
+        return [self::Failed, self::RateLimited, self::Partial];
     }
 }

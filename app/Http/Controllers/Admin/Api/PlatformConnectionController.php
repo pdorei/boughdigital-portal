@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Api;
 use App\Enums\PlatformIntegrationProvider;
 use App\Http\Controllers\Controller;
 use App\Services\Integrations\PlatformIntegrationService;
+use App\Services\Upwork\UpworkConnectionTester;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -49,6 +50,19 @@ class PlatformConnectionController extends Controller
         $this->integrations->disconnect($provider, $request->user());
 
         return response()->json(['data' => $this->connections(), 'message' => "{$provider->label()} disconnected."]);
+    }
+
+    /**
+     * One small read-only Upwork call. A failed test is a normal answer
+     * (ok: false with the exact reason), not an HTTP error.
+     */
+    public function testUpwork(UpworkConnectionTester $tester): JsonResponse
+    {
+        $this->authorize('manage-platform-settings');
+
+        $result = $tester->test();
+
+        return response()->json(['data' => $this->connections(), 'ok' => $result['ok'], 'message' => $result['message']]);
     }
 
     /**

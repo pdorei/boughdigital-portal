@@ -38,7 +38,7 @@ class UpworkOverviewService
             'stats' => [
                 'jobs_found_today' => UpworkJob::query()->where('first_seen_at', '>=', $startOfDay)->count(),
                 'runs_today' => (clone $runsToday)->count(),
-                'errors_today' => (clone $runsToday)->whereIn('status', [UpworkRunStatus::Failed, UpworkRunStatus::RateLimited])->count(),
+                'errors_today' => (clone $runsToday)->whereIn('status', UpworkRunStatus::withErrors())->count(),
                 'api_calls_today' => (int) (clone $runsToday)->sum('api_calls'),
                 'awaiting_review' => UpworkJob::query()->where('status', UpworkJobStatus::Review)->count(),
                 'open_proposals' => UpworkProposal::query()->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved])->count(),

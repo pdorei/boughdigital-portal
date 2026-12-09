@@ -13,6 +13,11 @@ export function disconnectConnection(provider) {
     return request(`/admin/api/connections/${provider}/disconnect`, { method: 'POST' });
 }
 
+// One small read-only Upwork call; the answer says ok or the exact failure.
+export function testUpworkConnection() {
+    return request('/admin/api/connections/upwork/test', { method: 'POST' });
+}
+
 export const UPWORK_CONNECT_URL = '/admin/upwork/oauth/connect';
 
 export function getUpworkSettings() {

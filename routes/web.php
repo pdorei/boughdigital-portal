@@ -97,6 +97,9 @@ Route::prefix('admin')
             Route::patch('/api/settings/upwork', [UpworkSettingsController::class, 'update'])->name('admin.api.settings.upwork.update');
             Route::get('/api/connections', [PlatformConnectionController::class, 'index'])->name('admin.api.connections.index');
             Route::patch('/api/connections/anthropic', [PlatformConnectionController::class, 'updateAnthropic'])->name('admin.api.connections.anthropic');
+            Route::post('/api/connections/upwork/test', [PlatformConnectionController::class, 'testUpwork'])
+                ->middleware('throttle:6,1')
+                ->name('admin.api.connections.upwork.test');
             Route::post('/api/connections/{provider}/disconnect', [PlatformConnectionController::class, 'disconnect'])
                 ->whereIn('provider', ['upwork', 'anthropic'])
                 ->name('admin.api.connections.disconnect');

@@ -26,6 +26,14 @@ class FakeUpworkClient implements UpworkClient
     public array $queries = [];
 
     /**
+     * Fixtures never return partial data; tests may queue warnings here to
+     * see how a run records them.
+     *
+     * @var list<array{type: string, message: string, fields: list<string>}>
+     */
+    public array $pendingWarnings = [];
+
+    /**
      * @param  list<array<string, mixed>>|null  $nodes  null loads the fixture file
      * @param  int|null  $rateLimitAfter  throw a rate limit on this call number, counting both kinds (testing)
      */
@@ -67,6 +75,13 @@ class FakeUpworkClient implements UpworkClient
             clientCountry: $details['country'] ?? null,
             raw: $details,
         );
+    }
+
+    public function pullWarnings(): array
+    {
+        [$warnings, $this->pendingWarnings] = [$this->pendingWarnings, []];
+
+        return $warnings;
     }
 
     private function countCall(): void

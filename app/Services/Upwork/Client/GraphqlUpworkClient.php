@@ -95,6 +95,28 @@ query jobDetails($id: ID!) {
 }
 GRAPHQL;
 
+    /** @var list<array{type: string, message: string, fields: list<string>}> */
+    private array $warnings = [];
+
+    /**
+     * Error codes are matched exactly. Upwork's own code list is not public
+     * at the time of writing, so these are the common GraphQL conventions;
+     * unknown codes fall through to a plain API error, which never
+     * disconnects the account.
+     */
+    private const AUTH_CODES = ['UNAUTHENTICATED', 'UNAUTHORIZED', 'INVALID_TOKEN', 'TOKEN_EXPIRED', 'EXPIRED_TOKEN'];
+
+    private const RATE_LIMIT_CODES = ['RATE_LIMITED', 'TOO_MANY_REQUESTS', 'THROTTLED'];
+
+    private const SCOPE_CODES = ['INSUFFICIENT_SCOPE', 'MISSING_SCOPE', 'FORBIDDEN'];
+
+    /**
+     * Upwork's documented missing-scope message reads "The client or
+     * authentication token doesn't have enough oauth2 permissions/scopes to
+     * access: [fields]".
+     */
+    private const SCOPE_MESSAGE = '/oauth2 permissions\s*\/\s*scopes/i';
+
     public function __construct(private UpworkOAuthService $oauth) {}
 
     public function searchJobs(UpworkSearchQuery $query): array
@@ -143,6 +165,47 @@ GRAPHQL;
     }
 
     /**
+     * One small read-only call that proves the token works: the connected
+     * user's id and name.
+     *
+     * @return array{id: ?string, name: ?string}
+     */
+    public function currentUser(): array
+    {
+        $data = $this->post('query currentUser { user { id name } }');
+
+        return ['id' => data_get($data, 'user.id'), 'name' => data_get($data, 'user.name')];
+    }
+
+    /**
+     * Errors Upwork returned alongside usable data since the last call to
+     * this method. The data was kept; callers record these so a partial
+     * answer is never mistaken for a clean one.
+     *
+     * @return list<array{type: string, message: string, fields: list<string>}>
+     */
+    public function pullWarnings(): array
+    {
+        [$warnings, $this->warnings] = [$this->warnings, []];
+
+        return $warnings;
+    }
+
+    /**
+     * Sends one GraphQL request and classifies failures:
+     *
+     * - HTTP 429, or a rate-limit error code             -> UpworkRateLimitedException
+     * - HTTP 401, or an authentication error code        -> UpworkAuthenticationException (needs reconnecting)
+     * - Upwork's "not enough oauth2 permissions/scopes"  -> UpworkScopeException (names the fields; the connection stays)
+     * - HTTP 403 without that message                    -> UpworkAuthenticationException
+     * - anything else                                    -> UpworkApiException
+     *
+     * Errors are classified by status code, error code and Upwork's documented
+     * scope message, never by loose words such as "token" or "scope" (a syntax
+     * error like "Unexpected token" is an API error, not an auth failure).
+     * When the response carries data as well as errors, the data is returned,
+     * the errors are logged and kept as warnings (see pullWarnings()).
+     *
      * @param  array<string, mixed>  $variables
      * @return array<string, mixed>
      */
@@ -159,35 +222,140 @@ GRAPHQL;
             throw new UpworkApiException('Could not reach the Upwork API.');
         }
 
+        $errors = array_values(array_filter((array) ($response->json('errors') ?? []), 'is_array'));
+        $scopeErrors = array_values(array_filter($errors, fn (array $error) => $this->classify($error) === 'scope'));
+
         if ($response->status() === 429) {
             throw new UpworkRateLimitedException('Upwork rate limit reached (HTTP 429).');
         }
 
-        if (in_array($response->status(), [401, 403], true)) {
-            throw new UpworkAuthenticationException("Upwork rejected the connection (HTTP {$response->status()}). Reconnect Upwork.");
+        if ($response->status() === 401) {
+            throw new UpworkAuthenticationException('Upwork rejected the access token (HTTP 401). Reconnect Upwork.');
+        }
+
+        if ($response->status() === 403) {
+            if ($scopeErrors !== []) {
+                throw $this->scopeException($scopeErrors);
+            }
+
+            throw new UpworkAuthenticationException('Upwork refused access (HTTP 403). Reconnect Upwork.');
         }
 
         if ($response->failed()) {
             throw new UpworkApiException("Upwork API error (HTTP {$response->status()}).");
         }
 
-        $errors = $response->json('errors') ?? [];
+        $data = $response->json('data');
 
-        if ($errors !== []) {
-            $message = (string) ($errors[0]['message'] ?? 'Unknown GraphQL error');
-            Log::warning('upwork.graphql_error', ['message' => Str::limit($message, 300)]);
-
-            if (Str::contains(Str::lower($message), ['rate limit', 'too many requests', 'throttl'])) {
-                throw new UpworkRateLimitedException('Upwork rate limit reached.');
-            }
-
-            if (Str::contains(Str::lower($message), ['permission', 'scope', 'unauthor', 'token'])) {
-                throw new UpworkAuthenticationException('Upwork denied access: '.Str::limit($message, 200));
-            }
-
-            throw new UpworkApiException('Upwork API error: '.Str::limit($message, 200));
+        if ($errors === []) {
+            return (array) ($data ?? []);
         }
 
-        return (array) $response->json('data', []);
+        foreach ($errors as $error) {
+            Log::warning('upwork.graphql_error', [
+                'type' => $this->classify($error),
+                'code' => data_get($error, 'extensions.code'),
+                'path' => $this->path($error),
+                'message' => Str::limit((string) ($error['message'] ?? ''), 300),
+            ]);
+        }
+
+        $types = array_map(fn (array $error) => $this->classify($error), $errors);
+
+        if (in_array('rate_limit', $types, true)) {
+            throw new UpworkRateLimitedException('Upwork rate limit reached.');
+        }
+
+        if (in_array('auth', $types, true)) {
+            $error = $errors[array_search('auth', $types, true)];
+
+            throw new UpworkAuthenticationException('Upwork rejected the access token ('.(data_get($error, 'extensions.code') ?? 'auth error').'). Reconnect Upwork.');
+        }
+
+        if (! is_array($data) || array_filter($data, fn ($value) => $value !== null) === []) {
+            if ($scopeErrors !== []) {
+                throw $this->scopeException($scopeErrors);
+            }
+
+            throw new UpworkApiException('Upwork API error: '.Str::limit((string) ($errors[0]['message'] ?? 'Unknown GraphQL error'), 200));
+        }
+
+        foreach ($errors as $error) {
+            $isScope = $this->classify($error) === 'scope';
+            $fields = $isScope ? $this->scopeFields([$error]) : array_filter([$this->path($error)]);
+
+            $this->warnings[] = [
+                'type' => $isScope ? 'missing_scope' : 'graphql_error',
+                'message' => $isScope
+                    ? 'Missing Upwork API scope for: '.(implode(', ', $fields) ?: 'unknown field').'. Those fields came back empty.'
+                    : 'Upwork returned an error with partial data: '.Str::limit((string) ($error['message'] ?? ''), 200),
+                'fields' => array_values($fields),
+            ];
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $error
+     * @return 'auth'|'rate_limit'|'scope'|'other'
+     */
+    private function classify(array $error): string
+    {
+        $code = strtoupper((string) data_get($error, 'extensions.code', ''));
+
+        return match (true) {
+            in_array($code, self::RATE_LIMIT_CODES, true) => 'rate_limit',
+            in_array($code, self::AUTH_CODES, true) => 'auth',
+            in_array($code, self::SCOPE_CODES, true), (bool) preg_match(self::SCOPE_MESSAGE, (string) ($error['message'] ?? '')) => 'scope',
+            default => 'other',
+        };
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $errors
+     */
+    private function scopeException(array $errors): UpworkScopeException
+    {
+        $fields = $this->scopeFields($errors);
+
+        return new UpworkScopeException(
+            'The Upwork API key is missing a scope for: '.(implode(', ', $fields) ?: 'the requested fields')
+                .'. Add the scope to the key in Upwork\'s developer portal, then reconnect Upwork.',
+            $fields,
+        );
+    }
+
+    /**
+     * Fields named in the error message ("... to access: [a, b]") plus each error's path.
+     *
+     * @param  list<array<string, mixed>>  $errors
+     * @return list<string>
+     */
+    private function scopeFields(array $errors): array
+    {
+        $fields = [];
+
+        foreach ($errors as $error) {
+            if (preg_match('/access:?\s*\[?([^\]]+)\]?\s*$/i', (string) ($error['message'] ?? ''), $match)) {
+                array_push($fields, ...array_map('trim', explode(',', $match[1])));
+            }
+
+            if ($path = $this->path($error)) {
+                $fields[] = $path;
+            }
+        }
+
+        return array_values(array_unique(array_filter(array_map(fn ($field) => Str::limit(trim((string) $field, " .'\""), 120), $fields))));
+    }
+
+    /**
+     * @param  array<string, mixed>  $error
+     */
+    private function path(array $error): ?string
+    {
+        $path = $error['path'] ?? null;
+
+        return is_array($path) && $path !== [] ? implode('.', array_map('strval', $path)) : null;
     }
 }

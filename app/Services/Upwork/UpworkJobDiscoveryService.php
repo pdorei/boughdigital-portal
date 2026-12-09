@@ -16,8 +16,10 @@ use App\Services\Upwork\Client\UpworkAuthenticationException;
 use App\Services\Upwork\Client\UpworkClient;
 use App\Services\Upwork\Client\UpworkJobData;
 use App\Services\Upwork\Client\UpworkRateLimitedException;
+use App\Services\Upwork\Client\UpworkScopeException;
 use App\Services\Upwork\Client\UpworkSearchQuery;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * One discovery run, in two phases:
@@ -31,6 +33,11 @@ use Illuminate\Support\Str;
  *
  * Both kinds of call are counted on the run. A rate limit in either phase
  * ends the run at once, with no retry; the next scheduled run tries again.
+ *
+ * Final status: Failed when every search failed, the token was rejected, a
+ * scope is missing or something unexpected broke; Partial when the run
+ * finished but recorded errors (failed keywords or details, partial data,
+ * the call cap); RateLimited; otherwise Completed.
  */
 class UpworkJobDiscoveryService
 {
@@ -89,6 +96,7 @@ class UpworkJobDiscoveryService
         /** @var list<UpworkJob> $newJobs */
         $newJobs = [];
         $status = UpworkRunStatus::Completed;
+        $searchesOk = 0;
 
         try {
             foreach ($this->queries($settings) as $query) {
@@ -102,13 +110,17 @@ class UpworkJobDiscoveryService
 
                 try {
                     $results = $this->client->searchJobs($query);
-                } catch (UpworkRateLimitedException|UpworkAuthenticationException $exception) {
+                } catch (UpworkRateLimitedException|UpworkAuthenticationException|UpworkScopeException $exception) {
+                    // A missing scope affects every keyword the same way, so the run stops.
                     throw $exception;
                 } catch (UpworkApiException $exception) {
                     $run->addError('api_error', $exception->getMessage(), ['keyword' => $query->keyword]);
 
                     continue;
                 }
+
+                $searchesOk++;
+                $this->recordWarnings($run, ['keyword' => $query->keyword]);
 
                 foreach ($results as $job) {
                     if (isset($matched[$job->upworkJobId]) || ! $this->isFresh($job, $maxAge)) {
@@ -137,8 +149,38 @@ class UpworkJobDiscoveryService
             $status = UpworkRunStatus::Failed;
             $run->addError('authentication', $exception->getMessage());
             $this->integrations->markError(PlatformIntegrationProvider::Upwork, $exception->getMessage());
+        } catch (UpworkScopeException $exception) {
+            // The token is valid: keep the connection, but show the problem on it too.
+            $status = UpworkRunStatus::Failed;
+            $run->addError('missing_scope', $exception->getMessage(), ['fields' => $exception->fields]);
+            $this->integrations->recordProblem(PlatformIntegrationProvider::Upwork, $exception->getMessage());
+        } catch (Throwable $exception) {
+            // Never leave the run marked "running"; the job still fails visibly.
+            $run->addError('unexpected', class_basename($exception).': '.$exception->getMessage());
+            $this->finish($run, UpworkRunStatus::Failed, $matched, $newJobs);
+
+            throw $exception;
         }
 
+        if ($status === UpworkRunStatus::Completed) {
+            $status = match (true) {
+                $run->search_calls > 0 && $searchesOk === 0 => UpworkRunStatus::Failed,
+                ($run->errors ?? []) !== [] => UpworkRunStatus::Partial,
+                default => UpworkRunStatus::Completed,
+            };
+        }
+
+        $this->finish($run, $status, $matched, $newJobs);
+
+        return ['run' => $run, 'new_job_ids' => array_map(fn (UpworkJob $job) => $job->id, $newJobs)];
+    }
+
+    /**
+     * @param  array<string, list<string>>  $matched
+     * @param  list<UpworkJob>  $newJobs
+     */
+    private function finish(UpworkRun $run, UpworkRunStatus $status, array $matched, array $newJobs): void
+    {
         $run->forceFill([
             'status' => $status,
             'finished_at' => now(),
@@ -146,8 +188,18 @@ class UpworkJobDiscoveryService
             'jobs_new' => count($newJobs),
             'search_matches' => $this->summariseMatches($matched),
         ])->save();
+    }
 
-        return ['run' => $run, 'new_job_ids' => array_map(fn (UpworkJob $job) => $job->id, $newJobs)];
+    /**
+     * Records errors Upwork returned alongside usable data (the data was kept).
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function recordWarnings(UpworkRun $run, array $context): void
+    {
+        foreach ($this->client->pullWarnings() as $warning) {
+            $run->addError($warning['type'], $warning['message'], [...$context, 'fields' => $warning['fields']]);
+        }
     }
 
     /**
@@ -261,11 +313,19 @@ class UpworkJobDiscoveryService
                 $details = $this->client->jobDetails((string) ($job->raw['id'] ?? $job->upwork_job_id));
             } catch (UpworkRateLimitedException|UpworkAuthenticationException $exception) {
                 throw $exception;
+            } catch (UpworkScopeException $exception) {
+                // Every details call would fail the same way: record it once and stop.
+                $run->addError('missing_scope', $exception->getMessage(), ['fields' => $exception->fields, 'call' => 'job_details']);
+                $this->integrations->recordProblem(PlatformIntegrationProvider::Upwork, $exception->getMessage());
+
+                return;
             } catch (UpworkApiException $exception) {
                 $run->addError('details_error', $exception->getMessage(), ['upwork_job_id' => $job->upwork_job_id]);
 
                 continue;
             }
+
+            $this->recordWarnings($run, ['upwork_job_id' => $job->upwork_job_id]);
 
             if ($details === null) {
                 $run->addError('details_missing', 'Job details were not returned.', ['upwork_job_id' => $job->upwork_job_id]);

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { KeyRound, PlugZap, Save, Unplug } from 'lucide-react';
+import { Activity, KeyRound, PlugZap, Save, Unplug } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -11,7 +11,7 @@ import DisplayField from '@/components/forms/DisplayField';
 import Input from '@/components/forms/Input';
 import PasswordInput from '@/components/forms/PasswordInput';
 import Select from '@/components/forms/Select';
-import { disconnectConnection, getConnections, UPWORK_CONNECT_URL, updateClaudeConnection } from '@/api/platformSettings';
+import { disconnectConnection, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection } from '@/api/platformSettings';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { formatNumber } from '@/utils/formatNumber';
 
@@ -19,14 +19,35 @@ function money(value) {
     return `$${Number(value || 0).toFixed(2)}`;
 }
 
-function UpworkCard({ connection, onDisconnect }) {
+function upworkStatusLabel(connection) {
+    if (connection.connected) return 'Connected';
+    if (connection.needs_reconnect) return 'Needs reconnection';
+
+    return 'Not connected';
+}
+
+function UpworkCard({ connection, onDisconnect, onTested }) {
     const { formatDateTime } = useDateFormatter();
     const fixtures = connection.driver === 'fake';
+    const [testing, setTesting] = useState(false);
+    const statusLabel = upworkStatusLabel(connection);
+
+    async function test() {
+        setTesting(true);
+        try {
+            const response = await testUpworkConnection();
+            onTested(response.data, response.message, response.ok);
+        } catch (apiError) {
+            onTested(null, apiError.message, false);
+        } finally {
+            setTesting(false);
+        }
+    }
 
     return (
         <Card
             title="Upwork"
-            action={<Badge status={connection.connected ? 'connected' : connection.status}>{connection.connected ? 'Connected' : connection.status}</Badge>}
+            action={<Badge status={connection.connected ? 'connected' : connection.status}>{statusLabel}</Badge>}
         >
             <div className="card-pad form-stack">
                 <p className="section-copy">
@@ -40,18 +61,26 @@ function UpworkCard({ connection, onDisconnect }) {
                 {!connection.app_configured ? (
                     <div className="notice notice-warning">Set UPWORK_CLIENT_ID and UPWORK_CLIENT_SECRET in the environment before connecting.</div>
                 ) : null}
+                {connection.needs_reconnect ? (
+                    <div className="notice notice-error" role="alert">Upwork rejected the connection. Reconnect Upwork to resume automatic runs.</div>
+                ) : null}
                 {connection.last_error ? <div className="notice notice-warning">{connection.last_error}</div> : null}
                 <div className="field-grid">
                     <DisplayField label="Account">{connection.account_name || 'Not connected'}</DisplayField>
-                    <DisplayField label="Status">{connection.connected ? 'Connected' : 'Not connected'}</DisplayField>
+                    <DisplayField label="Status">{statusLabel}</DisplayField>
                     <DisplayField label="Connected">{formatDateTime(connection.connected_at, 'Never')}</DisplayField>
                     <DisplayField label="Last token refresh">{formatDateTime(connection.last_refreshed_at, 'Never')}</DisplayField>
+                    <DisplayField label="Refresh token valid until (estimate)">{formatDateTime(connection.refresh_token_expires_at, '—')}</DisplayField>
+                    <DisplayField label="Last successful test">{formatDateTime(connection.last_tested_at, 'Never')}</DisplayField>
                 </div>
                 <div className="inline-actions">
                     <Button icon={PlugZap} href={UPWORK_CONNECT_URL} variant={connection.connected ? 'secondary' : 'primary'} aria-disabled={!connection.app_configured}>
                         {connection.connected ? 'Reconnect' : 'Connect Upwork'}
                     </Button>
-                    {connection.connected ? <Button icon={Unplug} variant="danger" onClick={onDisconnect}>Disconnect</Button> : null}
+                    {connection.connected ? (
+                        <Button icon={Activity} variant="secondary" onClick={test} disabled={testing}>{testing ? 'Testing...' : 'Test connection'}</Button>
+                    ) : null}
+                    {connection.connected ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={testing}>Disconnect</Button> : null}
                 </div>
             </div>
         </Card>
@@ -169,7 +198,20 @@ export default function ConnectionsSettings() {
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
             <div className="grid-two">
-                <UpworkCard connection={connections.upwork} onDisconnect={() => setConfirm('upwork')} />
+                <UpworkCard
+                    connection={connections.upwork}
+                    onDisconnect={() => setConfirm('upwork')}
+                    onTested={(data, testMessage, ok) => {
+                        if (data) setConnections(data);
+                        if (ok) {
+                            setError(null);
+                            setMessage(testMessage);
+                        } else {
+                            setMessage(null);
+                            setError(testMessage);
+                        }
+                    }}
+                />
                 <ClaudeCard
                     key={connections.anthropic.credential_configured ? 'configured' : 'empty'}
                     connection={connections.anthropic}

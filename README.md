@@ -73,3 +73,5 @@ php artisan bough:create-super-admin admin@example.com "Admin Name"
 - MCP: `/mcp/{workspace}`
 
 See `docs/` for architecture, tenancy, permissions, database, MCP, integrations, and deployment notes.
+
+

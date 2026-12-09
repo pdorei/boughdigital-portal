@@ -3,7 +3,7 @@ export function statusTone(status) {
         return 'success';
     }
 
-    if (['on_hold', 'backlog', 'draft', 'paused', 'high', 'urgent', 'error', 'rate_limited', 'failed'].includes(status)) {
+    if (['on_hold', 'backlog', 'draft', 'paused', 'high', 'urgent', 'error', 'rate_limited', 'failed', 'partial'].includes(status)) {
         return 'warning';
     }
 

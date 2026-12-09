@@ -80,6 +80,7 @@ class UpworkSecurityTest extends TestCase
             ['patchJson', '/admin/api/settings/upwork', ['automation_enabled' => true]],
             ['getJson', '/admin/api/connections'],
             ['patchJson', '/admin/api/connections/anthropic', ['api_key' => 'sk-ant-attacker-key-000000000000']],
+            ['postJson', '/admin/api/connections/upwork/test'],
             ['postJson', '/admin/api/connections/upwork/disconnect'],
             ['postJson', '/admin/api/connections/anthropic/disconnect'],
         ];

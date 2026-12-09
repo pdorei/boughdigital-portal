@@ -5,6 +5,7 @@ use App\Jobs\Upwork\DiscoverUpworkJobs;
 use App\Jobs\Upwork\ExpireUpworkItems;
 use App\Models\User;
 use App\Services\Upwork\UpworkJobDiscoveryService;
+use App\Services\Upwork\UpworkOAuthService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -48,3 +49,12 @@ Schedule::call(function (): void {
 })->everyMinute()->name('upwork:discover')->withoutOverlapping();
 
 Schedule::job(new ExpireUpworkItems)->everyFiveMinutes()->name('upwork:expire')->withoutOverlapping();
+
+/*
+| Upwork refresh tokens expire two weeks after their last use. With automation
+| off nothing would use the token, so refresh it once it is a week old. A
+| refused refresh marks the connection as needing reconnection.
+*/
+Schedule::call(function (): void {
+    app(UpworkOAuthService::class)->refreshIfIdle();
+})->dailyAt('03:15')->name('upwork:token-keepalive')->withoutOverlapping();

@@ -1,9 +1,11 @@
 <?php
 
+use App\Http\Middleware\EnsureUpworkMcpToken;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureWorkspaceAccess;
 use App\Http\Middleware\RedirectToInstaller;
 use App\Http\Middleware\RedirectToPendingMigrations;
+use App\Http\Middleware\RejectUpworkMcpToken;
 use App\Http\Middleware\ResolveWorkspace;
 use App\Support\DatabaseUpdating;
 use Illuminate\Foundation\Application;
@@ -37,6 +39,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'workspace.resolve' => ResolveWorkspace::class,
             'workspace.access' => EnsureWorkspaceAccess::class,
             'admin.migrations' => RedirectToPendingMigrations::class,
+            'upwork.mcp' => EnsureUpworkMcpToken::class,
+            'mcp.no-upwork-token' => RejectUpworkMcpToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

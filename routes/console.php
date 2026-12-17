@@ -1,10 +1,12 @@
 <?php
 
 use App\Enums\UserRole;
-use App\Jobs\Upwork\DiscoverUpworkJobs;
+use App\Jobs\Upwork\CatchUpUpworkJobs;
 use App\Jobs\Upwork\ExpireUpworkItems;
+use App\Jobs\Upwork\FireUpworkDiscovery;
 use App\Models\User;
-use App\Services\Upwork\UpworkJobDiscoveryService;
+use App\Services\Upwork\UpworkRunService;
+use App\Services\Upwork\UpworkSubmissionService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -37,14 +39,20 @@ Artisan::command('bough:create-super-admin {email} {name}', function (string $em
 })->purpose('Create or update the first platform-level super admin without hard-coded credentials');
 
 /*
-| Upwork automation. The discovery check runs every minute but only starts a
-| run when automation is on, Upwork is connected and the configured interval
-| has passed since the last run.
+| Upwork automation. Laravel never calls Upwork: it fires the Claude discovery
+| task (only when automation is on, the task is set up, the interval has
+| passed and no run is still open), then scores what the task saves.
+| Submissions are fired only from the portal's Apply confirmation.
 */
 Schedule::call(function (): void {
-    if (app(UpworkJobDiscoveryService::class)->isDue()) {
-        DiscoverUpworkJobs::dispatch('schedule');
+    $runs = app(UpworkRunService::class);
+    $runs->timeOutStale();
+    app(UpworkSubmissionService::class)->expireStale();
+
+    if ($runs->isDue()) {
+        FireUpworkDiscovery::dispatch('schedule');
     }
 })->everyMinute()->name('upwork:discover')->withoutOverlapping();
 
-Schedule::job(new ExpireUpworkItems)->everyFiveMinutes()->name('upwork:expire')->withoutOverlapping();
+Schedule::job(new ExpireUpworkItems)->everyTenMinutes()->name('upwork:expire')->withoutOverlapping();
+Schedule::job(new CatchUpUpworkJobs)->everyTenMinutes()->name('upwork:catch-up')->withoutOverlapping();

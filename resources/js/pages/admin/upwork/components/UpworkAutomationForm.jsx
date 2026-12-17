@@ -32,7 +32,7 @@ const PROMPTS = [
 ];
 
 // The sections this form owns. Other stored keys are kept by the server.
-const SECTIONS = ['automation_enabled', 'run_interval_minutes', 'tracks', 'searches', 'fit', 'bidding', 'prompts'];
+const SECTIONS = ['automation_enabled', 'run_interval_minutes', 'submit_via_claude', 'tracks', 'searches', 'fit', 'bidding', 'prompts'];
 
 function numberOrNull(value) {
     return value === '' || value === null || value === undefined ? null : Number(value);
@@ -133,16 +133,21 @@ export default function UpworkAutomationForm() {
                     <Checkbox checked={Boolean(form.automation_enabled)} onChange={(event) => update('automation_enabled', event.target.checked)}>
                         Run searches automatically
                     </Checkbox>
-                    <p className="field-hint">Runs need Upwork to be connected (<a className="strong-link" href="/admin/connections">Connections</a>). Proposals are always approved and sent by a person.</p>
+                    <p className="field-hint">Runs need the Claude discovery task to be set up (<a className="strong-link" href="/admin/connections">Connections</a>). Laravel never calls Upwork itself.</p>
                     <div className="field-grid">
-                        <NumberField icon={Clock} label="Run every (minutes)" min={15} value={form.run_interval_minutes} onChange={(value) => update('run_interval_minutes', value)} error={error('run_interval_minutes')} />
+                        <NumberField icon={Clock} label="Run every (minutes, at least 30)" min={30} value={form.run_interval_minutes} onChange={(value) => update('run_interval_minutes', value)} error={error('run_interval_minutes')} />
                     </div>
+                    <Checkbox checked={Boolean(form.submit_via_claude)} onChange={(event) => update('submit_via_claude', event.target.checked)}>
+                        Submit through Claude
+                    </Checkbox>
+                    <p className="field-hint">Shows Apply on approved proposals. Apply asks you to confirm, then the Claude apply task submits that one proposal as the freelancer, with no boost. Off: proposals are copied into Upwork by hand.</p>
+                    <FormError message={error('submit_via_claude')} />
                 </div>
             </Card>
 
             <Card title="Searches">
                 <div className="card-pad form-stack">
-                    <p className="section-copy">Each keyword is searched once per run, newest first (one Upwork API call per keyword). Searches A, B and C are then applied to those results here, and a job is kept if it matches any enabled search. New jobs that pass the hard rules get one more call for their details (screening questions, payment verification). Results are de-duplicated by Upwork job ID.</p>
+                    <p className="section-copy">Each run fires the Claude discovery task, which searches each keyword once on Upwork (newest first) and saves the jobs here. Searches A, B and C are applied again here, and a job is kept if it matches any enabled search. Results are de-duplicated by Upwork job ID.</p>
                     <div className="field-grid">
                         {tracks.map((track) => (
                             <TagInput

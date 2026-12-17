@@ -5,14 +5,15 @@ namespace App\Services\Integrations;
 use App\Enums\ActivityEvent;
 use App\Enums\IntegrationStatus;
 use App\Enums\PlatformIntegrationProvider;
+use App\Enums\UpworkClaudeTask;
 use App\Models\PlatformIntegration;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Stores platform-level connections (Upwork, Claude) and their encrypted
- * credentials. publicStatus() is the only shape that leaves the backend: it
+ * Stores platform-level connections (the Upwork Claude tasks, the Claude API
+ * key) and their encrypted credentials. publicStatus() is the only shape that leaves the backend: it
  * exposes configured flags, never keys or tokens. Activity entries record
  * what changed, never secret values.
  */
@@ -44,10 +45,16 @@ class PlatformIntegrationService
         ];
 
         if ($provider === PlatformIntegrationProvider::Upwork) {
-            $status['account_name'] = $integration->setting('account_name');
-            $status['driver'] = config('upwork.driver');
-            $status['app_configured'] = config('upwork.driver') === 'fake'
-                || (filled(config('upwork.client_id')) && filled(config('upwork.client_secret')));
+            // Fire URLs are shown so they can be checked; tokens never are.
+            $status['tasks'] = collect(UpworkClaudeTask::cases())->mapWithKeys(fn (UpworkClaudeTask $task) => [$task->value => [
+                'label' => $task->label(),
+                'fire_url' => $integration->setting("tasks.{$task->value}.fire_url"),
+                'token_configured' => filled($this->upworkTask($task)['token']),
+                'configured' => $this->upworkTaskConfigured($task),
+                'last_fired_at' => $integration->setting("tasks.{$task->value}.last_fired_at"),
+                'last_session_url' => $integration->setting("tasks.{$task->value}.last_session_url"),
+                'last_fire_error' => $integration->setting("tasks.{$task->value}.last_fire_error"),
+            ]])->all();
         }
 
         if ($provider === PlatformIntegrationProvider::Anthropic) {
@@ -70,39 +77,127 @@ class PlatformIntegrationService
     }
 
     /**
-     * Saves OAuth tokens after a successful consent (or a token refresh).
+     * The fire URL and token of one Claude task. Backend use only (RoutineClient).
      *
-     * @param  array{access_token: string, refresh_token: ?string, expires_at: ?int}  $tokens
+     * @return array{fire_url: ?string, token: ?string}
      */
-    public function storeUpworkTokens(array $tokens, ?User $user = null, ?string $accountName = null, bool $refresh = false): PlatformIntegration
+    public function upworkTask(UpworkClaudeTask $task): array
     {
         $integration = $this->get(PlatformIntegrationProvider::Upwork);
-        $wasConnected = $integration->isConnected();
 
-        $integration->forceFill([
-            'credentials' => $tokens,
-            'status' => IntegrationStatus::Connected,
-            'last_refreshed_at' => now(),
-            'last_error' => null,
-        ]);
+        return [
+            'fire_url' => $integration->setting("tasks.{$task->value}.fire_url"),
+            'token' => $integration->hasCredentials() ? ($integration->credentials["{$task->value}_token"] ?? null) : null,
+        ];
+    }
 
-        if (! $refresh) {
-            $integration->connected_at = now();
-            $integration->connected_by = $user?->id;
-            $integration->settings = [...($integration->settings ?? []), 'account_name' => $accountName];
+    public function upworkTaskConfigured(UpworkClaudeTask $task): bool
+    {
+        $config = $this->upworkTask($task);
+
+        return filled($config['fire_url']) && filled($config['token']);
+    }
+
+    /**
+     * Saves a task's fire URL; a blank token keeps the saved one. The token is
+     * write-only: it is never returned by any response.
+     */
+    public function saveUpworkTask(UpworkClaudeTask $task, string $fireUrl, ?string $token, User $user): PlatformIntegration
+    {
+        $integration = $this->get(PlatformIntegrationProvider::Upwork);
+        $credentials = $integration->hasCredentials() ? ($integration->credentials ?? []) : [];
+        $changed = [];
+
+        if (filled($token)) {
+            $credentials["{$task->value}_token"] = $token;
+            $changed[] = 'token';
         }
 
+        $settings = $integration->settings ?? [];
+        if (data_get($settings, "tasks.{$task->value}.fire_url") !== $fireUrl) {
+            data_set($settings, "tasks.{$task->value}.fire_url", $fireUrl);
+            $changed[] = 'fire_url';
+        }
+
+        $integration->forceFill([
+            'credentials' => $credentials ?: null,
+            'settings' => $settings,
+            'last_error' => null,
+        ]);
+        $this->refreshUpworkStatus($integration, $user);
         $integration->save();
 
-        if (! $refresh && $user) {
-            $this->activity->log(ActivityEvent::UpworkConnected, null, $user, $integration, [
+        if ($changed !== []) {
+            $this->activity->log(ActivityEvent::PlatformIntegrationUpdated, null, $user, $integration, [
                 'provider' => 'upwork',
-                'account_name' => $accountName,
-                'reconnected' => $wasConnected,
+                'task' => $task->value,
+                'fields' => $changed,
             ]);
         }
 
         return $integration;
+    }
+
+    /**
+     * Removes a task's fire URL and token. Fire history is kept.
+     */
+    public function clearUpworkTask(UpworkClaudeTask $task, User $user): PlatformIntegration
+    {
+        $integration = $this->get(PlatformIntegrationProvider::Upwork);
+        $credentials = $integration->hasCredentials() ? ($integration->credentials ?? []) : [];
+        unset($credentials["{$task->value}_token"]);
+
+        $settings = $integration->settings ?? [];
+        data_set($settings, "tasks.{$task->value}.fire_url", null);
+
+        $integration->forceFill(['credentials' => $credentials ?: null, 'settings' => $settings]);
+        $this->refreshUpworkStatus($integration, $user);
+        $integration->save();
+
+        $this->activity->log(ActivityEvent::PlatformIntegrationUpdated, null, $user, $integration, [
+            'provider' => 'upwork',
+            'task' => $task->value,
+            'removed' => true,
+        ]);
+
+        return $integration;
+    }
+
+    /**
+     * Records a fire attempt (time, session link, error) for the Connections page.
+     */
+    public function recordUpworkFire(UpworkClaudeTask $task, ?string $sessionUrl, ?string $error): void
+    {
+        $integration = $this->get(PlatformIntegrationProvider::Upwork);
+
+        if (! $integration->exists) {
+            return;
+        }
+
+        $settings = $integration->settings ?? [];
+        data_set($settings, "tasks.{$task->value}.last_fired_at", now()->toISOString());
+        data_set($settings, "tasks.{$task->value}.last_fire_error", $error === null ? null : mb_substr($error, 0, 500));
+
+        if ($sessionUrl !== null) {
+            data_set($settings, "tasks.{$task->value}.last_session_url", $sessionUrl);
+        }
+
+        $integration->forceFill(['settings' => $settings])->save();
+    }
+
+    private function refreshUpworkStatus(PlatformIntegration $integration, User $user): void
+    {
+        $configured = collect(UpworkClaudeTask::cases())->contains(fn (UpworkClaudeTask $task) => filled(data_get($integration->settings, "tasks.{$task->value}.fire_url"))
+            && filled(($integration->credentials ?? [])["{$task->value}_token"] ?? null));
+
+        if ($configured && $integration->status !== IntegrationStatus::Connected) {
+            $integration->status = IntegrationStatus::Connected;
+            $integration->connected_at = now();
+            $integration->connected_by = $user->id;
+        } elseif (! $configured) {
+            $integration->status = IntegrationStatus::Disconnected;
+            $integration->connected_at = null;
+        }
     }
 
     /**

@@ -84,6 +84,8 @@ class UpworkSettingsService
         return [
             'automation_enabled' => false,
             'run_interval_minutes' => 60,
+            // Apply on the Proposals page fires the Claude apply task. Off by default.
+            'submit_via_claude' => false,
             'tracks' => [
                 'content' => ['keywords' => ['content writer', 'SEO content writing', 'blog writer', 'copywriting']],
                 'wordpress' => ['keywords' => ['wordpress developer', 'wordpress website', 'elementor', 'woocommerce']],

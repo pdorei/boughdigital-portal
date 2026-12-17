@@ -11,7 +11,6 @@ use App\Http\Controllers\Admin\Api\Upwork\UpworkProposalController;
 use App\Http\Controllers\Admin\Api\UpworkSettingsController;
 use App\Http\Controllers\Admin\Api\UserController as AdminUserController;
 use App\Http\Controllers\Admin\Api\WorkspaceController;
-use App\Http\Controllers\Admin\UpworkOAuthController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\NewPasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
@@ -50,7 +49,7 @@ Route::prefix('admin')
             Route::get("/{$page}", [AdminPageController::class, 'page'])->defaults('page', $page)->name("admin.{$page}");
         }
 
-        // Global settings (file storage) and platform connections (Upwork OAuth, Claude key).
+        // Global settings (file storage) and platform connections (Claude key, Upwork Claude tasks).
         Route::get('/settings', [AdminPageController::class, 'page'])->defaults('page', 'settings')
             ->middleware('can:manage-platform-settings')->name('admin.settings');
         Route::redirect('/settings/storage', '/admin/settings')->name('admin.settings.storage');
@@ -83,17 +82,22 @@ Route::prefix('admin')
                 Route::post('/proposals/{upworkProposal}/approve', [UpworkProposalController::class, 'approve'])->whereNumber('upworkProposal')->name('proposals.approve');
                 Route::post('/proposals/{upworkProposal}/reject', [UpworkProposalController::class, 'reject'])->whereNumber('upworkProposal')->name('proposals.reject');
                 Route::post('/proposals/{upworkProposal}/sent', [UpworkProposalController::class, 'markSent'])->whereNumber('upworkProposal')->name('proposals.sent');
+                Route::post('/proposals/{upworkProposal}/submit', [UpworkProposalController::class, 'submit'])->whereNumber('upworkProposal')->middleware('throttle:6,1')->name('proposals.submit');
+                Route::post('/proposals/{upworkProposal}/not-sent', [UpworkProposalController::class, 'notSent'])->whereNumber('upworkProposal')->name('proposals.not-sent');
             });
         });
 
         Route::middleware('can:manage-platform-settings')->group(function (): void {
-            Route::get('/upwork/oauth/connect', [UpworkOAuthController::class, 'connect'])->name('admin.upwork.oauth.connect');
-            Route::get('/upwork/oauth/callback', [UpworkOAuthController::class, 'callback'])->name('admin.upwork.oauth.callback');
-
             Route::get('/api/settings/upwork', [UpworkSettingsController::class, 'show'])->name('admin.api.settings.upwork.show');
             Route::patch('/api/settings/upwork', [UpworkSettingsController::class, 'update'])->name('admin.api.settings.upwork.update');
             Route::get('/api/connections', [PlatformConnectionController::class, 'index'])->name('admin.api.connections.index');
             Route::patch('/api/connections/anthropic', [PlatformConnectionController::class, 'updateAnthropic'])->name('admin.api.connections.anthropic');
+            Route::put('/api/connections/upwork/tasks/{task}', [PlatformConnectionController::class, 'saveTask'])->whereIn('task', ['discovery', 'apply'])->name('admin.api.connections.upwork.tasks.save');
+            Route::delete('/api/connections/upwork/tasks/{task}', [PlatformConnectionController::class, 'clearTask'])->whereIn('task', ['discovery', 'apply'])->name('admin.api.connections.upwork.tasks.clear');
+            Route::post('/api/connections/upwork/tasks/{task}/test', [PlatformConnectionController::class, 'testTask'])->whereIn('task', ['discovery', 'apply'])
+                ->middleware('throttle:6,1')->name('admin.api.connections.upwork.tasks.test');
+            Route::post('/api/connections/upwork/mcp-tokens', [PlatformConnectionController::class, 'createMcpToken'])->middleware('throttle:10,1')->name('admin.api.connections.upwork.mcp-tokens.store');
+            Route::delete('/api/connections/upwork/mcp-tokens/{token}', [PlatformConnectionController::class, 'revokeMcpToken'])->whereNumber('token')->name('admin.api.connections.upwork.mcp-tokens.destroy');
             Route::post('/api/connections/{provider}/disconnect', [PlatformConnectionController::class, 'disconnect'])
                 ->whereIn('provider', ['upwork', 'anthropic'])
                 ->name('admin.api.connections.disconnect');

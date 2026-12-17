@@ -6,6 +6,7 @@ use App\Enums\UpworkDecisionOutcome;
 use App\Enums\UpworkJobStatus;
 use App\Models\UpworkJob;
 use App\Services\Upwork\UpworkFitService;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -13,13 +14,21 @@ use Illuminate\Foundation\Queue\Queueable;
  * Hard rules, then the Claude fit check. Claude failures are handled inside
  * the fit service (the job goes to review), so this is not retried.
  */
-class ScoreUpworkJob implements ShouldQueue
+class ScoreUpworkJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
     public int $tries = 1;
 
     public int $timeout = 180;
+
+    /** One per Upwork job at a time, so a catch-up never doubles the work. */
+    public int $uniqueFor = 900;
+
+    public function uniqueId(): string
+    {
+        return (string) $this->upworkJobId;
+    }
 
     public function __construct(public int $upworkJobId)
     {

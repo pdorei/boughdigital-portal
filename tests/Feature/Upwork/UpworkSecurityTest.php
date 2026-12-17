@@ -31,7 +31,7 @@ class UpworkSecurityTest extends TestCase
         parent::setUp();
 
         Queue::fake();
-        $this->connectUpwork();
+        $this->configureTasks();
         $this->connectClaude();
 
         $this->job = UpworkJob::query()->create([
@@ -61,8 +61,6 @@ class UpworkSecurityTest extends TestCase
             ['get', '/admin/settings'],
             ['get', '/admin/connections'],
             ['get', '/admin/upwork/automation'],
-            ['get', '/admin/upwork/oauth/connect'],
-            ['get', '/admin/upwork/oauth/callback?state=x&code=y'],
             ['getJson', '/admin/api/upwork/overview'],
             ['postJson', '/admin/api/upwork/runs'],
             ['getJson', '/admin/api/upwork/jobs'],
@@ -76,11 +74,19 @@ class UpworkSecurityTest extends TestCase
             ['postJson', "/admin/api/upwork/proposals/{$proposal}/approve"],
             ['postJson', "/admin/api/upwork/proposals/{$proposal}/reject"],
             ['postJson', "/admin/api/upwork/proposals/{$proposal}/sent"],
+            ['postJson', "/admin/api/upwork/proposals/{$proposal}/submit", ['confirmed' => true]],
+            ['postJson', "/admin/api/upwork/proposals/{$proposal}/not-sent"],
+            ['getJson', '/admin/api/nav-badges'],
             ['getJson', '/admin/api/settings/upwork'],
             ['patchJson', '/admin/api/settings/upwork', ['automation_enabled' => true]],
             ['getJson', '/admin/api/connections'],
             ['patchJson', '/admin/api/connections/anthropic', ['api_key' => 'sk-ant-attacker-key-000000000000']],
             ['postJson', '/admin/api/connections/upwork/disconnect'],
+            ['putJson', '/admin/api/connections/upwork/tasks/discovery', ['fire_url' => self::DISCOVERY_URL, 'token' => 'sk-ant-oat01-attacker-token-000000']],
+            ['deleteJson', '/admin/api/connections/upwork/tasks/apply'],
+            ['postJson', '/admin/api/connections/upwork/tasks/apply/test'],
+            ['postJson', '/admin/api/connections/upwork/mcp-tokens'],
+            ['deleteJson', '/admin/api/connections/upwork/mcp-tokens/1'],
             ['postJson', '/admin/api/connections/anthropic/disconnect'],
         ];
     }
@@ -100,6 +106,8 @@ class UpworkSecurityTest extends TestCase
         $this->assertSame(UpworkProposalStatus::Pending, $this->proposal->refresh()->status);
         $this->assertSame(self::CLAUDE_KEY, PlatformIntegration::query()->where('provider', 'anthropic')->first()->credentials['api_key']);
         $this->assertTrue(PlatformIntegration::query()->where('provider', 'upwork')->first()->isConnected());
+        $this->assertSame(self::DISCOVERY_TOKEN, PlatformIntegration::query()->where('provider', 'upwork')->first()->credentials['discovery_token']);
+        $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
     public function test_other_roles_and_guests_are_blocked(): void
@@ -122,7 +130,8 @@ class UpworkSecurityTest extends TestCase
     public function test_credentials_never_appear_in_any_response_or_activity_log(): void
     {
         $admin = $this->superAdmin();
-        $secrets = [self::CLAUDE_KEY, self::UPWORK_TOKEN, self::UPWORK_REFRESH, 'eyJpdiI'];
+        $secrets = [self::CLAUDE_KEY, self::DISCOVERY_TOKEN, self::APPLY_TOKEN, 'eyJpdiI'];
+        $this->fakeRoutines();
 
         $responses = [
             $this->actingAs($admin)->get('/admin/settings'),
@@ -139,11 +148,14 @@ class UpworkSecurityTest extends TestCase
             $this->actingAs($admin)->patchJson('/admin/api/connections/anthropic', ['model' => 'claude-opus-5-5']),
             $this->actingAs($admin)->patchJson('/admin/api/connections/anthropic', ['api_key' => 'sk-ant-new-SECRET-key-9876543210']),
             $this->actingAs($admin)->patchJson('/admin/api/settings/upwork', ['run_interval_minutes' => 30]),
+            $this->actingAs($admin)->putJson('/admin/api/connections/upwork/tasks/discovery', ['fire_url' => self::DISCOVERY_URL]),
+            $this->actingAs($admin)->postJson('/admin/api/connections/upwork/tasks/discovery/test'),
+            $this->actingAs($admin)->postJson('/admin/api/connections/upwork/tasks/apply/test'),
         ];
 
         foreach ($responses as $response) {
             $response->assertSuccessful();
-            foreach ([...$secrets, 'sk-ant-new-SECRET-key-9876543210', 'raw payload', '"credentials"'] as $secret) {
+            foreach ([...$secrets, 'sk-ant-new-SECRET-key-9876543210', 'raw payload', '"credentials"', 'submit_token_hash'] as $secret) {
                 $this->assertStringNotContainsString($secret, $response->getContent());
             }
         }
@@ -151,6 +163,20 @@ class UpworkSecurityTest extends TestCase
         $connections = $this->actingAs($admin)->getJson('/admin/api/connections')->json('data');
         $this->assertTrue($connections['anthropic']['credential_configured']);
         $this->assertTrue($connections['upwork']['connected']);
+        $this->assertTrue($connections['upwork']['tasks']['discovery']['configured']);
+        $this->assertTrue($connections['upwork']['tasks']['apply']['token_configured']);
+        $this->assertSame(self::APPLY_URL, $connections['upwork']['tasks']['apply']['fire_url']);
+
+        // An MCP token is shown once, in the response that creates it, and never again.
+        $created = $this->actingAs($admin)->postJson('/admin/api/connections/upwork/mcp-tokens')->assertCreated();
+        $plain = $created->json('token');
+        $this->assertNotEmpty($plain);
+        [, $secretPart] = explode('|', $plain, 2);
+        foreach ([$this->actingAs($admin)->getJson('/admin/api/connections'), $this->actingAs($admin)->get('/admin/connections')] as $response) {
+            $this->assertStringNotContainsString($secretPart, $response->getContent());
+            $this->assertStringNotContainsString(self::DISCOVERY_TOKEN, $response->getContent());
+        }
+        $secrets[] = $secretPart;
         $this->assertSame('claude-opus-5-5', $connections['anthropic']['model']);
 
         $this->actingAs($admin)->postJson('/admin/api/connections/upwork/disconnect')->assertOk();
@@ -161,6 +187,8 @@ class UpworkSecurityTest extends TestCase
         }
         $this->assertDatabaseHas('activity_log', ['action' => 'platform_integration.updated']);
         $this->assertDatabaseHas('activity_log', ['action' => 'upwork.disconnected']);
+        $this->assertDatabaseHas('activity_log', ['action' => 'upwork.mcp_token_created']);
+        $this->assertDatabaseHas('activity_log', ['action' => 'upwork.task_test_fired']);
         $this->assertDatabaseHas('activity_log', ['action' => 'upwork.settings_updated']);
     }
 

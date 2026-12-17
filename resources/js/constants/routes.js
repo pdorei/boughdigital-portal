@@ -60,5 +60,5 @@ export const ADMIN_NAV_ITEMS = [
     { type: 'section', label: 'Configuration' },
     { slug: 'settings', label: 'Settings', icon: SlidersHorizontal, ability: 'settings.manage' },
     { slug: 'system', label: 'System', icon: Settings },
-    { slug: 'database', label: 'Database', icon: DatabaseZap },
+    { slug: 'database', label: 'Database', icon: DatabaseZap, ability: 'database.manage' },
 ];

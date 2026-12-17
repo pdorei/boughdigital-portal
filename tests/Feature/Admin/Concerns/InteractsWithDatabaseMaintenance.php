@@ -112,12 +112,20 @@ trait InteractsWithDatabaseMaintenance
         return app(DatabaseMaintenanceService::class)->migrations()->where('ran', false)->pluck('name')->values()->all();
     }
 
+    protected function pendingRevision(): string
+    {
+        $service = app(DatabaseMaintenanceService::class);
+
+        return $service->revision($service->migrations()->where('ran', false));
+    }
+
     protected function migrate(array $overrides = [])
     {
         return $this->postJson('/admin/api/database/migrate', [
             'confirm' => true,
             'deployment_confirmed' => true,
             'pending' => $this->pendingNames(),
+            'revision' => $this->pendingRevision(),
             ...$overrides,
         ]);
     }

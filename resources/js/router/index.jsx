@@ -70,6 +70,7 @@ const ADMIN_PAGES = {
     mcp: AdminMcp,
     activity: AdminActivity,
     system: AdminSystem,
+    database: AdminDatabase,
     settings: AdminSettings,
     connections: AdminConnections,
     'upwork-overview': UpworkOverview,
@@ -77,7 +78,6 @@ const ADMIN_PAGES = {
     'upwork-proposals': UpworkProposals,
     'upwork-jobs': UpworkJobs,
     'upwork-automation': UpworkAutomation,
-    database: AdminDatabase,
     profile: AdminProfile,
 };
 

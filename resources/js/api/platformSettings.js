@@ -13,28 +13,12 @@ export function disconnectConnection(provider) {
     return request(`/admin/api/connections/${provider}/disconnect`, { method: 'POST' });
 }
 
-// The two Claude tasks (discovery, apply). The token is write-only: a blank one keeps the saved token.
-export function saveUpworkTask(task, data) {
-    return request(`/admin/api/connections/upwork/tasks/${task}`, jsonBody('PUT', data));
+// One small read-only Upwork call; the answer says ok or the exact failure.
+export function testUpworkConnection() {
+    return request('/admin/api/connections/upwork/test', { method: 'POST' });
 }
 
-export function clearUpworkTask(task) {
-    return request(`/admin/api/connections/upwork/tasks/${task}`, { method: 'DELETE' });
-}
-
-// Fires the task with a test payload (no run or proposal). The answer says ok or the exact failure.
-export function testUpworkTask(task) {
-    return request(`/admin/api/connections/upwork/tasks/${task}/test`, { method: 'POST' });
-}
-
-// The response carries the new token once; it is never returned again.
-export function createUpworkMcpToken() {
-    return request('/admin/api/connections/upwork/mcp-tokens', { method: 'POST' });
-}
-
-export function revokeUpworkMcpToken(id) {
-    return request(`/admin/api/connections/upwork/mcp-tokens/${id}`, { method: 'DELETE' });
-}
+export const UPWORK_CONNECT_URL = '/admin/upwork/oauth/connect';
 
 export function getUpworkSettings() {
     return request('/admin/api/settings/upwork');

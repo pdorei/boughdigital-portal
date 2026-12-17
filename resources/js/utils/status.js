@@ -3,11 +3,11 @@ export function statusTone(status) {
         return 'success';
     }
 
-    if (['on_hold', 'backlog', 'draft', 'paused', 'high', 'urgent', 'error', 'rate_limited', 'failed', 'timed_out', 'fire_failed', 'needs_confirmation', 'submission_unknown'].includes(status)) {
+    if (['on_hold', 'backlog', 'draft', 'paused', 'high', 'urgent', 'error', 'rate_limited', 'failed', 'partial'].includes(status)) {
         return 'warning';
     }
 
-    if (['next_up', 'in_progress', 'assigned', 'writing', 'review', 'running', 'fired', 'submitting'].includes(status)) {
+    if (['next_up', 'in_progress', 'assigned', 'writing', 'review', 'running'].includes(status)) {
         return 'info';
     }
 

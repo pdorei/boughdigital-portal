@@ -104,6 +104,8 @@ class DatabaseMaintenanceService
                 'seed' => $destructive,
             ],
             'running' => $this->lockIsHeld(),
+            // Binds a run to the exact file contents reviewed (see revision()).
+            'revision' => $this->revision($migrations->where('ran', false)),
         ];
     }
 
@@ -119,10 +121,11 @@ class DatabaseMaintenanceService
      * Run pending migrations with `php artisan migrate --force`.
      *
      * @param  list<string>  $reviewed  the pending migrations the Super Admin reviewed
+     * @param  string  $revision  the status() revision of those files' contents
      */
-    public function runPending(User $actor, array $reviewed, bool $deploymentConfirmed): MaintenanceResult
+    public function runPending(User $actor, array $reviewed, bool $deploymentConfirmed, string $revision): MaintenanceResult
     {
-        return $this->operate($actor, 'Running migrations', ActivityEvent::DatabaseMigrated, ActivityEvent::DatabaseMigrationFailed, function () use ($reviewed, $deploymentConfirmed) {
+        return $this->operate($actor, 'Running migrations', ActivityEvent::DatabaseMigrated, ActivityEvent::DatabaseMigrationFailed, function () use ($reviewed, $deploymentConfirmed, $revision) {
             if (! $deploymentConfirmed) {
                 throw new DatabaseOperationRefused('Confirm that the deployment has finished uploading before running migrations.', DatabaseOperationRefused::CONFIRMATION);
             }
@@ -133,6 +136,11 @@ class DatabaseMaintenanceService
 
             if ($names !== collect($reviewed)->sort()->values()->all()) {
                 throw new DatabaseOperationRefused('The pending migrations changed since you reviewed them. Review the list again before running.', DatabaseOperationRefused::PENDING_CHANGED, 409);
+            }
+
+            // Same names but different contents (a file re-uploaded after the review).
+            if (! hash_equals($this->revision($pending), $revision)) {
+                throw new DatabaseOperationRefused('The pending migration files changed since you reviewed them. Review the updated list before running them.', DatabaseOperationRefused::PENDING_CHANGED, 409);
             }
 
             $problems = $pending->flatMap(fn (array $migration) => collect($this->inspector->problems($migration['name'], $migration['path']))
@@ -273,6 +281,24 @@ class DatabaseMaintenanceService
             ->sortKeys();
     }
 
+    /**
+     * SHA-256 over the pending files' names and contents. An unreadable file
+     * hashes as null, so it still changes the revision when it becomes readable.
+     *
+     * @param  Collection<int, array{name: string, path: string, ran: bool, batch: ?int}>  $pending
+     */
+    public function revision(Collection $pending): string
+    {
+        $hashes = $pending
+            ->mapWithKeys(fn (array $migration) => [$migration['name'] => is_file($migration['path']) && ! is_link($migration['path'])
+                ? (hash_file('sha256', $migration['path']) ?: null)
+                : null])
+            ->sortKeys()
+            ->all();
+
+        return hash('sha256', json_encode($hashes, JSON_THROW_ON_ERROR));
+    }
+
     public function destructiveAllowed(): bool
     {
         return in_array(app()->environment(), self::DESTRUCTIVE_ENVIRONMENTS, true);
@@ -290,6 +316,13 @@ class DatabaseMaintenanceService
         }
 
         $connection = $this->connection();
+
+        if ($connection->getDriverName() !== 'pgsql') {
+            $refused = new DatabaseOperationRefused('Database maintenance from the browser requires PostgreSQL.', DatabaseOperationRefused::NOT_ALLOWED, 422);
+            $this->logRefusal($actor, $label, $refused);
+
+            throw $refused;
+        }
 
         if (! $connection->selectOne('select pg_try_advisory_lock(?) as locked', [self::LOCK_KEY])->locked) {
             $this->logRefusal($actor, $label, DatabaseOperationRefused::locked());

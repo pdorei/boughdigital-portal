@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Play, RefreshCw } from 'lucide-react';
+import { Play, RefreshCw } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -62,8 +62,8 @@ export default function UpworkOverview() {
 
     const { stats, automation } = data;
     const warnings = [
-        ...(data.warnings || []).map((warning) => ({ tone: 'warning', text: warning.message })),
-        !automation.discovery_task_configured ? { tone: 'warning', text: 'The Claude discovery task is not set up, so no runs can start.', href: '/admin/connections', link: 'Open Connections' } : null,
+        automation.driver === 'fake' ? { tone: 'info', text: 'Fixture mode: jobs come from local test data and no Upwork API calls are made.' } : null,
+        !automation.upwork_connected ? { tone: 'warning', text: 'Upwork is not connected.', href: '/admin/connections', link: 'Open Connections' } : null,
         !automation.claude_connected ? { tone: 'warning', text: 'Claude is not connected, so new jobs go to review without a fit score.', href: '/admin/connections', link: 'Open Connections' } : null,
         automation.claude_connected && automation.claude_budget_remaining_usd !== null && automation.claude_budget_remaining_usd <= 0 ? { tone: 'warning', text: 'The monthly Claude cap has been reached. Fit checks and drafts are paused.' } : null,
         automation.connects_blocked ? { tone: 'warning', text: `${automation.connects_blocked} New proposals are not being drafted.` } : null,
@@ -81,7 +81,7 @@ export default function UpworkOverview() {
                 action={(
                     <div className="inline-actions">
                         <Button variant="secondary" icon={RefreshCw} onClick={load} disabled={refreshing}>{refreshing ? 'Refreshing...' : 'Refresh'}</Button>
-                        <Button icon={Play} onClick={runNow} disabled={starting || Boolean(automation.run_now_blocked)} title={automation.run_now_blocked || undefined}>{starting ? 'Starting...' : 'Run now'}</Button>
+                        <Button icon={Play} onClick={runNow} disabled={starting || !automation.upwork_connected}>{starting ? 'Queuing...' : 'Run now'}</Button>
                     </div>
                 )}
             />
@@ -94,11 +94,11 @@ export default function UpworkOverview() {
             ))}
 
             <div className="grid-stats">
-                <MetricCard label="Jobs found today" value={formatNumber(stats.jobs_found_today)} note={`${stats.runs_today} runs today`} />
+                <MetricCard label="Jobs found today" value={formatNumber(stats.jobs_found_today)} note={`${stats.runs_today} runs, ${stats.api_calls_today} API calls`} />
                 <MetricCard label="Awaiting review" value={formatNumber(stats.awaiting_review)} note="Yes / No decisions" />
-                <MetricCard label="Open proposals" value={formatNumber(stats.open_proposals)} note="Pending, approved or submitting" />
+                <MetricCard label="Open proposals" value={formatNumber(stats.open_proposals)} note="Pending or approved" />
                 <MetricCard label="Sent today" value={formatNumber(stats.sent_today)} note={`${stats.connects_used_today} Connects recorded`} />
-                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed, rate-limited or timed-out runs" />
+                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed, partial or rate-limited runs" />
             </div>
 
             <Card title="Recent runs">
@@ -111,19 +111,16 @@ export default function UpworkOverview() {
                             { key: 'status', label: 'Status', render: (run) => <Badge status={run.status}>{statusLabel(options, 'upwork_run_statuses', run.status)}</Badge> },
                             { key: 'trigger', label: 'Trigger', render: (run) => (run.trigger === 'manual' ? 'Manual' : 'Schedule') },
                             {
-                                key: 'claude_session_url',
-                                label: 'Claude session',
-                                render: (run) => (run.claude_session_url
-                                    ? <a className="strong-link" href={run.claude_session_url} target="_blank" rel="noopener noreferrer">Open <ExternalLink size={13} aria-hidden="true" /></a>
-                                    : <span className="muted">None</span>),
+                                key: 'api_calls',
+                                label: 'API calls',
+                                render: (run) => <span title={`${run.search_calls} search, ${run.detail_calls} details`}>{run.api_calls} <span className="muted text-sm">({run.search_calls} + {run.detail_calls})</span></span>,
                             },
-                            { key: 'tool_calls', label: 'Tool calls', render: (run) => formatNumber(run.tool_calls) },
                             {
                                 key: 'search_counts',
                                 label: 'A / B / C',
                                 render: (run) => (run.search_counts ? `${run.search_counts.a ?? 0} / ${run.search_counts.b ?? 0} / ${run.search_counts.c ?? 0}` : '—'),
                             },
-                            { key: 'jobs_found', label: 'Saved', render: (run) => <span title={run.summary || undefined}>{run.jobs_found}</span> },
+                            { key: 'jobs_found', label: 'Found' },
                             { key: 'jobs_new', label: 'New' },
                             { key: 'claude_tokens_used', label: 'Claude tokens', render: (run) => formatNumber(run.claude_tokens_used) },
                             {
@@ -134,7 +131,7 @@ export default function UpworkOverview() {
                             },
                         ]}
                     />
-                ) : <EmptyState title="No runs yet" copy="Runs appear here once automation is on or you start one manually. Each run fires the Claude discovery task." />}
+                ) : <EmptyState title="No runs yet" copy="Runs appear here once automation is on or you start one manually." />}
             </Card>
         </div>
     );

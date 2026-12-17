@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, RotateCcw, TriangleAlert } from 'lucide-react';
+import { Play, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -32,14 +32,18 @@ export default function AdminDatabase() {
     const [consoleResult, setConsoleResult] = useState(null);
     const [notice, setNotice] = useState(null);
     const [dialog, setDialog] = useState(null);
+    const [refreshing, setRefreshing] = useState(false);
 
     const load = useCallback(async () => {
+        setRefreshing(true);
         try {
             const response = await getDatabaseStatus();
             setStatus(response.data);
             setLoadError(null);
         } catch (error) {
             setLoadError(error.message);
+        } finally {
+            setRefreshing(false);
         }
     }, []);
 
@@ -92,9 +96,14 @@ export default function AdminDatabase() {
                 title="Database"
                 description="Review and run migrations deployed with the code. Migrations only run when you start them here."
                 action={(
-                    <Button icon={Play} onClick={() => setDialog({ type: 'migrate' })} disabled={!pending.length || locked}>
-                        Run pending migrations
-                    </Button>
+                    <div className="inline-actions">
+                        <Button variant="secondary" icon={RefreshCw} onClick={load} disabled={refreshing || busy}>
+                            {refreshing ? 'Refreshing...' : 'Refresh status'}
+                        </Button>
+                        <Button icon={Play} onClick={() => setDialog({ type: 'migrate' })} disabled={!pending.length || locked || refreshing}>
+                            Run pending migrations
+                        </Button>
+                    </div>
                 )}
             />
 
@@ -169,7 +178,7 @@ export default function AdminDatabase() {
                     isProduction={status.is_production}
                     loading={busy}
                     onCancel={() => setDialog(null)}
-                    onConfirm={(names) => perform(() => runPendingMigrations({ pending: names, confirm: true, deployment_confirmed: true }))}
+                    onConfirm={(names) => perform(() => runPendingMigrations({ pending: names, revision: status.revision, confirm: true, deployment_confirmed: true }))}
                 />
             ) : null}
 

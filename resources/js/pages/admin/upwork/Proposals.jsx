@@ -20,7 +20,7 @@ import ProposalDrawer from '@/pages/admin/upwork/components/ProposalDrawer';
 import { bidLabel, statusLabel } from '@/pages/admin/upwork/utils';
 import { tabFromUrl, writeTabToUrl } from '@/utils/tabs';
 
-const TABS = ['Pending', 'Approved', 'Submission', 'Sent', 'Rejected', 'Expired'];
+const TABS = ['Pending', 'Approved', 'Sent', 'Rejected', 'Expired'];
 
 export default function UpworkProposals() {
     const { options } = useWorkspace();
@@ -71,7 +71,7 @@ export default function UpworkProposals() {
             <PageHeader
                 eyebrow="Upwork"
                 title="Proposals"
-                description="Drafts written by Claude. Approve or edit them, then copy each one into Upwork yourself, or press Apply to submit it through Claude after you confirm."
+                description="Drafts written by Claude. Approve or edit them, then copy each one into Upwork and send it yourself."
             />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
@@ -117,16 +117,16 @@ export default function UpworkProposals() {
                                                 { label: 'View', icon: Eye, onClick: () => open(proposal.id) },
                                                 proposal.can.edit ? { label: 'Edit', icon: Pencil, onClick: () => open(proposal.id) } : null,
                                                 proposal.can.approve ? { label: 'Approve', icon: Check, onClick: () => act(() => approveUpworkProposal(proposal.id), 'Proposal approved.') } : null,
-                                                proposal.can.send ? { label: 'Send or apply', icon: Send, onClick: () => open(proposal.id) } : null,
+                                                proposal.can.send ? { label: 'Copy and send', icon: Send, onClick: () => open(proposal.id) } : null,
                                                 proposal.can.reject ? {
-                                                    label: 'Remove',
+                                                    label: 'Reject',
                                                     icon: X,
                                                     variant: 'danger',
-                                                    onClick: () => act(() => rejectUpworkProposal(proposal.id), 'Proposal removed.'),
+                                                    onClick: () => act(() => rejectUpworkProposal(proposal.id), 'Proposal rejected.'),
                                                     confirm: {
-                                                        title: 'Remove this proposal?',
-                                                        description: 'It is marked as rejected and kept for tuning the rules; it just stops showing as open.',
-                                                        confirmLabel: 'Remove proposal',
+                                                        title: 'Reject this proposal?',
+                                                        description: 'The proposal and job are kept for tuning the rules; they just stop showing as open.',
+                                                        confirmLabel: 'Reject proposal',
                                                     },
                                                 } : null,
                                             ]}

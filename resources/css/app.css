@@ -2176,36 +2176,3 @@ body.drawer-open {
         justify-content: center;
     }
 }
-
-/* Connections: Claude task prompts and the once-shown Upwork MCP token. */
-.instructions-block {
-    margin: 0;
-    max-height: 320px;
-    overflow: auto;
-    padding: 12px 14px;
-    border: 1px solid var(--brand-border);
-    border-radius: var(--radius);
-    background: var(--brand-bg-soft);
-    color: var(--brand-charcoal);
-    font-size: 0.85rem;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    word-break: break-word;
-}
-
-.token-once {
-    display: block;
-    max-width: 100%;
-    padding: 6px 10px;
-    border: 1px solid var(--brand-border-strong);
-    border-radius: var(--radius);
-    background: var(--brand-surface);
-    font-size: 0.8rem;
-    word-break: break-all;
-    user-select: all;
-}
-
-.submission-status {
-    display: grid;
-    gap: 8px;
-}

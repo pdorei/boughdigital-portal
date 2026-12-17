@@ -29,7 +29,6 @@ class ReservedWorkspaceSlugs
             'mcp',
             'outreach',
             'password',
-            'platform',
             'profile',
             'reports',
             'reset-password',
@@ -37,11 +36,9 @@ class ReservedWorkspaceSlugs
             'seo',
             'settings',
             'storage',
-            'superadmin',
             'tasks',
             'team',
             'up',
-            'upwork',
             'users',
         ];
     }

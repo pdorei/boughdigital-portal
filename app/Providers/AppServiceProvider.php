@@ -26,6 +26,9 @@ use App\Policies\UpworkPolicy;
 use App\Policies\UserPolicy;
 use App\Policies\WorkspacePolicy;
 use App\Services\Database\PendingMigrations;
+use App\Services\Upwork\Client\FakeUpworkClient;
+use App\Services\Upwork\Client\GraphqlUpworkClient;
+use App\Services\Upwork\Client\UpworkClient;
 use App\Services\Upwork\UpworkSchema;
 use App\Support\Tenancy\TenantContext;
 use App\View\Composers\PortalComposer;
@@ -42,6 +45,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(TenantContext::class, fn () => new TenantContext);
         $this->app->scoped(PendingMigrations::class);
         $this->app->scoped(UpworkSchema::class);
+
+        // The real API is used only when explicitly configured; fixtures otherwise.
+        $this->app->bind(UpworkClient::class, fn ($app) => config('upwork.driver') === 'graphql'
+            ? $app->make(GraphqlUpworkClient::class)
+            : new FakeUpworkClient);
     }
 
     public function boot(): void
@@ -67,6 +75,6 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-upwork', [UpworkPolicy::class, 'manage']);
         Gate::define('manage-platform-settings', [UpworkPolicy::class, 'manageSettings']);
         // Admin › Database: running migrations, rollbacks and seeders.
-        Gate::define('manage-database', fn (User $user): bool => $user->isSuperAdmin());
+        Gate::define('manage-database', fn (User $user): bool => $user->isSuperAdmin() && $user->is_active);
     }
 }

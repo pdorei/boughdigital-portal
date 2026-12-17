@@ -76,12 +76,6 @@ enum ActivityEvent: string
     case UpworkProposalEdited = 'upwork.proposal_edited';
     case UpworkProposalRejected = 'upwork.proposal_rejected';
     case UpworkProposalSent = 'upwork.proposal_sent';
-    case UpworkProposalSubmitStarted = 'upwork.proposal_submit_started';
-    case UpworkProposalSubmissionReported = 'upwork.proposal_submission_reported';
-    case UpworkProposalSubmissionChecked = 'upwork.proposal_submission_checked';
-    case UpworkMcpTokenCreated = 'upwork.mcp_token_created';
-    case UpworkMcpTokenRevoked = 'upwork.mcp_token_revoked';
-    case UpworkTaskTestFired = 'upwork.task_test_fired';
     case PlatformIntegrationUpdated = 'platform_integration.updated';
     case DatabaseMigrated = 'database.migrated';
     case DatabaseMigrationFailed = 'database.migration_failed';
@@ -116,12 +110,6 @@ enum ActivityEvent: string
             self::UpworkProposalEdited => 'Edited an Upwork proposal',
             self::UpworkProposalRejected => 'Rejected an Upwork proposal',
             self::UpworkProposalSent => 'Marked an Upwork proposal as sent',
-            self::UpworkProposalSubmitStarted => 'Submitted an Upwork proposal through Claude',
-            self::UpworkProposalSubmissionReported => 'Claude reported an Upwork submission',
-            self::UpworkProposalSubmissionChecked => 'Checked an Upwork submission',
-            self::UpworkMcpTokenCreated => 'Created an Upwork MCP token',
-            self::UpworkMcpTokenRevoked => 'Revoked an Upwork MCP token',
-            self::UpworkTaskTestFired => 'Sent a test fire to a Claude task',
             self::PlatformIntegrationUpdated => 'Updated a platform connection',
             self::DatabaseMigrated => 'Ran pending migrations',
             self::DatabaseMigrationFailed => 'Running migrations failed',

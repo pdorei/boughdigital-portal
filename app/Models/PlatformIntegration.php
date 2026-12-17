@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * A platform-level service connection (one row per provider). Credentials are
  * encrypted with the application key and hidden from serialization; read them
- * only in backend provider code (RoutineClient, ClaudeClient).
+ * only in backend provider code (UpworkOAuthService, ClaudeClient).
  */
 #[Fillable(['provider', 'status', 'credentials', 'settings', 'connected_at', 'last_refreshed_at', 'last_error', 'connected_by'])]
 #[Hidden(['credentials'])]

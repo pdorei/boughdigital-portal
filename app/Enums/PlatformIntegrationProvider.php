@@ -14,7 +14,7 @@ enum PlatformIntegrationProvider: string
     public function label(): string
     {
         return match ($this) {
-            self::Upwork => 'Upwork (Claude tasks)',
+            self::Upwork => 'Upwork',
             self::Anthropic => 'Claude (Anthropic)',
         };
     }
@@ -22,7 +22,7 @@ enum PlatformIntegrationProvider: string
     public function authType(): IntegrationAuthType
     {
         return match ($this) {
-            self::Upwork => IntegrationAuthType::AccessToken,
+            self::Upwork => IntegrationAuthType::OAuth,
             self::Anthropic => IntegrationAuthType::ApiKey,
         };
     }

@@ -8,7 +8,6 @@ use App\Enums\UpworkDecisionStage;
 use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkProposalStatus;
 use App\Jobs\Upwork\GenerateUpworkProposal;
-use App\Jobs\Upwork\ScoreUpworkJob;
 use App\Models\UpworkJob;
 use App\Models\UpworkProposal;
 use App\Models\User;
@@ -102,7 +101,7 @@ class UpworkJobService
     {
         $allowed = [UpworkJobStatus::New, UpworkJobStatus::Skipped, UpworkJobStatus::Rejected, UpworkJobStatus::Expired, UpworkJobStatus::Accepted];
 
-        if (! in_array($job->status, $allowed, true) || $job->proposal()->whereIn('status', [...UpworkProposalStatus::open(), UpworkProposalStatus::Sent])->exists()) {
+        if (! in_array($job->status, $allowed, true) || $job->proposal()->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved, UpworkProposalStatus::Sent])->exists()) {
             throw ValidationException::withMessages(['status' => 'This job cannot be sent to review.']);
         }
 
@@ -166,9 +165,7 @@ class UpworkJobService
 
         $proposals = UpworkProposal::query()
             ->with('job')
-            // A proposal that went to the apply task (submitting, needs
-            // confirmation, unknown) may be on Upwork already: never expired.
-            ->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved, UpworkProposalStatus::Failed])
+            ->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved])
             ->where('expires_at', '<', now())
             ->get();
 
@@ -178,45 +175,6 @@ class UpworkJobService
         }
 
         return ['jobs' => $jobs, 'proposals' => $proposals->count()];
-    }
-
-    /**
-     * Picks up work a lost queue job left behind: new jobs never scored, and
-     * accepted jobs whose proposal was never attempted. A job whose drafting
-     * was blocked or failed (a System decision after the accept) is left for
-     * a person ("Draft proposal"), so this never loops.
-     *
-     * @return array{scored: int, drafted: int}
-     */
-    public function catchUp(): array
-    {
-        $settings = $this->settings->settings();
-        $cutoff = now()->subMinutes((int) $settings['bidding']['proposal_expiry_minutes']);
-
-        $unscored = UpworkJob::query()
-            ->where('status', UpworkJobStatus::New)
-            ->where('first_seen_at', '<', now()->subMinutes(5))
-            ->whereRaw('coalesce(posted_at, first_seen_at) > ?', [$cutoff])
-            ->pluck('id');
-
-        foreach ($unscored as $id) {
-            ScoreUpworkJob::dispatch($id);
-        }
-
-        $undrafted = UpworkJob::query()
-            ->with('latestDecision')
-            ->where('status', UpworkJobStatus::Accepted)
-            ->whereDoesntHave('proposal')
-            ->whereRaw('coalesce(posted_at, first_seen_at) > ?', [$cutoff])
-            ->where('updated_at', '<', now()->subMinutes(5))
-            ->get()
-            ->filter(fn (UpworkJob $job) => $job->latestDecision?->stage !== UpworkDecisionStage::System);
-
-        foreach ($undrafted as $job) {
-            GenerateUpworkProposal::dispatch($job->id, humanApproved: $job->latestDecision?->stage === UpworkDecisionStage::Human);
-        }
-
-        return ['scored' => $unscored->count(), 'drafted' => $undrafted->count()];
     }
 
     private function expireJob(UpworkJob $job, string $reason): void

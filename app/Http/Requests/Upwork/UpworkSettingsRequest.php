@@ -22,8 +22,7 @@ class UpworkSettingsRequest extends FormRequest
     {
         $rules = [
             'automation_enabled' => ['sometimes', 'boolean'],
-            'run_interval_minutes' => ['sometimes', 'integer', 'min:'.(int) config('upwork.discovery.min_interval_minutes', 30), 'max:1440'],
-            'submit_via_claude' => ['sometimes', 'boolean'],
+            'run_interval_minutes' => ['sometimes', 'integer', 'min:15', 'max:1440'],
             'tracks' => ['sometimes', 'array:'.implode(',', array_column(UpworkTrack::cases(), 'value'))],
             'searches' => ['sometimes', 'array:'.implode(',', array_column(UpworkSearch::cases(), 'value'))],
 

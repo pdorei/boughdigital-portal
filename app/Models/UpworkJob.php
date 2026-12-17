@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
- * A job saved by the Claude discovery task (save_upwork_jobs). Never deleted: rejecting or
+ * A job found through Upwork's official API. Never deleted: rejecting or
  * skipping changes the status so the history can be used to tune the rules.
  */
 #[Fillable([

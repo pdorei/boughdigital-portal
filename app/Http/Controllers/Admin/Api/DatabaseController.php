@@ -27,7 +27,7 @@ class DatabaseController extends Controller
     {
         $this->authorize('manage-database');
 
-        return response()->json(['data' => $this->maintenance->status()]);
+        return response()->json(['data' => $this->maintenance->status()], headers: ['Cache-Control' => 'no-store']);
     }
 
     public function migrate(RunMigrationsRequest $request): JsonResponse
@@ -36,6 +36,7 @@ class DatabaseController extends Controller
             $request->user(),
             $request->validated('pending'),
             $request->boolean('deployment_confirmed'),
+            $request->validated('revision'),
         ));
     }
 

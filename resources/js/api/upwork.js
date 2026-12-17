@@ -53,13 +53,3 @@ export function rejectUpworkProposal(id, reason = null) {
 export function markUpworkProposalSent(id, connectsSpent = null) {
     return request(`${BASE}/proposals/${id}/sent`, jsonBody('POST', { connects_spent: connectsSpent }));
 }
-
-// Apply: fires the Claude apply task once. Only after the person confirms in the modal.
-export function submitUpworkProposal(id) {
-    return request(`${BASE}/proposals/${id}/submit`, jsonBody('POST', { confirmed: true }));
-}
-
-// After checking Upwork: the proposal was not sent, so it can be retried.
-export function markUpworkProposalNotSent(id) {
-    return request(`${BASE}/proposals/${id}/not-sent`, { method: 'POST' });
-}

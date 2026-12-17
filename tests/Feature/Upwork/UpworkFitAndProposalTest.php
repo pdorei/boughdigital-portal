@@ -6,11 +6,12 @@ use App\Enums\UpworkDecisionStage;
 use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkProposalStatus;
 use App\Jobs\Upwork\GenerateUpworkProposal;
+use App\Jobs\Upwork\ScoreUpworkJob;
 use App\Models\UpworkJob;
 use App\Models\UpworkProposal;
 use App\Services\Upwork\UpworkFitService;
 use App\Services\Upwork\UpworkHardRules;
-use App\Services\Upwork\UpworkIntakeService;
+use App\Services\Upwork\UpworkJobDiscoveryService;
 use App\Services\Upwork\UpworkJobService;
 use App\Services\Upwork\UpworkProposalService;
 use App\Services\Upwork\UpworkSettingsService;
@@ -179,22 +180,22 @@ class UpworkFitAndProposalTest extends TestCase
         $this->assertSame('skip', $fit->outcome(50, 'accept', ['auto_accept_score' => 75, 'review_score' => 60])->value);
     }
 
-    public function test_full_pipeline_from_saved_job_to_sent_proposal(): void
+    public function test_full_pipeline_from_fixture_to_sent_proposal(): void
     {
         $admin = $this->superAdmin();
+        $this->connectUpwork();
         $this->connectClaude();
+        $this->fakeUpwork([$this->node('pipe', ['details' => ['screeningQuestions' => ['How do you research keywords?'], 'paymentVerified' => true]])]);
         $this->fakeClaude(
             $this->fitJson(82),
             $this->coverLetter(180)." \u{2014} thanks",
             json_encode(['answers' => [['question' => 'How do you research keywords?', 'answer' => 'We start with intent.']]]),
         );
 
-        // What the Claude discovery task sends through save_upwork_jobs; the
-        // sync queue then runs scoring and drafting straight away.
-        $intake = app(UpworkIntakeService::class);
-        $run = $this->openRun();
-        $saved = $intake->saveJobs($run, [$this->incomingJob('pipe', ['screening_questions' => ['How do you research keywords?']])]);
-        $this->assertSame(1, $saved['new']);
+        $discovery = app(UpworkJobDiscoveryService::class)->run('test');
+        foreach ($discovery['new_job_ids'] as $id) {
+            ScoreUpworkJob::dispatchSync($id);
+        }
 
         $job = UpworkJob::query()->firstOrFail();
         $proposal = $job->proposal;

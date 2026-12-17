@@ -110,6 +110,7 @@ class PortalComposer
                 '*' => $user->isSuperAdmin(),
                 'upwork.manage' => $user->can('manage-upwork'),
                 'settings.manage' => $user->can('manage-platform-settings'),
+                'database.manage' => $user->can('manage-database'),
             ];
         }
 

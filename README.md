@@ -42,6 +42,10 @@ For normal migration updates, run:
 php artisan migrate
 ```
 
+After a production upload finishes, sign in as a Super Admin and open **Configuration → Database**. Refresh the status, review the pending Laravel migration files, then select **Run pending migrations** and confirm the upload is complete.
+
+The FTP workflow builds the frontend before uploading. For a manual upload, run `npm ci` and `npm run build` locally, then upload `public_html/build` with the release so the Vite manifest and its assets come from the same build.
+
 For non-destructive seed updates, run:
 
 ```bash
@@ -114,3 +118,5 @@ Never put real Super Admin emails or passwords in this README, `.env.example` or
 - MCP: `/mcp/{workspace}`
 
 See `docs/` for architecture, tenancy, permissions, database, MCP, integrations, and deployment notes.
+
+

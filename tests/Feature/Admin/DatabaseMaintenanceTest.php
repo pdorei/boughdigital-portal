@@ -110,7 +110,7 @@ class DatabaseMaintenanceTest extends TestCase
     {
         $this->expectException(AuthorizationException::class);
 
-        app(DatabaseMaintenanceService::class)->runPending($this->workspaceUser(UserRole::Admin), [], true);
+        app(DatabaseMaintenanceService::class)->runPending($this->workspaceUser(UserRole::Admin), [], true, str_repeat('0', 64));
     }
 
     // Detecting and running migrations ----------------------------------------

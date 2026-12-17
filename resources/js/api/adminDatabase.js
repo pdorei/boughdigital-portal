@@ -5,7 +5,7 @@ export function getDatabaseStatus() {
 }
 
 /**
- * @param {{ pending: string[], confirm: boolean, deployment_confirmed: boolean }} data
+ * @param {{ pending: string[], revision: string, confirm: boolean, deployment_confirmed: boolean }} data
  */
 export function runPendingMigrations(data) {
     return request('/admin/api/database/migrate', jsonBody('POST', data));

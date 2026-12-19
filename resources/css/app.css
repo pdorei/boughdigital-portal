@@ -2212,3 +2212,10 @@ body.drawer-open {
     display: block;
     margin-top: 4px;
 }
+
+/* A read-only field followed by a short explanation (e.g. Workspace: Platform). */
+.field-with-hint {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+}

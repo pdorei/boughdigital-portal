@@ -66,7 +66,7 @@ class WorkspacePageController extends PortalPageController
 
         return $this->page('client-detail', [
             'client' => (new ClientResource($client))->resolve($request),
-            'team' => $client->members()->where('is_active', true)->orderBy('name')->get(['users.id', 'name', 'role'])
+            'team' => $client->members()->where('is_active', true)->where('role', '!=', UserRole::SuperAdmin)->orderBy('name')->get(['users.id', 'name', 'role'])
                 ->map(fn (User $member) => ['id' => $member->id, 'name' => $member->name, 'role' => $member->role->label()]),
             'form_options' => $this->taskFormOptions($request->user()),
             'writers' => $this->writerOptions($client),

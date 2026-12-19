@@ -12,6 +12,9 @@ class UserResource extends JsonResource
         return [
             'id' => $this->id,
             'workspace_id' => $this->workspace_id,
+            // Super Admins belong to the platform, not a workspace (workspace_id is null).
+            'is_platform_user' => $this->isSuperAdmin(),
+            'workspace_label' => $this->isSuperAdmin() ? 'Platform' : ($this->relationLoaded('workspace') ? $this->workspace?->name : null),
             'workspace' => $this->whenLoaded('workspace', fn () => [
                 'id' => $this->workspace?->id,
                 'name' => $this->workspace?->name,

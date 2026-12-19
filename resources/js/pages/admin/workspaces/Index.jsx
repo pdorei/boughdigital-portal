@@ -54,7 +54,7 @@ export default function WorkspaceIndex() {
             {list.error ? <ErrorState title="Could not load workspaces" copy={list.error} /> : null}
             {list.loading ? <LoadingState label="Loading workspaces" /> : (
                 <Card>
-                    <WorkspaceTable workspaces={list.rows} onToggle={toggle} />
+                    <WorkspaceTable workspaces={list.rows} highlightKey={list.highlightKey} onToggle={toggle} />
                     <Pagination meta={list.meta} onPageChange={list.setPage} />
                 </Card>
             )}

@@ -168,7 +168,7 @@ export default function CompetitorFormModal({ client, competitor = null, maxKeyw
                 </Section>
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save competitor'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save competitor</Button>
                 </div>
             </form>
         </Modal>

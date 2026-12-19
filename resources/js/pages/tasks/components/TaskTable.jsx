@@ -8,7 +8,7 @@ import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { optionLabel } from '@/utils/options';
 
-export default function TaskTable({ tasks, base, showClient = true, emptyCopy = 'No tasks match the current filters.', onView, onEdit, onStatusChange, onDelete }) {
+export default function TaskTable({ tasks, base, showClient = true, emptyCopy = 'No tasks match the current filters.', highlightKey = null, onView, onEdit, onStatusChange, onDelete }) {
     const { formatDate } = useDateFormatter();
     const { options } = useWorkspace();
 
@@ -69,6 +69,7 @@ export default function TaskTable({ tasks, base, showClient = true, emptyCopy = 
             ]}
             rows={tasks}
             rowKey={(task) => task.id}
+            highlightKey={highlightKey}
         />
     );
 }

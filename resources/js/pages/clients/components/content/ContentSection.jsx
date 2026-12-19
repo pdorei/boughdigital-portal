@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import Tabs from '@/components/ui/Tabs';
+import Tabs, { TabPanel } from '@/components/ui/Tabs';
 import ArticleManager from '@/pages/clients/components/content/articles/ArticleManager';
 import CalendarManager from '@/pages/clients/components/content/calendar/CalendarManager';
 import PillarManager from '@/pages/clients/components/content/pillars/PillarManager';
@@ -22,9 +22,11 @@ export default function ContentSection({ client, base, writers, canCreateArticle
     return (
         <div className="form-stack">
             <Tabs tabs={SECTIONS} activeTab={section} onChange={change} label="Content sections" />
-            {section === 'Calendar' ? <CalendarManager client={client} base={base} writers={writers} canCreateArticle={canCreateArticle} /> : null}
-            {section === 'Pillars' ? <PillarManager client={client} /> : null}
-            {section === 'Articles' ? <ArticleManager client={client} base={base} writers={writers} /> : null}
+            <TabPanel tab={section}>
+                {section === 'Calendar' ? <CalendarManager client={client} base={base} writers={writers} canCreateArticle={canCreateArticle} /> : null}
+                {section === 'Pillars' ? <PillarManager client={client} /> : null}
+                {section === 'Articles' ? <ArticleManager client={client} base={base} writers={writers} /> : null}
+            </TabPanel>
         </div>
     );
 }

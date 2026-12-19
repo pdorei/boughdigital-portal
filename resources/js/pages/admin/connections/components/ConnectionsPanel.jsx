@@ -86,7 +86,7 @@ function UpworkAppForm({ connection, onSaved }) {
                 />
             </div>
             <div className="inline-actions">
-                <Button type="submit" icon={Save} variant="secondary" disabled={saving}>{saving ? 'Saving...' : 'Save API key'}</Button>
+                <Button type="submit" icon={Save} variant="secondary" loading={saving}>Save API key</Button>
             </div>
         </form>
     );
@@ -249,7 +249,7 @@ function ClaudeCard({ connection, onSaved, onDisconnect }) {
                     </DisplayField>
                 </div>
                 <div className="inline-actions">
-                    <Button type="submit" icon={Save} disabled={saving}>{saving ? 'Saving...' : 'Save Claude settings'}</Button>
+                    <Button type="submit" icon={Save} loading={saving}>Save Claude settings</Button>
                     {connection.credential_configured ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={saving}>Remove key</Button> : null}
                 </div>
             </form>
@@ -291,7 +291,7 @@ export default function ConnectionsSettings() {
     }
 
     if (error && !connections) return <ErrorState title="Could not load connections" copy={error} />;
-    if (!connections) return <LoadingState label="Loading connections" />;
+    if (!connections) return <LoadingState label="Loading connections" variant="lines" />;
 
     return (
         <div className="form-stack">

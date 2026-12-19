@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRowHighlight } from '@/hooks/useRowHighlight';
 
 function readUrlFilters(keys) {
     const params = new URLSearchParams(window.location.search);
@@ -35,6 +36,7 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [version, setVersion] = useState(0);
+    const [highlightKey, highlight] = useRowHighlight();
 
     useEffect(() => {
         let cancelled = false;
@@ -74,7 +76,8 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
 
     const replaceRow = useCallback((updated) => {
         setRows((current) => current.map((row) => (row.id === updated.id ? updated : row)));
-    }, []);
+        highlight(updated.id);
+    }, [highlight]);
 
-    return { rows, meta, loading, error, filters, setFilter, page, setPage, reload, replaceRow };
+    return { rows, meta, loading, error, filters, setFilter, page, setPage, reload, replaceRow, highlightKey, highlight };
 }

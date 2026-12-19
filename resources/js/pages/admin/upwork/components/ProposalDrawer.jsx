@@ -190,7 +190,7 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
             ) : null}
         >
             {loadError ? <ErrorState title="Could not load the proposal" copy={loadError} /> : null}
-            {!proposal && !loadError ? <LoadingState label="Loading proposal" /> : null}
+            {!proposal && !loadError ? <LoadingState label="Loading proposal" variant="lines" /> : null}
             {proposal && draft ? (
                 <div className="drawer-sections">
                     {error ? <div className="notice notice-error" role="alert">{error}</div> : null}

@@ -55,7 +55,7 @@ export default function UpworkAutomationForm() {
     }, []);
 
     if (loadError) return <ErrorState title="Could not load Upwork settings" copy={loadError} />;
-    if (!form) return <LoadingState label="Loading Upwork settings" />;
+    if (!form) return <LoadingState label="Loading Upwork settings" variant="lines" />;
 
     const error = (key) => errors[key]?.[0];
     const update = (path, value) => {
@@ -197,7 +197,7 @@ export default function UpworkAutomationForm() {
             </Card>
 
             <div className="inline-actions action-group-end sticky-actions">
-                <Button type="submit" icon={Save} disabled={saving}>{saving ? 'Saving...' : 'Save Upwork settings'}</Button>
+                <Button type="submit" icon={Save} loading={saving}>Save Upwork settings</Button>
             </div>
         </form>
     );

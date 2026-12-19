@@ -7,7 +7,7 @@ import Table from '@/components/ui/Table';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import RoleBadge from '@/pages/team/components/RoleBadge';
 
-export default function UserTable({ users, base, showWorkspace = false, onToggle, onRemoveFromWorkspace, onDelete }) {
+export default function UserTable({ users, base, showWorkspace = false, highlightKey = null, onToggle, onRemoveFromWorkspace, onDelete }) {
     const { formatDateTime } = useDateFormatter();
 
     if (!users.length) {
@@ -73,6 +73,7 @@ export default function UserTable({ users, base, showWorkspace = false, onToggle
             ]}
             rows={users}
             rowKey={(user) => user.id}
+            highlightKey={highlightKey}
         />
     );
 }

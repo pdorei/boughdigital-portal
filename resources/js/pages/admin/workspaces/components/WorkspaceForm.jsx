@@ -74,7 +74,7 @@ export default function WorkspaceForm({ workspace = null }) {
                 <WorkspaceGeneralFields defaults={defaults} errors={errors} />
                 <WorkspaceDateTimeFields settings={dateTimeSettings} options={datePreferenceOptions} errors={errors} />
                 <div className="inline-actions">
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save workspace'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save workspace</Button>
                     <Button icon={X} variant="secondary" href="/admin/workspaces">Cancel</Button>
                 </div>
             </form>

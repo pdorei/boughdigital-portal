@@ -1,13 +1,28 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { useMountTransition } from '@/hooks/useMountTransition';
 
 export default function Toast({ message, tone = 'success' }) {
-    if (!message) {
+    const { mounted, motion } = useMountTransition(Boolean(message));
+    // Keep the last message (and tone) on screen while it fades out.
+    const [shown, setShown] = useState({ message, tone });
+
+    useEffect(() => {
+        if (message) setShown({ message, tone });
+    }, [message, tone]);
+
+    if (!mounted) {
         return null;
     }
 
+    const current = message ? { message, tone } : shown;
+
     return (
-        <div className={`status-message${tone === 'error' ? ' status-message-error' : ''}`} role={tone === 'error' ? 'alert' : 'status'}>
-            {message}
+        <div
+            className={`status-message${current.tone === 'error' ? ' status-message-error' : ''}`}
+            role={current.tone === 'error' ? 'alert' : 'status'}
+            data-motion={motion}
+        >
+            {current.message}
         </div>
     );
 }

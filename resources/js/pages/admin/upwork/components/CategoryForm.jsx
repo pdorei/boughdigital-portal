@@ -91,7 +91,7 @@ export default function CategoryForm({ category = null, onClose, onSaved }) {
 
         try {
             const response = category ? await updateUpworkCategory(category.id, payload) : await createUpworkCategory(payload);
-            onSaved(response.message || (category ? 'Category updated.' : 'Category created.'));
+            onSaved(response.message || (category ? 'Category updated.' : 'Category created.'), response.data);
         } catch (apiError) {
             setErrors(apiError.errors || {});
             setFormError(apiError.message);
@@ -110,7 +110,7 @@ export default function CategoryForm({ category = null, onClose, onSaved }) {
             footer={(
                 <>
                     <Button variant="secondary" type="button" onClick={onClose} disabled={saving}>Cancel</Button>
-                    <Button type="submit" form="upwork-category-form" disabled={saving || loadingFilters}>{saving ? 'Saving...' : (category ? 'Save category' : 'Add category')}</Button>
+                    <Button type="submit" form="upwork-category-form" disabled={loadingFilters} loading={saving}>{category ? 'Save category' : 'Add category'}</Button>
                 </>
             )}
         >

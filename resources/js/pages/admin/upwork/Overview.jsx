@@ -40,7 +40,7 @@ export default function UpworkOverview() {
     }, [load]);
 
     if (error && !data) return <ErrorState title="Could not load the Upwork overview" copy={error} />;
-    if (!data) return <LoadingState label="Loading Upwork overview" />;
+    if (!data) return <LoadingState label="Loading Upwork overview" variant="cards" />;
 
     const { stats, automation } = data;
     const budget = automation.api_budget;

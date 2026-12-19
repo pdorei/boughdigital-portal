@@ -1,12 +1,16 @@
 import React, { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useExitGhost } from '@/hooks/useMountTransition';
 
 export default function Modal({ title, description = null, onClose, busy = false, wide = false, role = 'dialog', children, footer = null }) {
     const titleId = useId();
     const descriptionId = useId();
     const dialogRef = useRef(null);
+    const backdropRef = useRef(null);
     const onCloseRef = useRef(onClose);
     onCloseRef.current = busy ? null : onClose;
+
+    useExitGhost(backdropRef);
 
     useEffect(() => {
         const previouslyFocused = document.activeElement;
@@ -29,7 +33,7 @@ export default function Modal({ title, description = null, onClose, busy = false
     }, []);
 
     return (
-        <div className="confirm-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCloseRef.current?.()}>
+        <div ref={backdropRef} className="confirm-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCloseRef.current?.()}>
             <div
                 ref={dialogRef}
                 className={`confirm-dialog${wide ? ' modal-wide' : ''}`}

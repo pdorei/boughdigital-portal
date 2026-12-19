@@ -116,7 +116,7 @@ export default function UserForm({ user = null, admin = false, base }) {
                     </Card>
                 ) : null}
                 <div className="inline-actions">
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save user'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save user</Button>
                     <Button icon={X} variant="secondary" href={isEditing ? `${base}/${user.id}` : base}>Cancel</Button>
                 </div>
             </form>

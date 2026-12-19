@@ -102,7 +102,7 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
                 <Textarea name="notes" label="Notes" rows={4} defaultValue={entry?.notes || ''} error={error('notes')} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save entry'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save entry</Button>
                 </div>
             </form>
         </Modal>

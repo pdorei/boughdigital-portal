@@ -51,7 +51,7 @@ export default function ClientForm({ client = {}, base }) {
             <Input icon={Globe2} name="website_url" type="url" label="Website URL" defaultValue={client.website_url || ''} error={errors.website_url?.[0]} />
             <Select name="status" label="Status" defaultValue={client.status || 'active'} options={options.client_statuses || []} error={errors.status?.[0]} />
             <div className="inline-actions">
-                <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save client'}</Button>
+                <Button icon={Save} type="submit" loading={submitting}>Save client</Button>
                 <Button icon={X} variant="secondary" href={isEditing ? `${base}/clients/${client.slug}` : `${base}/clients`}>Cancel</Button>
             </div>
         </form>

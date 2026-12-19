@@ -8,6 +8,14 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+/* Motion tokens as Tailwind utilities: ease-enter / ease-exit / ease-move,
+   duration-(--motion-fast|base|slow). Values live in :root below. */
+@theme inline {
+    --ease-enter: var(--motion-ease-enter);
+    --ease-exit: var(--motion-ease-exit);
+    --ease-move: var(--motion-ease-move);
+}
+
 :root {
     --brand-green: #8fcf00;
     --brand-green-dark: #5f9700;
@@ -27,6 +35,19 @@
     --brand-shadow: 0 16px 40px rgba(20, 35, 45, 0.08);
     --brand-shadow-soft: 0 8px 24px rgba(20, 35, 45, 0.06);
     --radius: 8px;
+
+    /* Motion. Nothing runs longer than 300ms; only transform and opacity move
+       (plus colour and shadow on hover). Mirrored in resources/js/utils/motion.js. */
+    --motion-fast: 120ms;
+    --motion-base: 180ms;
+    --motion-slow: 260ms;
+    --motion-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-ease-exit: cubic-bezier(0.55, 0, 1, 0.45);
+    --motion-ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+    --motion-distance: 6px;
+    --motion-distance-small: 4px;
+    --motion-scale: 0.98;
+    --motion-drawer-offset: 100%;
 }
 
 * {
@@ -592,10 +613,10 @@ textarea {
     border-radius: var(--radius);
     cursor: pointer;
     transition:
-        background-color 160ms ease,
-        border-color 160ms ease,
-        color 160ms ease,
-        box-shadow 160ms ease;
+        background-color var(--motion-fast) var(--motion-ease-move),
+        border-color var(--motion-fast) var(--motion-ease-move),
+        color var(--motion-fast) var(--motion-ease-move),
+        box-shadow var(--motion-fast) var(--motion-ease-move);
 }
 
 .btn {
@@ -693,10 +714,10 @@ textarea {
     font-weight: 850;
     padding: 0 10px;
     transition:
-        background-color 160ms ease,
-        border-color 160ms ease,
-        color 160ms ease,
-        box-shadow 160ms ease;
+        background-color var(--motion-fast) var(--motion-ease-move),
+        border-color var(--motion-fast) var(--motion-ease-move),
+        color var(--motion-fast) var(--motion-ease-move),
+        box-shadow var(--motion-fast) var(--motion-ease-move);
 }
 
 .action-btn:hover {
@@ -778,10 +799,10 @@ textarea {
     color: var(--brand-charcoal);
     cursor: pointer;
     transition:
-        background-color 160ms ease,
-        border-color 160ms ease,
-        color 160ms ease,
-        box-shadow 160ms ease;
+        background-color var(--motion-fast) var(--motion-ease-move),
+        border-color var(--motion-fast) var(--motion-ease-move),
+        color var(--motion-fast) var(--motion-ease-move),
+        box-shadow var(--motion-fast) var(--motion-ease-move);
 }
 
 .row-actions-trigger:hover,
@@ -1421,15 +1442,20 @@ textarea {
     box-shadow: var(--brand-shadow);
     opacity: 0;
     pointer-events: none;
-    transform: translateY(-4px);
-    transition: opacity 160ms ease, transform 160ms ease;
+    transform: translateY(calc(var(--motion-distance-small) * -1)) scale(var(--motion-scale));
+    transform-origin: top right;
+    transition:
+        opacity var(--motion-fast) var(--motion-ease-exit),
+        transform var(--motion-fast) var(--motion-ease-exit);
 }
 
 .user-menu:hover .user-menu-panel,
 .user-menu:focus-within .user-menu-panel {
     opacity: 1;
     pointer-events: auto;
-    transform: translateY(0);
+    transform: none;
+    transition-duration: var(--motion-base);
+    transition-timing-function: var(--motion-ease-enter);
 }
 
 .user-card {
@@ -2220,4 +2246,370 @@ body.drawer-open {
     display: grid;
     gap: 6px;
     align-content: start;
+}
+
+/* ------------------------------------------------------------------------
+   Motion
+   Tokens are in :root. prefers-reduced-motion keeps short opacity fades only
+   (distance 0, scale 1, no shimmer, no count-up). Print has no motion.
+   ------------------------------------------------------------------------ */
+
+@keyframes motion-fade-in {
+    from { opacity: 0; }
+}
+
+@keyframes motion-fade-out {
+    to { opacity: 0; }
+}
+
+@keyframes motion-rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(var(--motion-distance));
+    }
+}
+
+@keyframes motion-drop-in {
+    from {
+        opacity: 0;
+        transform: translateY(calc(var(--motion-distance-small) * -1));
+    }
+}
+
+@keyframes motion-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(var(--motion-scale));
+    }
+}
+
+@keyframes motion-pop-out {
+    to {
+        opacity: 0;
+        transform: scale(var(--motion-scale));
+    }
+}
+
+@keyframes motion-slide-in-right {
+    from { transform: translateX(var(--motion-drawer-offset)); }
+}
+
+@keyframes motion-slide-out-right {
+    to { transform: translateX(var(--motion-drawer-offset)); }
+}
+
+@keyframes motion-bump {
+    50% { transform: scale(1.18); }
+}
+
+@keyframes motion-row-highlight {
+    from, 25% { background-color: var(--brand-green-soft); }
+}
+
+@keyframes motion-shimmer {
+    to { transform: translateX(100%); }
+}
+
+/* Page content: fade and rise once per page load. "backwards" leaves no
+   transform behind, so fixed menus and dialogs inside are not affected. */
+.content-wrap {
+    animation: motion-rise-in var(--motion-slow) var(--motion-ease-enter) backwards;
+}
+
+/* Sidebar: hover fades; the active marker appears without moving. */
+.nav-link {
+    transition:
+        background-color var(--motion-fast) var(--motion-ease-move),
+        color var(--motion-fast) var(--motion-ease-move);
+}
+
+.nav-badge.is-bumped {
+    animation: motion-bump var(--motion-slow) var(--motion-ease-move);
+}
+
+/* Modal and ConfirmDialog. The leaving copy is a non-interactive ghost. */
+.confirm-backdrop {
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.confirm-backdrop > .confirm-dialog {
+    animation: motion-pop-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.confirm-backdrop.is-leaving {
+    pointer-events: none;
+    animation: motion-fade-out var(--motion-fast) var(--motion-ease-exit) forwards;
+}
+
+.confirm-backdrop.is-leaving > .confirm-dialog {
+    animation: motion-pop-out var(--motion-fast) var(--motion-ease-exit) forwards;
+}
+
+/* Drawer: slides in from the right (full width on phones). */
+.drawer-backdrop {
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.drawer-backdrop > .drawer-panel {
+    animation: motion-slide-in-right var(--motion-slow) var(--motion-ease-enter) backwards;
+}
+
+.drawer-backdrop.is-leaving {
+    pointer-events: none;
+    animation: motion-fade-out var(--motion-base) var(--motion-ease-exit) forwards;
+}
+
+.drawer-backdrop.is-leaving > .drawer-panel {
+    animation: motion-slide-out-right var(--motion-base) var(--motion-ease-exit) forwards;
+}
+
+/* Row actions menu: grows from the trigger corner (origin set inline). */
+.row-actions-menu[data-motion='enter'] {
+    animation: motion-pop-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.row-actions-menu[data-motion='exit'] {
+    pointer-events: none;
+    animation: motion-pop-out var(--motion-fast) var(--motion-ease-exit) forwards;
+}
+
+/* Toast: slides in, fades out. */
+.status-message[data-motion='enter'] {
+    animation: motion-drop-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.status-message[data-motion='exit'] {
+    animation: motion-fade-out var(--motion-fast) var(--motion-ease-exit) forwards;
+}
+
+/* Tabs: a sliding underline (transform only) and a fading panel. */
+.tabs.has-indicator {
+    position: relative;
+}
+
+.tabs.has-indicator .tab.is-active {
+    border-bottom-color: transparent;
+}
+
+.tab {
+    transition: color var(--motion-fast) var(--motion-ease-move);
+}
+
+.tab-indicator {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 1px;
+    height: 3px;
+    background: var(--brand-green);
+    opacity: 0;
+    pointer-events: none;
+    transform-origin: left center;
+}
+
+.tabs.is-ready .tab-indicator {
+    transition: transform var(--motion-slow) var(--motion-ease-move);
+}
+
+.tab-panel {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+/* Buttons: a slight press, and a spinner that keeps the label's width. */
+.btn {
+    position: relative;
+    transition:
+        background-color var(--motion-fast) var(--motion-ease-move),
+        border-color var(--motion-fast) var(--motion-ease-move),
+        color var(--motion-fast) var(--motion-ease-move),
+        box-shadow var(--motion-fast) var(--motion-ease-move),
+        transform var(--motion-fast) var(--motion-ease-move);
+}
+
+.btn:active:not(:disabled):not(.is-loading) {
+    transform: scale(var(--motion-scale));
+}
+
+.btn-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: opacity var(--motion-fast) var(--motion-ease-move);
+}
+
+.btn.is-loading {
+    cursor: progress;
+}
+
+.btn.is-loading .btn-label {
+    opacity: 0;
+}
+
+.btn-spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 999px;
+    animation:
+        motion-fade-in var(--motion-fast) var(--motion-ease-enter) backwards,
+        spin 700ms linear infinite;
+}
+
+/* Tables: row hover fades; a just-saved row is highlighted for ~1.2s. */
+.data-table tbody td {
+    transition: background-color var(--motion-fast) var(--motion-ease-move);
+}
+
+.data-table tbody tr:hover td {
+    background-color: var(--brand-bg-soft);
+}
+
+.data-table tbody tr.row-highlight td {
+    animation: motion-row-highlight 1200ms var(--motion-ease-move);
+}
+
+/* Badges cross-fade their colours when the status changes. */
+.badge {
+    transition:
+        background-color var(--motion-base) var(--motion-ease-move),
+        border-color var(--motion-base) var(--motion-ease-move),
+        color var(--motion-base) var(--motion-ease-move);
+}
+
+/* Form errors fade and slide in. No shaking. */
+.field-error {
+    animation: motion-drop-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+/* Stat cards: a short stagger on the first visit to a page per session. */
+.stat-value {
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-card-intro {
+    animation: motion-rise-in var(--motion-slow) var(--motion-ease-enter) backwards;
+}
+
+.grid-stats > .stat-card-intro:nth-child(2) { animation-delay: 40ms; }
+.grid-stats > .stat-card-intro:nth-child(3) { animation-delay: 80ms; }
+.grid-stats > .stat-card-intro:nth-child(4) { animation-delay: 120ms; }
+.grid-stats > .stat-card-intro:nth-child(n + 5) { animation-delay: 160ms; }
+
+/* Skeleton loading. */
+.skeleton {
+    min-height: 180px;
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.skeleton-rows {
+    display: grid;
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius);
+    background: var(--brand-surface);
+}
+
+.card .skeleton-rows,
+.drawer-body .skeleton-rows,
+.skeleton-lines .skeleton-rows {
+    border: 0;
+    background: transparent;
+}
+
+.skeleton-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: 18px;
+    border-bottom: 1px solid var(--brand-border);
+    padding: 16px;
+}
+
+.skeleton-row:last-child {
+    border-bottom: 0;
+}
+
+.skeleton-lines .skeleton-row {
+    grid-template-columns: minmax(0, 1fr);
+    border-bottom: 0;
+    padding: 8px 0;
+}
+
+.skeleton-lines .skeleton-row:nth-child(3n + 2) .skeleton-bar {
+    width: 72%;
+}
+
+.skeleton-card {
+    min-height: 120px;
+}
+
+.skeleton-bar {
+    position: relative;
+    display: block;
+    height: 12px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #eef1ea;
+}
+
+.skeleton-bar-short {
+    width: 55%;
+}
+
+.skeleton-bar-value {
+    width: 40%;
+    height: 28px;
+}
+
+.skeleton-bar::after {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent);
+    content: '';
+    transform: translateX(-100%);
+    animation: motion-shimmer 1400ms var(--motion-ease-move) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --motion-distance: 0px;
+        --motion-distance-small: 0px;
+        --motion-scale: 1;
+        --motion-drawer-offset: 0px;
+    }
+
+    /* The drawer fades instead of sliding. */
+    .drawer-backdrop > .drawer-panel {
+        animation-name: motion-fade-in;
+    }
+
+    .drawer-backdrop.is-leaving > .drawer-panel {
+        animation-name: motion-fade-out;
+    }
+
+    .skeleton-bar::after,
+    .nav-badge.is-bumped,
+    .stat-card-intro {
+        animation: none;
+    }
+
+    .tabs.is-ready .tab-indicator,
+    .btn {
+        transition-property: background-color, border-color, color, box-shadow;
+    }
+}
+
+@media print {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
 }

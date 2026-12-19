@@ -6,7 +6,7 @@ import RowActions from '@/components/ui/RowActions';
 import Table from '@/components/ui/Table';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 
-export default function WorkspaceTable({ workspaces, onToggle }) {
+export default function WorkspaceTable({ workspaces, highlightKey = null, onToggle }) {
     const { formatDateTime } = useDateFormatter();
 
     if (!workspaces.length) {
@@ -49,6 +49,7 @@ export default function WorkspaceTable({ workspaces, onToggle }) {
             ]}
             rows={workspaces}
             rowKey={(workspace) => workspace.id}
+            highlightKey={highlightKey}
         />
     );
 }

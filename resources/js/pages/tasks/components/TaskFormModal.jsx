@@ -76,7 +76,7 @@ export default function TaskFormModal({ task = null, formOptions = {}, defaultCl
                 <Textarea name="description" label="Description" defaultValue={task?.description || ''} error={errors.description?.[0]} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save task'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save task</Button>
                 </div>
             </form>
         </Modal>

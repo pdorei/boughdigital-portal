@@ -81,7 +81,7 @@ export default function ClientAiConfigPanel({ client }) {
     }
 
     if (loadError) return <ErrorState title="Could not load AI configuration" copy={loadError} />;
-    if (!config) return <LoadingState label="Loading AI configuration" />;
+    if (!config) return <LoadingState label="Loading AI configuration" variant="lines" />;
 
     const intro = (
         <p className="section-copy">
@@ -119,7 +119,7 @@ export default function ClientAiConfigPanel({ client }) {
                 {config.configured && config.can?.reset ? (
                     <Button icon={RotateCcw} variant="secondary" onClick={() => setConfirmReset(true)} disabled={submitting}>Reset</Button>
                 ) : null}
-                <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save configuration'}</Button>
+                <Button icon={Save} type="submit" loading={submitting}>Save configuration</Button>
             </div>
             {confirmReset ? (
                 <ConfirmDialog

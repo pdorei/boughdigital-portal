@@ -59,6 +59,7 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
         setModal(null);
         report(message);
         list.reload();
+        if (task?.id) list.highlight(task.id);
     }
 
     return (
@@ -83,6 +84,7 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
                 <>
                     <TaskTable
                         tasks={list.rows}
+                        highlightKey={list.highlightKey}
                         base={base}
                         showClient={showClient}
                         emptyCopy={emptyCopy}

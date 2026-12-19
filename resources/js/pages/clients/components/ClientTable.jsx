@@ -5,7 +5,7 @@ import EmptyState from '@/components/ui/EmptyState';
 import RowActions from '@/components/ui/RowActions';
 import Table from '@/components/ui/Table';
 
-export default function ClientTable({ clients, base, onArchive, onRestore, onDelete }) {
+export default function ClientTable({ clients, base, highlightKey = null, onArchive, onRestore, onDelete }) {
     if (!clients.length) {
         return <EmptyState icon={BriefcaseBusiness} title="No clients found" copy="Try a different search or filter, or add a new client." />;
     }
@@ -56,6 +56,7 @@ export default function ClientTable({ clients, base, onArchive, onRestore, onDel
             ]}
             rows={clients}
             rowKey={(client) => client.id}
+            highlightKey={highlightKey}
         />
     );
 }

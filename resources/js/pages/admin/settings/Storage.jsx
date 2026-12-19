@@ -106,7 +106,7 @@ export default function StorageSettingsSection() {
                 ) : null}
 
                 <div className="inline-actions">
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save Storage Settings'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save Storage Settings</Button>
                     <Button icon={TestTube2} variant="secondary" type="button" disabled={testing} onClick={handleTest}>{testing ? 'Testing...' : 'Test Connection'}</Button>
                 </div>
             </form>

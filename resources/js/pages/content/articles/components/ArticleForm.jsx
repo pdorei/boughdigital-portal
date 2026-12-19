@@ -127,7 +127,7 @@ export default function ArticleForm({ client, article = null, prefill = null, pi
             </Section>
             <div className="inline-actions action-group-end">
                 <Button icon={X} variant="secondary" href={cancelUrl}>Cancel</Button>
-                <Button icon={isEditing ? Save : FileText} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save article'}</Button>
+                <Button icon={isEditing ? Save : FileText} type="submit" loading={submitting}>Save article</Button>
             </div>
         </form>
     );

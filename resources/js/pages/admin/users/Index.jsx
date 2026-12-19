@@ -58,6 +58,7 @@ export default function AdminUsersIndex() {
                 <Card>
                     <UserTable
                         users={list.rows}
+                        highlightKey={list.highlightKey}
                         base="/admin/users"
                         showWorkspace
                         onToggle={(user) => run(

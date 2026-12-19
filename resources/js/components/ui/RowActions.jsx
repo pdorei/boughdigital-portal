@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { EllipsisVertical } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { useMountTransition } from '@/hooks/useMountTransition';
 
 const MENU_WIDTH = 210;
 const MENU_MAX_HEIGHT = 280;
@@ -14,7 +15,8 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
     const triggerRef = useRef(null);
     const menuRef = useRef(null);
     const [open, setOpen] = useState(false);
-    const [position, setPosition] = useState({ top: 0, left: 0 });
+    const [position, setPosition] = useState({ top: 0, left: 0, origin: 'top right' });
+    const menu = useMountTransition(open);
     const [confirmAction, setConfirmAction] = useState(null);
     const [loading, setLoading] = useState(false);
     const visibleActions = actions.filter(Boolean);
@@ -52,9 +54,12 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
         if (!open || !triggerRef.current) return;
 
         const rect = triggerRef.current.getBoundingClientRect();
+        const top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - MENU_MAX_HEIGHT - 12));
         setPosition({
-            top: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - MENU_MAX_HEIGHT - 12)),
+            top,
             left: Math.max(12, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 12)),
+            // Grow out of the corner nearest the trigger.
+            origin: top < rect.bottom ? 'bottom right' : 'top right',
         });
     }, [open]);
 
@@ -144,12 +149,13 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
                 >
                     <EllipsisVertical size={18} />
                 </button>
-                {open ? (
+                {menu.mounted ? (
                     <div
                         ref={menuRef}
                         className="row-actions-menu"
                         role="menu"
-                        style={{ top: position.top, left: position.left }}
+                        data-motion={menu.motion}
+                        style={{ top: position.top, left: position.left, transformOrigin: position.origin }}
                         onKeyDown={handleMenuKeyDown}
                     >
                         {orderedActions.map((action, index) => {

@@ -58,6 +58,7 @@ export default function TeamIndex({ base }) {
                 <Card>
                     <UserTable
                         users={list.rows}
+                        highlightKey={list.highlightKey}
                         base={base}
                         onToggle={(user) => run(
                             () => (user.is_active ? deactivateWorkspaceUser(workspaceSlug, user.id) : activateWorkspaceUser(workspaceSlug, user.id)),

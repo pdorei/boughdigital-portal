@@ -4,6 +4,7 @@ import Card from '@/components/ui/Card';
 import StatsGrid from '@/components/ui/StatsGrid';
 import Table from '@/components/ui/Table';
 import PageHeader from '@/components/layout/PageHeader';
+import PendingMigrationsBanner from '@/pages/admin/database/components/PendingMigrationsBanner';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 
@@ -15,6 +16,7 @@ export default function AdminDashboard({ title }) {
     return (
         <div className="page-stack">
             <PageHeader eyebrow="Platform overview" title={title} description="Monitor workspace health, users, client volume, and platform operations." />
+            <PendingMigrationsBanner count={pageData.pending_migrations} />
             <StatsGrid stats={pageData.stats || []} />
             <div className="grid-two">
                 <Card title="Recent Activity">

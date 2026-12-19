@@ -4,35 +4,47 @@ namespace App\Services\Upwork;
 
 use App\Enums\PlatformIntegrationProvider;
 use App\Enums\UpworkJobStatus;
-use App\Enums\UpworkJobType;
 use App\Enums\UpworkRunStatus;
-use App\Enums\UpworkSearch;
-use App\Enums\UpworkTrack;
+use App\Models\UpworkCategory;
 use App\Models\UpworkJob;
 use App\Models\UpworkRun;
 use App\Services\Integrations\PlatformIntegrationService;
 use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
+use App\Services\Upwork\Client\UpworkBudgetExceededException;
 use App\Services\Upwork\Client\UpworkClient;
 use App\Services\Upwork\Client\UpworkJobData;
 use App\Services\Upwork\Client\UpworkRateLimitedException;
 use App\Services\Upwork\Client\UpworkScopeException;
 use App\Services\Upwork\Client\UpworkSearchQuery;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * One discovery run, in two phases:
+ * One discovery run (a manual "Check for new jobs"; automatic runs are off),
+ * in two phases:
  *
- * 1. Search: every keyword is searched once (newest first). Searches A, B and
- *    C are filters applied in code to that result set, and the run records
- *    which of them each job matched. Results are de-duplicated by
- *    upwork_job_id across keywords and runs; old jobs are dropped.
+ * 1. Search: for each enabled category (or the one chosen), either one
+ *    combined search with all its keywords (category switch "One combined
+ *    search") or one search per keyword. A keyword shared by two categories
+ *    is searched once (the first category wins). Results are filtered in code
+ *    with the category's search filters (UpworkSearchFilters), de-duplicated
+ *    by upwork_job_id across searches and runs, and old jobs are dropped.
+ *    "Compare search modes" runs one category both ways and records found /
+ *    overlap / only-in-each.
  * 2. Details: each new job that passes the hard rules gets one job-details
- *    call (screening questions, payment verification).
+ *    call (screening questions, payment verification, contract type).
  *
- * Both kinds of call are counted on the run. A rate limit in either phase
- * ends the run at once, with no retry; the next scheduled run tries again.
+ * Jobs Upwork marks as already applied to (search result "applied") are
+ * skipped, so nothing is drafted for a job sent directly on Upwork.
+ *
+ * Both kinds of call are counted on the run and in the daily API budget
+ * (UpworkApiBudget): discovery stops at 450 calls a day, leaving the rest of
+ * the 500 for token refreshes, tests, checks and Apply. A rate limit in either
+ * phase ends the run at once, with no retry, and starts a cooldown during
+ * which no run starts. Before any call, the schema-check lock must be open
+ * for discovery.
  *
  * Final status: Failed when every search failed, the token was rejected, a
  * scope is missing or something unexpected broke; Partial when the run
@@ -46,16 +58,48 @@ class UpworkJobDiscoveryService
         private UpworkSettingsService $settings,
         private PlatformIntegrationService $integrations,
         private UpworkHardRules $rules,
+        private UpworkApiBudget $budget,
+        private UpworkSchemaCheck $schema,
     ) {}
+
+    /**
+     * Why a run cannot start now (cooldown, budget, driver), or null. Used by
+     * the scheduler and by "Run now".
+     */
+    public function blockedReason(): ?string
+    {
+        if ($problem = UpworkDriver::problem()) {
+            return $problem;
+        }
+
+        if ($until = $this->budget->coolingDownUntil()) {
+            return 'Upwork rate limit: no run until '.$until->setTimezone(config('upwork.timezone'))->format('H:i').'.';
+        }
+
+        if (! $this->budget->allows('search')) {
+            return 'Discovery has used its share of today\'s Upwork API budget ('.$this->budget->discoveryLimit().' calls).';
+        }
+
+        return null;
+    }
 
     /**
      * Whether the scheduler should start a run now.
      */
     public function isDue(): bool
     {
+        // Automatic checking is not available yet: only manual checks run.
+        if (! config('upwork.automatic_checking', false)) {
+            return false;
+        }
+
         $settings = $this->settings->settings();
 
         if (! $settings['automation_enabled'] || ! $this->integrations->get(PlatformIntegrationProvider::Upwork)->isConnected()) {
+            return false;
+        }
+
+        if ($this->blockedReason() !== null) {
             return false;
         }
 
@@ -70,38 +114,80 @@ class UpworkJobDiscoveryService
             return false;
         }
 
-        return $last->started_at->lte(now()->subMinutes(max(5, (int) $settings['run_interval_minutes']))->addSeconds(30));
+        return $last->started_at->lte(now()->subMinutes($this->intervalMinutes($settings))->addSeconds(30));
     }
 
     /**
+     * The configured interval, never below the minimum (stored settings from
+     * before the minimum was raised are clamped here too).
+     *
+     * @param  array<string, mixed>  $settings
+     */
+    public function intervalMinutes(array $settings): int
+    {
+        return max((int) config('upwork.min_run_interval_minutes', 60), (int) $settings['run_interval_minutes']);
+    }
+
+    /**
+     * Runs one check. $run is the queued row of a manual check; without it a
+     * new row is created (tests, a future scheduler).
+     *
      * @return array{run: UpworkRun, new_job_ids: list<int>}
      */
-    public function run(string $trigger = 'schedule'): array
+    public function run(string $trigger = 'manual', ?UpworkRun $run = null): array
     {
         $settings = $this->settings->settings();
-        $run = UpworkRun::query()->create([
-            'status' => UpworkRunStatus::Running,
-            'trigger' => $trigger,
-            'started_at' => now(),
-            'api_calls' => 0,
-            'search_calls' => 0,
-            'detail_calls' => 0,
-        ]);
+        $attributes = ['status' => UpworkRunStatus::Running, 'started_at' => now(), 'api_calls' => 0, 'search_calls' => 0, 'detail_calls' => 0];
+        if ($run) {
+            $run->forceFill($attributes)->save();
+        } else {
+            $run = UpworkRun::query()->create(['trigger' => $trigger, ...$attributes]);
+        }
+
         $maxCalls = (int) config('upwork.max_api_calls_per_run', 60);
         $maxAge = (int) $settings['fit']['max_job_age_minutes'];
-        $searches = $this->enabledSearches($settings);
-
-        /** @var array<string, list<string>> $matched upwork_job_id => matched search keys */
-        $matched = [];
+        $stats = new UpworkRunStats;
+        if ((bool) $run->compare_modes) {
+            $stats->compared();
+        }
         /** @var list<UpworkJob> $newJobs */
         $newJobs = [];
         $status = UpworkRunStatus::Completed;
         $searchesOk = 0;
 
+        if ($blocked = $this->blockedReason()) {
+            $run->addError($this->budget->coolingDownUntil() ? 'rate_limited' : 'daily_budget', $blocked);
+            $this->finish($run, $this->budget->coolingDownUntil() ? UpworkRunStatus::RateLimited : UpworkRunStatus::Partial, $stats, []);
+
+            return ['run' => $run, 'new_job_ids' => []];
+        }
+
+        $categories = $this->categoriesFor($run);
+
+        if ($categories->isEmpty()) {
+            $run->addError('no_categories', $run->upwork_category_id ? 'The chosen category is disabled or was removed.' : 'No category is enabled.');
+            $this->finish($run, UpworkRunStatus::Failed, $stats, []);
+
+            return ['run' => $run, 'new_job_ids' => []];
+        }
+
         try {
-            foreach ($this->queries($settings) as $query) {
+            if ($locked = $this->schema->lockReason('discovery')) {
+                $run->addError('schema_locked', $locked);
+                $this->integrations->recordProblem(PlatformIntegrationProvider::Upwork, $locked);
+                $this->finish($run, UpworkRunStatus::Failed, $stats, []);
+
+                return ['run' => $run, 'new_job_ids' => []];
+            }
+
+            foreach ($this->queries($settings, $categories, (bool) $run->compare_modes) as $query) {
                 if ($run->api_calls >= $maxCalls) {
                     $run->addError('api_call_cap', "Stopped after {$maxCalls} API calls (per-run cap).");
+                    break;
+                }
+
+                if (! $this->budget->allows('search')) {
+                    $run->addError('daily_budget', 'Stopped: discovery reached its share of today\'s Upwork API budget ('.$this->budget->discoveryLimit().' calls).');
                     break;
                 }
 
@@ -113,35 +199,59 @@ class UpworkJobDiscoveryService
                 } catch (UpworkRateLimitedException|UpworkAuthenticationException|UpworkScopeException $exception) {
                     // A missing scope affects every keyword the same way, so the run stops.
                     throw $exception;
+                } catch (UpworkBudgetExceededException $exception) {
+                    // Nothing was sent: undo the count and stop the run.
+                    $run->api_calls--;
+                    $run->search_calls--;
+                    $run->addError('daily_budget', $exception->getMessage());
+                    break;
                 } catch (UpworkApiException $exception) {
-                    $run->addError('api_error', $exception->getMessage(), ['keyword' => $query->keyword]);
+                    $run->addError('api_error', $exception->getMessage(), ['keyword' => $query->label(), 'category' => $query->category->slug]);
 
                     continue;
                 }
 
                 $searchesOk++;
-                $this->recordWarnings($run, ['keyword' => $query->keyword]);
+                $this->recordWarnings($run, ['keyword' => $query->label()]);
+                $filters = UpworkSearchFilters::effective($settings, $query->category);
 
                 foreach ($results as $job) {
-                    if (isset($matched[$job->upworkJobId]) || ! $this->isFresh($job, $maxAge)) {
+                    $stats->returned($query, $job->upworkJobId);
+
+                    if (! $stats->firstSighting($job->upworkJobId)) {
                         continue;
                     }
 
-                    $keys = $this->matchingSearches($job, $searches);
+                    if (! $this->isFresh($job, $maxAge)) {
+                        $stats->skip('too_old');
 
-                    if ($keys === []) {
                         continue;
                     }
 
-                    $matched[$job->upworkJobId] = $keys;
+                    if ($job->applied) {
+                        $stats->skip('applied');
 
-                    if ($stored = $this->store($job, $query, $keys, $run)) {
+                        continue;
+                    }
+
+                    $rule = UpworkSearchFilters::match($job, $filters);
+
+                    if ($rule === null) {
+                        $stats->skip('filtered');
+
+                        continue;
+                    }
+
+                    if ($stored = $this->store($job, $query, $rule, $run)) {
                         $newJobs[] = $stored;
+                        $stats->added($query->category->slug);
+                    } else {
+                        $stats->skip('already_known');
                     }
                 }
             }
 
-            $this->fetchDetails($newJobs, $settings['fit'], $run, $maxCalls);
+            $this->fetchDetails($newJobs, $settings, $run, $maxCalls);
         } catch (UpworkRateLimitedException $exception) {
             $status = UpworkRunStatus::RateLimited;
             $run->addError('rate_limited', $exception->getMessage());
@@ -154,10 +264,14 @@ class UpworkJobDiscoveryService
             $status = UpworkRunStatus::Failed;
             $run->addError('missing_scope', $exception->getMessage(), ['fields' => $exception->fields]);
             $this->integrations->recordProblem(PlatformIntegrationProvider::Upwork, $exception->getMessage());
+        } catch (UpworkBudgetExceededException $exception) {
+            // Only reachable from the schema check; nothing was sent.
+            $status = UpworkRunStatus::Partial;
+            $run->addError('daily_budget', $exception->getMessage());
         } catch (Throwable $exception) {
             // Never leave the run marked "running"; the job still fails visibly.
             $run->addError('unexpected', class_basename($exception).': '.$exception->getMessage());
-            $this->finish($run, UpworkRunStatus::Failed, $matched, $newJobs);
+            $this->finish($run, UpworkRunStatus::Failed, $stats, $newJobs);
 
             throw $exception;
         }
@@ -170,24 +284,36 @@ class UpworkJobDiscoveryService
             };
         }
 
-        $this->finish($run, $status, $matched, $newJobs);
+        $this->finish($run, $status, $stats, $newJobs);
 
         return ['run' => $run, 'new_job_ids' => array_map(fn (UpworkJob $job) => $job->id, $newJobs)];
     }
 
     /**
-     * @param  array<string, list<string>>  $matched
      * @param  list<UpworkJob>  $newJobs
      */
-    private function finish(UpworkRun $run, UpworkRunStatus $status, array $matched, array $newJobs): void
+    private function finish(UpworkRun $run, UpworkRunStatus $status, UpworkRunStats $stats, array $newJobs): void
     {
         $run->forceFill([
             'status' => $status,
             'finished_at' => now(),
-            'jobs_found' => count($matched),
+            'jobs_found' => $stats->found(),
             'jobs_new' => count($newJobs),
-            'search_matches' => $this->summariseMatches($matched),
+            'search_matches' => $stats->summary(),
         ])->save();
+    }
+
+    /**
+     * The categories a run searches: the chosen one if it is enabled,
+     * otherwise every enabled category.
+     *
+     * @return Collection<int, UpworkCategory>
+     */
+    private function categoriesFor(UpworkRun $run): Collection
+    {
+        return UpworkCategory::query()->enabled()->ordered()
+            ->when($run->upwork_category_id, fn ($query, $id) => $query->whereKey($id))
+            ->get();
     }
 
     /**
@@ -203,32 +329,58 @@ class UpworkJobDiscoveryService
     }
 
     /**
-     * One query per keyword; a keyword listed under both tracks is searched once
-     * (the first track wins).
+     * The searches for $categories: one combined search per category when its
+     * switch is on, otherwise one per keyword. A keyword already searched for
+     * an earlier category is not searched again. With $compare (one category)
+     * the category is searched both ways.
      *
      * @param  array<string, mixed>  $settings
+     * @param  iterable<UpworkCategory>  $categories
      * @return list<UpworkSearchQuery>
      */
-    public function queries(array $settings): array
+    public function queries(array $settings, iterable $categories, bool $compare = false): array
     {
         $queries = [];
         $seen = [];
 
-        foreach (UpworkTrack::cases() as $track) {
-            foreach ($settings['tracks'][$track->value]['keywords'] ?? [] as $keyword) {
-                $keyword = trim((string) $keyword);
+        foreach ($categories as $category) {
+            $server = UpworkSearchFilters::serverFilters(UpworkSearchFilters::effective($settings, $category));
+            $keywords = array_values(array_filter($category->keywordList(), function (string $keyword) use (&$seen, $compare): bool {
                 $key = Str::lower($keyword);
 
-                if ($keyword === '' || isset($seen[$key])) {
-                    continue;
+                if (! $compare && isset($seen[$key])) {
+                    return false;
                 }
 
-                $seen[$key] = true;
-                $queries[] = new UpworkSearchQuery($keyword, $track);
+                return $seen[$key] = true;
+            }));
+
+            if ($keywords === []) {
+                continue;
+            }
+
+            if ($compare || $category->combined_search) {
+                $queries[] = new UpworkSearchQuery($keywords, $category, true, $server);
+            }
+
+            if ($compare || ! $category->combined_search) {
+                foreach ($keywords as $keyword) {
+                    $queries[] = new UpworkSearchQuery([$keyword], $category, false, $server);
+                }
             }
         }
 
         return $queries;
+    }
+
+    /**
+     * Searches a check will make, without calling Upwork.
+     *
+     * @param  iterable<UpworkCategory>  $categories
+     */
+    public function searchCount(iterable $categories, bool $compare = false): int
+    {
+        return count($this->queries($this->settings->settings(), $categories, $compare));
     }
 
     public function isFresh(UpworkJobData $job, int $maxAgeMinutes): bool
@@ -237,66 +389,13 @@ class UpworkJobDiscoveryService
     }
 
     /**
-     * Which enabled searches (A, B, C) a job satisfies.
-     *
-     * @param  array<string, array<string, mixed>>  $searches
-     * @return list<string>
-     */
-    public function matchingSearches(UpworkJobData $job, array $searches): array
-    {
-        return array_values(array_keys(array_filter($searches, fn (array $filters) => $this->matches($job, $filters))));
-    }
-
-    /**
-     * One search's filters. A value the job does not state (no rate, no level)
-     * does not exclude it; the hard rules and fit check decide.
-     *
-     * @param  array<string, mixed>  $filters
-     */
-    public function matches(UpworkJobData $job, array $filters): bool
-    {
-        $jobType = UpworkJobType::tryFrom((string) ($filters['job_type'] ?? ''));
-
-        if ($jobType && $job->jobType !== $jobType) {
-            return false;
-        }
-
-        $levels = array_map('strtolower', $filters['experience_levels'] ?? []);
-        if ($levels !== [] && $job->experienceLevel && ! in_array($job->experienceLevel, ['none', ...$levels], true)) {
-            return false;
-        }
-
-        if (isset($filters['fixed_budget_min']) && $job->jobType === UpworkJobType::Fixed) {
-            if ($job->fixedBudget === null || $job->fixedBudget < (float) $filters['fixed_budget_min']) {
-                return false;
-            }
-        }
-
-        if (filled($filters['fixed_budget_max'] ?? null) && $job->fixedBudget !== null && $job->fixedBudget > (float) $filters['fixed_budget_max']) {
-            return false;
-        }
-
-        $topRate = $job->hourlyMax ?? $job->hourlyMin;
-        if (isset($filters['hourly_rate_min']) && $job->jobType === UpworkJobType::Hourly && $topRate !== null && $topRate < (float) $filters['hourly_rate_min']) {
-            return false;
-        }
-
-        $countries = array_map(fn ($country) => Str::lower(trim((string) $country)), $filters['client_countries'] ?? []);
-        if ($countries !== [] && ! in_array(Str::lower((string) $job->clientCountry), $countries, true)) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
      * @param  list<UpworkJob>  $jobs
-     * @param  array<string, mixed>  $fit
+     * @param  array<string, mixed>  $settings
      */
-    private function fetchDetails(array $jobs, array $fit, UpworkRun $run, int $maxCalls): void
+    private function fetchDetails(array $jobs, array $settings, UpworkRun $run, int $maxCalls): void
     {
         foreach ($jobs as $job) {
-            if ($this->rules->evaluate($job, $fit)->skips()) {
+            if ($this->rules->evaluate($job, $settings['fit'], UpworkSearchFilters::effective($settings, $job->category))->skips()) {
                 continue;
             }
 
@@ -306,13 +405,26 @@ class UpworkJobDiscoveryService
                 return;
             }
 
+            if (! $this->budget->allows('details')) {
+                $run->addError('daily_budget', 'Stopped job details: discovery reached its share of today\'s Upwork API budget ('.$this->budget->discoveryLimit().' calls).');
+
+                return;
+            }
+
             $run->api_calls++;
             $run->detail_calls++;
 
             try {
+                // docs: marketplaceJobPosting takes the search result's id (upwork-graphql-docs.html:4138).
                 $details = $this->client->jobDetails((string) ($job->raw['id'] ?? $job->upwork_job_id));
             } catch (UpworkRateLimitedException|UpworkAuthenticationException $exception) {
                 throw $exception;
+            } catch (UpworkBudgetExceededException $exception) {
+                $run->api_calls--;
+                $run->detail_calls--;
+                $run->addError('daily_budget', $exception->getMessage());
+
+                return;
             } catch (UpworkScopeException $exception) {
                 // Every details call would fail the same way: record it once and stop.
                 $run->addError('missing_scope', $exception->getMessage(), ['fields' => $exception->fields, 'call' => 'job_details']);
@@ -338,61 +450,29 @@ class UpworkJobDiscoveryService
     }
 
     /**
-     * @param  array<string, mixed>  $settings
-     * @return array<string, array<string, mixed>>
-     */
-    private function enabledSearches(array $settings): array
-    {
-        $searches = [];
-
-        foreach (UpworkSearch::cases() as $search) {
-            $filters = $settings['searches'][$search->value] ?? [];
-
-            if ($filters['enabled'] ?? false) {
-                $searches[$search->value] = $filters;
-            }
-        }
-
-        return $searches;
-    }
-
-    /**
-     * @param  array<string, list<string>>  $matched
-     * @return array{counts: array<string, int>, jobs: array<string, list<string>>}
-     */
-    private function summariseMatches(array $matched): array
-    {
-        $counts = array_fill_keys(array_column(UpworkSearch::cases(), 'value'), 0);
-
-        foreach ($matched as $keys) {
-            foreach ($keys as $key) {
-                $counts[$key]++;
-            }
-        }
-
-        return ['counts' => $counts, 'jobs' => $matched];
-    }
-
-    /**
      * Stores a job seen for the first time; returns null when it already exists.
-     *
-     * @param  list<string>  $searchKeys
      */
-    private function store(UpworkJobData $job, UpworkSearchQuery $query, array $searchKeys, UpworkRun $run): ?UpworkJob
+    private function store(UpworkJobData $job, UpworkSearchQuery $query, string $rule, UpworkRun $run): ?UpworkJob
     {
         $model = UpworkJob::query()->createOrFirst(
             ['upwork_job_id' => $job->upworkJobId],
             [
                 ...$job->toAttributes(),
                 'upwork_run_id' => $run->id,
-                'track' => $query->track,
-                'search_key' => $searchKeys[0],
-                'keyword' => $query->keyword,
+                // track keeps the category slug, as it kept the track before.
+                'track' => $query->category->slug,
+                'upwork_category_id' => $query->category->id,
+                'match_rule' => $rule,
+                'keyword' => Str::limit($query->label(), 250, ''),
                 'first_seen_at' => now(),
                 'status' => UpworkJobStatus::New,
             ],
         );
 
-        return $model->wasRecentlyCreated ? $model : null;
+        if (! $model->wasRecentlyCreated) {
+            return null;
+        }
+
+        return $model->setRelation('category', $query->category);
     }
 }

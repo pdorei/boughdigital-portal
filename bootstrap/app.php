@@ -3,7 +3,9 @@
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\EnsureWorkspaceAccess;
 use App\Http\Middleware\RedirectToInstaller;
+use App\Http\Middleware\RedirectToPendingMigrations;
 use App\Http\Middleware\ResolveWorkspace;
+use App\Support\DatabaseUpdating;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -34,9 +36,15 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'workspace.resolve' => ResolveWorkspace::class,
             'workspace.access' => EnsureWorkspaceAccess::class,
+            'admin.migrations' => RedirectToPendingMigrations::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Code deployed before its migration ran: a friendly 503, never a stack trace.
+        $exceptions->render(function (Throwable $exception, Request $request) {
+            return DatabaseUpdating::undefinedTable($exception) ? DatabaseUpdating::response($request) : null;
+        });
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

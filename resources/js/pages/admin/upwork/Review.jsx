@@ -9,6 +9,7 @@ import Pagination from '@/components/ui/Pagination';
 import Toast from '@/components/ui/Toast';
 import PageHeader from '@/components/layout/PageHeader';
 import { getUpworkJobs, reviewUpworkJob } from '@/api/upwork';
+import { refreshNavBadges } from '@/hooks/useNavBadges';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import JobFacts from '@/pages/admin/upwork/components/JobFacts';
 
@@ -26,6 +27,7 @@ export default function UpworkReview() {
             const response = await reviewUpworkJob(job.id, decision);
             setMessage(response.message);
             list.reload();
+            refreshNavBadges();
         } catch (apiError) {
             setError(apiError.errors?.status?.[0] || apiError.message);
             list.reload();

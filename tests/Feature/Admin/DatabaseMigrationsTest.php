@@ -6,80 +6,91 @@ use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use Tests\Feature\Admin\Concerns\InteractsWithDatabaseMaintenance;
 use Tests\TestCase;
 
+/**
+ * The upload-review flow from main (content revision, broken uploads,
+ * deployment confirmation, production) on the combined Database page API.
+ */
 class DatabaseMigrationsTest extends TestCase
 {
+    use InteractsWithDatabaseMaintenance;
     use RefreshDatabase;
+
+    private const PROBE = '2099_01_01_000000_create_database_migration_probes_table';
+
+    private const VALID = <<<'PHP'
+        <?php
+
+        use Illuminate\Database\Migrations\Migration;
+        use Illuminate\Support\Facades\Schema;
+
+        return new class extends Migration {
+            public function up(): void
+            {
+                Schema::create('database_migration_probes', fn ($table) => $table->id());
+            }
+        };
+        PHP;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->setUpDatabaseMaintenance();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownDatabaseMaintenance();
+        parent::tearDown();
+    }
 
     public function test_super_admin_can_review_and_apply_uploaded_migrations(): void
     {
-        $admin = User::factory()->create(['role' => UserRole::SuperAdmin, 'is_active' => true]);
+        $admin = $this->superAdmin();
         $this->withoutVite()->actingAs($admin);
         $this->app->instance('env', 'production');
+        // Outside "testing" Laravel enforces CSRF, as it would in production.
         $token = bin2hex(random_bytes(20));
         $this->withSession(['_token' => $token])->withHeader('X-CSRF-TOKEN', $token);
+
         $this->get('/admin/database')->assertOk()->assertViewHas('boughPayload', fn ($payload) => $payload['page'] === 'database'
             && $payload['abilities']['database.manage']);
 
-        $name = '2099_01_01_000000_create_database_migration_probes_table';
-        $directory = sys_get_temp_dir().'/portal-migrations-'.bin2hex(random_bytes(8));
-        mkdir($directory);
-        $path = $directory.'/'.$name.'.php';
+        $dir = $this->scratchMigrations();
+        $original = $this->getJson('/admin/api/database')->assertOk()
+            ->assertHeader('Cache-Control', 'no-store, private')
+            ->json('data.revision');
 
-        try {
-            app('migrator')->path($directory);
-            $original = $this->getJson('/admin/api/database')->assertOk()->json('data.revision');
+        // An incomplete upload is reported and refused.
+        $this->writeMigration($dir, self::PROBE, '<?php return new class extends');
+        $broken = $this->getJson('/admin/api/database')->assertOk()->json('data');
+        $this->assertNotEmpty(collect($broken['migrations'])->firstWhere('name', self::PROBE)['problems']);
 
-            file_put_contents($path, '<?php return new class extends');
-            $broken = $this->getJson('/admin/api/database')->assertOk()->json('data');
-            $this->assertNotNull(collect($broken['migrations'])->firstWhere('name', $name)['problem']);
+        $this->migrate(['revision' => $broken['revision']])->assertUnprocessable()->assertJsonPath('reason', 'files_not_ready');
 
-            $this->postJson('/admin/api/database/migrate', [
-                'deployment_confirmed' => true,
-                'revision' => $broken['revision'],
-            ])->assertUnprocessable();
+        // Re-uploaded under the same name: the old revisions no longer match.
+        $this->writeMigration($dir, self::PROBE, self::VALID);
+        $status = $this->getJson('/admin/api/database')->assertOk()
+            ->assertJsonPath('data.is_production', true)->json('data');
+        $this->assertNull(collect($status['migrations'])->firstWhere('name', self::PROBE)['batch']);
+        $this->assertNotSame($broken['revision'], $status['revision']);
 
-            file_put_contents($path, <<<'PHP'
-                <?php
+        $this->migrate(['deployment_confirmed' => false, 'revision' => $status['revision']])
+            ->assertUnprocessable()->assertJsonValidationErrors('deployment_confirmed');
+        $this->migrate(['revision' => null])->assertUnprocessable()->assertJsonValidationErrors('revision');
+        $this->migrate(['revision' => $original])->assertConflict()->assertJsonPath('reason', 'pending_changed');
+        $this->migrate(['revision' => $broken['revision']])->assertConflict()->assertJsonPath('reason', 'pending_changed');
+        $this->assertFalse(Schema::hasTable('database_migration_probes'));
 
-                use Illuminate\Database\Migrations\Migration;
-                use Illuminate\Support\Facades\Schema;
+        $this->migrate(['revision' => $status['revision']])->assertOk()->assertJsonPath('data.succeeded', true);
 
-                return new class extends Migration {
-                    public function up(): void
-                    {
-                        Schema::create('database_migration_probes', fn ($table) => $table->id());
-                    }
-                };
-                PHP);
-
-            $status = $this->getJson('/admin/api/database')->assertOk()
-                ->assertJsonPath('data.is_production', true)->json('data');
-            $this->assertNull(collect($status['migrations'])->firstWhere('name', $name)['batch']);
-
-            $this->postJson('/admin/api/database/migrate', ['revision' => $status['revision']])
-                ->assertUnprocessable()->assertJsonValidationErrors('deployment_confirmed');
-            $this->postJson('/admin/api/database/migrate', ['deployment_confirmed' => true, 'revision' => $original])
-                ->assertConflict();
-            $this->postJson('/admin/api/database/migrate', ['deployment_confirmed' => true, 'revision' => $broken['revision']])
-                ->assertConflict();
-            $this->assertFalse(Schema::hasTable('database_migration_probes'));
-
-            $this->postJson('/admin/api/database/migrate', [
-                'deployment_confirmed' => true,
-                'revision' => $status['revision'],
-            ])->assertOk();
-
-            $this->assertTrue(Schema::hasTable('database_migration_probes'));
-            $this->assertDatabaseHas('migrations', ['migration' => $name]);
-            $this->assertDatabaseHas('activity_log', ['action' => 'database.migrated', 'user_id' => $admin->id]);
-            $applied = $this->getJson('/admin/api/database')->assertOk()->json('data.migrations');
-            $this->assertNotNull(collect($applied)->firstWhere('name', $name)['batch']);
-        } finally {
-            unlink($path);
-            rmdir($directory);
-        }
+        $this->assertTrue(Schema::hasTable('database_migration_probes'));
+        $this->assertDatabaseHas('migrations', ['migration' => self::PROBE]);
+        $this->assertDatabaseHas('activity_log', ['action' => 'database.migrated', 'user_id' => $admin->id]);
+        $applied = $this->getJson('/admin/api/database')->assertOk()->json('data.migrations');
+        $this->assertNotNull(collect($applied)->firstWhere('name', self::PROBE)['batch']);
     }
 
     public function test_workspace_admin_cannot_access_migration_page_or_api(): void
@@ -89,5 +100,10 @@ class DatabaseMigrationsTest extends TestCase
         $this->get('/admin/database')->assertForbidden();
         $this->getJson('/admin/api/database')->assertForbidden();
         $this->postJson('/admin/api/database/migrate')->assertForbidden();
+    }
+
+    public function test_inactive_super_admin_cannot_manage_the_database(): void
+    {
+        $this->assertFalse(User::factory()->make(['workspace_id' => null, 'role' => UserRole::SuperAdmin, 'is_active' => false])->can('manage-database'));
     }
 }

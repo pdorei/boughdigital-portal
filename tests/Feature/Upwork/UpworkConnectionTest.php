@@ -16,7 +16,6 @@ use App\Services\Upwork\Client\UpworkScopeException;
 use App\Services\Upwork\UpworkJobDiscoveryService;
 use App\Services\Upwork\UpworkOAuthService;
 use App\Services\Upwork\UpworkOverviewService;
-use App\Services\Upwork\UpworkSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -45,11 +44,10 @@ class UpworkConnectionTest extends TestCase
     {
         parent::setUp();
 
-        config([
-            'upwork.driver' => 'graphql',
-            'upwork.client_id' => 'test-client-id',
-            'upwork.client_secret' => 'test-client-SECRET',
-        ]);
+        // The API key now lives on Connections (connectUpwork() stores it);
+        // no request may leave the test process.
+        config(['upwork.driver' => 'graphql']);
+        Http::preventStrayRequests();
     }
 
     private function upwork(): PlatformIntegration
@@ -266,9 +264,9 @@ class UpworkConnectionTest extends TestCase
     /**
      * Two keywords, so one can fail while the other works.
      */
-    private function useKeywords(string ...$keywords): void
+    private function keywords(string ...$keywords): void
     {
-        app(UpworkSettingsService::class)->update(['tracks' => ['content' => ['keywords' => $keywords], 'wordpress' => ['keywords' => []]]], $this->superAdmin());
+        $this->useKeywords(array_values($keywords));
     }
 
     /**
@@ -313,7 +311,7 @@ class UpworkConnectionTest extends TestCase
     public function test_a_run_where_every_search_fails_is_failed_and_counted(): void
     {
         $this->connectUpwork();
-        $this->useKeywords('seo writer', 'blog writer');
+        $this->keywords('seo writer', 'blog writer');
         $this->fakeApi(['seo writer' => fn () => Http::response('Bad gateway', 502), 'blog writer' => fn () => Http::response('Bad gateway', 502)]);
 
         $run = app(UpworkJobDiscoveryService::class)->run('manual')['run'];
@@ -327,7 +325,7 @@ class UpworkConnectionTest extends TestCase
     public function test_a_run_where_some_searches_fail_is_partial_and_counted(): void
     {
         $this->connectUpwork();
-        $this->useKeywords('seo writer', 'blog writer');
+        $this->keywords('seo writer', 'blog writer');
         $this->fakeApi(['seo writer' => $this->results('1'), 'blog writer' => fn () => Http::response('Bad gateway', 502)]);
 
         $result = app(UpworkJobDiscoveryService::class)->run('manual');
@@ -341,7 +339,7 @@ class UpworkConnectionTest extends TestCase
     public function test_partial_search_data_is_stored_and_the_run_is_partial(): void
     {
         $this->connectUpwork();
-        $this->useKeywords('seo writer');
+        $this->keywords('seo writer');
         $this->fakeApi(['seo writer' => fn () => Http::response([
             'data' => ['marketplaceJobPostingsSearch' => ['edges' => [['node' => $this->searchNode('1')]]]],
             'errors' => [['message' => self::SCOPE_MESSAGE, 'path' => ['marketplaceJobPostingsSearch', 'edges', 0, 'node', 'client', 'verificationStatus']]],
@@ -358,7 +356,7 @@ class UpworkConnectionTest extends TestCase
     public function test_a_missing_scope_fails_the_run_but_keeps_the_connection(): void
     {
         $this->connectUpwork();
-        $this->useKeywords('seo writer', 'blog writer');
+        $this->keywords('seo writer', 'blog writer');
         $this->fakeApi(['seo writer' => fn () => Http::response(['errors' => [['message' => self::SCOPE_MESSAGE]]], 403), 'blog writer' => $this->results('1')]);
 
         $run = app(UpworkJobDiscoveryService::class)->run('manual')['run'];
@@ -373,7 +371,7 @@ class UpworkConnectionTest extends TestCase
     public function test_an_authentication_failure_fails_the_run_and_marks_the_connection(): void
     {
         $this->connectUpwork();
-        $this->useKeywords('seo writer');
+        $this->keywords('seo writer');
         $this->fakeApi(['seo writer' => fn () => Http::response(['message' => 'Unauthorized'], 401)]);
 
         $run = app(UpworkJobDiscoveryService::class)->run('manual')['run'];
@@ -385,7 +383,7 @@ class UpworkConnectionTest extends TestCase
     public function test_an_unexpected_exception_fails_the_run_instead_of_leaving_it_running(): void
     {
         $this->connectUpwork();
-        $this->useKeywords('seo writer');
+        $this->keywords('seo writer');
         $this->mock(UpworkClient::class)->shouldReceive('searchJobs')->andThrow(new RuntimeException('boom'));
 
         try {
@@ -412,7 +410,7 @@ class UpworkConnectionTest extends TestCase
 
         $response->assertOk()->assertJson(['ok' => true, 'data' => ['upwork' => ['account_name' => 'Bough Digital', 'needs_reconnect' => false]]]);
         $this->assertNotNull($response->json('data.upwork.last_tested_at'));
-        foreach ([self::UPWORK_TOKEN, self::UPWORK_REFRESH, 'test-client-SECRET'] as $secret) {
+        foreach ([self::UPWORK_TOKEN, self::UPWORK_REFRESH, self::UPWORK_CLIENT_SECRET] as $secret) {
             $this->assertStringNotContainsString($secret, $response->getContent());
         }
         Http::assertSentCount(1);

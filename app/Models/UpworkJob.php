@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkJobType;
 use App\Enums\UpworkSearch;
-use App\Enums\UpworkTrack;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -17,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * skipping changes the status so the history can be used to tune the rules.
  */
 #[Fillable([
-    'workspace_id', 'upwork_run_id', 'upwork_job_id', 'title', 'description', 'url', 'track', 'search_key', 'keyword',
+    'workspace_id', 'upwork_run_id', 'upwork_job_id', 'title', 'description', 'url', 'track', 'upwork_category_id', 'search_key', 'match_rule', 'keyword',
     'job_type', 'hourly_min', 'hourly_max', 'fixed_budget', 'experience_level', 'duration', 'skills', 'proposals_count',
     'client_country', 'client_payment_verified', 'client_total_spent', 'client_hire_rate', 'client_rating',
     'client_reviews_count', 'screening_questions', 'details_fetched_at', 'raw', 'posted_at', 'first_seen_at', 'status',
@@ -39,6 +38,16 @@ class UpworkJob extends Model
         return $this->hasOne(UpworkJobDecision::class)->latestOfMany('decided_at');
     }
 
+    /**
+     * The category the job belongs to: the one whose search found it, then
+     * the one Claude chose in the fit check. `track` keeps the original value
+     * (content / wordpress for jobs found before categories existed).
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(UpworkCategory::class, 'upwork_category_id');
+    }
+
     public function proposal(): HasOne
     {
         return $this->hasOne(UpworkProposal::class);
@@ -57,7 +66,6 @@ class UpworkJob extends Model
     protected function casts(): array
     {
         return [
-            'track' => UpworkTrack::class,
             'search_key' => UpworkSearch::class,
             'job_type' => UpworkJobType::class,
             'status' => UpworkJobStatus::class,

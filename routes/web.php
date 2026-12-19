@@ -1,9 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\Api\DatabaseController;
+use App\Http\Controllers\Admin\Api\NavBadgeController;
 use App\Http\Controllers\Admin\Api\PlatformConnectionController;
 use App\Http\Controllers\Admin\Api\PlatformController;
 use App\Http\Controllers\Admin\Api\StorageSettingsController;
+use App\Http\Controllers\Admin\Api\Upwork\UpworkCategoryController;
+use App\Http\Controllers\Admin\Api\Upwork\UpworkCheckController;
 use App\Http\Controllers\Admin\Api\Upwork\UpworkJobController;
 use App\Http\Controllers\Admin\Api\Upwork\UpworkOverviewController;
 use App\Http\Controllers\Admin\Api\Upwork\UpworkProposalController;
@@ -41,7 +44,7 @@ Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])
     ->name('logout');
 
 Route::prefix('admin')
-    ->middleware(['auth', 'can:create,App\Models\Workspace'])
+    ->middleware(['auth', 'can:create,App\Models\Workspace', 'admin.migrations'])
     ->group(function (): void {
         Route::redirect('/', '/admin/dashboard');
 
@@ -56,23 +59,28 @@ Route::prefix('admin')
         Route::get('/connections', [AdminPageController::class, 'page'])->defaults('page', 'connections')
             ->middleware('can:manage-platform-settings')->name('admin.connections');
 
-        Route::middleware('can:manage-database')->group(function (): void {
-            Route::get('/database', [AdminPageController::class, 'page'])->defaults('page', 'database')->name('admin.database');
-            Route::get('/api/database', [DatabaseController::class, 'show'])->name('admin.api.database.show');
-            Route::post('/api/database/migrate', [DatabaseController::class, 'migrate'])->name('admin.api.database.migrate');
-        });
-
         // Upwork proposal automation (Super Admin only, no workspace).
         Route::middleware('can:manage-upwork')->group(function (): void {
             Route::redirect('/upwork', '/admin/upwork/overview');
             Route::redirect('/upwork/configuration', '/admin/upwork/automation');
             Route::get('/upwork/{page}', [UpworkPageController::class, 'page'])
-                ->whereIn('page', ['overview', 'review', 'proposals', 'jobs', 'automation'])
+                ->whereIn('page', ['overview', 'review', 'proposals', 'jobs', 'categories', 'automation'])
                 ->name('admin.upwork.page');
+
+            Route::get('/api/nav-badges', NavBadgeController::class)->name('admin.api.nav-badges');
 
             Route::prefix('/api/upwork')->name('admin.api.upwork.')->group(function (): void {
                 Route::get('/overview', [UpworkOverviewController::class, 'show'])->name('overview');
                 Route::post('/runs', [UpworkOverviewController::class, 'run'])->middleware('throttle:6,1')->name('runs.store');
+
+                Route::get('/checks/preview', [UpworkCheckController::class, 'preview'])->name('checks.preview');
+                Route::post('/checks', [UpworkCheckController::class, 'store'])->middleware('throttle:6,1')->name('checks.store');
+                Route::get('/checks/{run}', [UpworkCheckController::class, 'show'])->whereNumber('run')->name('checks.show');
+
+                Route::get('/categories', [UpworkCategoryController::class, 'index'])->name('categories.index');
+                Route::post('/categories', [UpworkCategoryController::class, 'store'])->name('categories.store');
+                Route::patch('/categories/{upworkCategory}', [UpworkCategoryController::class, 'update'])->whereNumber('upworkCategory')->name('categories.update');
+                Route::delete('/categories/{upworkCategory}', [UpworkCategoryController::class, 'destroy'])->whereNumber('upworkCategory')->name('categories.destroy');
 
                 Route::get('/jobs', [UpworkJobController::class, 'index'])->name('jobs.index');
                 Route::get('/jobs/{upworkJob}', [UpworkJobController::class, 'show'])->whereNumber('upworkJob')->name('jobs.show');
@@ -86,6 +94,9 @@ Route::prefix('admin')
                 Route::post('/proposals/{upworkProposal}/approve', [UpworkProposalController::class, 'approve'])->whereNumber('upworkProposal')->name('proposals.approve');
                 Route::post('/proposals/{upworkProposal}/reject', [UpworkProposalController::class, 'reject'])->whereNumber('upworkProposal')->name('proposals.reject');
                 Route::post('/proposals/{upworkProposal}/sent', [UpworkProposalController::class, 'markSent'])->whereNumber('upworkProposal')->name('proposals.sent');
+                // Apply: a single-use token first, then the person's confirmation (see UpworkApplyService).
+                Route::post('/proposals/{upworkProposal}/apply-token', [UpworkProposalController::class, 'applyToken'])->whereNumber('upworkProposal')->middleware('throttle:10,1')->name('proposals.apply-token');
+                Route::post('/proposals/{upworkProposal}/apply', [UpworkProposalController::class, 'apply'])->whereNumber('upworkProposal')->middleware('throttle:6,1')->name('proposals.apply');
             });
         });
 
@@ -97,6 +108,10 @@ Route::prefix('admin')
             Route::patch('/api/settings/upwork', [UpworkSettingsController::class, 'update'])->name('admin.api.settings.upwork.update');
             Route::get('/api/connections', [PlatformConnectionController::class, 'index'])->name('admin.api.connections.index');
             Route::patch('/api/connections/anthropic', [PlatformConnectionController::class, 'updateAnthropic'])->name('admin.api.connections.anthropic');
+            Route::patch('/api/connections/upwork/app', [PlatformConnectionController::class, 'updateUpworkApp'])->name('admin.api.connections.upwork.app');
+            Route::post('/api/connections/upwork/schema-check', [PlatformConnectionController::class, 'checkUpworkSchema'])
+                ->middleware('throttle:3,1')
+                ->name('admin.api.connections.upwork.schema-check');
             Route::post('/api/connections/upwork/test', [PlatformConnectionController::class, 'testUpwork'])
                 ->middleware('throttle:6,1')
                 ->name('admin.api.connections.upwork.test');
@@ -104,6 +119,8 @@ Route::prefix('admin')
                 ->whereIn('provider', ['upwork', 'anthropic'])
                 ->name('admin.api.connections.disconnect');
         });
+        // Admin › Database: migrations and seeders (Super Admin only, see DatabaseMaintenanceService).
+        Route::get('/database', [AdminPageController::class, 'page'])->defaults('page', 'database')->middleware('can:manage-database')->name('admin.database');
 
         Route::get('/workspaces/create', [AdminPageController::class, 'createWorkspace'])->name('admin.workspaces.create');
         Route::get('/workspaces/{workspace}', [AdminPageController::class, 'showWorkspace'])->name('admin.workspaces.show');
@@ -127,6 +144,14 @@ Route::prefix('admin')
         Route::get('/api/storage-settings', [StorageSettingsController::class, 'show'])->name('admin.api.storage-settings.show');
         Route::patch('/api/storage-settings', [StorageSettingsController::class, 'update'])->name('admin.api.storage-settings.update');
         Route::post('/api/storage-settings/test', [StorageSettingsController::class, 'test'])->name('admin.api.storage-settings.test');
+
+        Route::middleware('can:manage-database')->controller(DatabaseController::class)->group(function (): void {
+            Route::get('/api/database', 'show')->name('admin.api.database.show');
+            Route::post('/api/database/migrate', 'migrate')->name('admin.api.database.migrate');
+            Route::post('/api/database/rollback', 'rollback')->name('admin.api.database.rollback');
+            Route::post('/api/database/rollback-migration', 'rollbackMigration')->name('admin.api.database.rollback-migration');
+            Route::post('/api/database/seed', 'seed')->name('admin.api.database.seed');
+        });
 
         Route::post('/profile', [ProfileController::class, 'update'])->name('admin.profile.update');
         Route::post('/profile/date-time', [UserDateTimePreferenceController::class, 'update'])->name('admin.profile.date-time');

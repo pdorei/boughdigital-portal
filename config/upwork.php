@@ -2,20 +2,26 @@
 
 /*
 | Upwork proposal automation. Only Upwork's official GraphQL API with OAuth2 is
-| used: no scraping, no browser automation, and proposals are never submitted
-| automatically. App credentials come from the environment; the connected
-| account's tokens are stored encrypted in platform_integrations.
+| used: no scraping and no browser automation. A proposal is only submitted
+| when a person confirms it (Apply), and only when that is switched on.
+|
+| The Upwork API key (client ID and secret) is entered on Admin > Connections
+| and stored encrypted in platform_integrations, never in the environment.
+| The connected account's tokens are stored there too.
+|
+| GraphQL field names are cited from Upwork's GraphQL docs, saved outside the
+| repository as upwork-docs/upwork-graphql-docs.html (see docs/integrations.md).
 */
 return [
 
-    // "graphql" calls the real API; "fake" reads fixtures so the pipeline can
-    // run before the API key is approved.
-    'driver' => env('UPWORK_DRIVER', 'fake'),
+    // "graphql" calls the real API; "fake" reads fixtures. Required in
+    // production: an unset driver fails loudly there instead of silently
+    // using fixtures (see UpworkDriver). Outside production it defaults to fake.
+    'driver' => env('UPWORK_DRIVER'),
 
-    'client_id' => env('UPWORK_CLIENT_ID'),
-    'client_secret' => env('UPWORK_CLIENT_SECRET'),
     'redirect_uri' => env('UPWORK_REDIRECT_URI'),
 
+    // docs: upwork-graphql-docs.html:1686 (authorize), :1725 (token)
     'authorize_url' => 'https://www.upwork.com/ab/account-security/oauth2/authorize',
     'token_url' => 'https://www.upwork.com/api/v3/oauth2/token',
     'graphql_url' => 'https://api.upwork.com/graphql',
@@ -28,7 +34,48 @@ return [
     // Each search call counts towards Upwork's limits; a run stops at this cap.
     'max_api_calls_per_run' => (int) env('UPWORK_MAX_API_CALLS_PER_RUN', 60),
 
-    // Business timezone for "today" (Connects cap, overview counts).
+    // Daily budget for every Upwork HTTP call (business day, see timezone).
+    // Discovery (searches and job details) stops at discovery_daily_calls so
+    // the rest stays free for token refreshes, tests, checks and Apply.
+    'budget' => [
+        'daily_calls' => 500,
+        'discovery_daily_calls' => 450,
+    ],
+
+    // After Upwork answers with a rate limit, no call is made for this long
+    // (docs: upwork-graphql-docs.html:1538, HTTP 429). Nothing is retried.
+    'rate_limit_cooldown_minutes' => 60,
+
+    // Shortest allowed gap between scheduled discovery runs.
+    // Automatic (scheduled) checking is not available yet. While false the
+    // scheduler never starts a search; jobs are found with "Check for new jobs".
+    'automatic_checking' => false,
+
+    // Manual "Check for new jobs".
+    'manual_check' => [
+        'min_minutes_between' => 5,
+        // A queued check nobody picked up after this long means the queue
+        // worker (cron) is not running.
+        'worker_stalled_after_seconds' => 120,
+        // Estimated job-details calls per search when there is no history yet.
+        'default_details_per_search' => 2,
+        'max_details_per_search' => 5,
+    ],
+
+    'min_run_interval_minutes' => 60,
+
+    // A schema check (and the freelancer identity used by Apply) is reused for
+    // this long; Upwork's terms do not allow caching API data for longer.
+    'schema_check_ttl_hours' => 24,
+
+    // Contact details are stripped from proposal text before it is saved or
+    // sent. Links to allowed domains stay; our own domains are always removed.
+    'contact_sanitizer' => [
+        'allowed_domains' => ['upwork.com'],
+        'own_domains' => ['boughdigital.com', 'boughdigital.com.au'],
+    ],
+
+    // Business timezone for "today" (API budget, Connects cap, overview counts).
     'timezone' => env('UPWORK_TIMEZONE', 'Australia/Sydney'),
 
     'queue' => env('UPWORK_QUEUE', 'upwork'),

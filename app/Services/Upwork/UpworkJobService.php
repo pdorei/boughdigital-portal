@@ -30,16 +30,25 @@ class UpworkJobService
     ) {}
 
     /**
-     * @param  array<string, mixed>  $filters  status, track, job_type, date_from, date_to, search, page, per_page
+     * @param  array<string, mixed>  $filters  status, category (slug, or "none"), job_type, country, fit_min, fit_max, date_from, date_to, search, page, per_page
      */
     public function list(array $filters): LengthAwarePaginator
     {
         $timezone = config('upwork.timezone');
 
         $query = UpworkJob::query()
-            ->with(['latestDecision', 'proposal:id,upwork_job_id,status'])
+            ->with(['latestDecision', 'category:id,name,slug', 'proposal:id,upwork_job_id,status'])
             ->when($filters['status'] ?? null, fn (Builder $q, string $status) => $q->where('status', $status))
-            ->when($filters['track'] ?? null, fn (Builder $q, string $track) => $q->where('track', $track))
+            ->when($filters['category'] ?? null, fn (Builder $q, string $slug) => $slug === 'none'
+                ? $q->whereNull('upwork_category_id')
+                : $q->whereHas('category', fn (Builder $c) => $c->where('slug', $slug)))
+            ->when(filled($filters['country'] ?? null), fn (Builder $q) => $q->whereRaw('lower(client_country) = ?', [mb_strtolower(trim((string) $filters['country']))]))
+            // Fit score from the job's fit-check decision.
+            ->when(isset($filters['fit_min']) || isset($filters['fit_max']), fn (Builder $q) => $q->whereHas('decisions', function (Builder $d) use ($filters): void {
+                $d->whereNotNull('fit_score')
+                    ->when(isset($filters['fit_min']), fn (Builder $x) => $x->where('fit_score', '>=', (int) $filters['fit_min']))
+                    ->when(isset($filters['fit_max']), fn (Builder $x) => $x->where('fit_score', '<=', (int) $filters['fit_max']));
+            }))
             ->when($filters['job_type'] ?? null, fn (Builder $q, string $type) => $q->where('job_type', $type))
             ->when($filters['date_from'] ?? null, fn (Builder $q, string $date) => $q->where('first_seen_at', '>=', Carbon::parse($date, $timezone)->startOfDay()->utc()))
             ->when($filters['date_to'] ?? null, fn (Builder $q, string $date) => $q->where('first_seen_at', '<=', Carbon::parse($date, $timezone)->endOfDay()->utc()))
@@ -56,9 +65,20 @@ class UpworkJobService
         return Pagination::paginate($query, $filters);
     }
 
+    /**
+     * Client countries seen on jobs, for the Jobs page filter.
+     *
+     * @return list<string>
+     */
+    public function countries(): array
+    {
+        return UpworkJob::query()->whereNotNull('client_country')->where('client_country', '!=', '')
+            ->distinct()->orderBy('client_country')->limit(200)->pluck('client_country')->all();
+    }
+
     public function find(int $id): UpworkJob
     {
-        return UpworkJob::query()->with(['decisions.decider:id,name', 'latestDecision', 'proposal'])->findOrFail($id);
+        return UpworkJob::query()->with(['decisions.decider:id,name', 'latestDecision', 'category:id,name,slug', 'proposal'])->findOrFail($id);
     }
 
     /**

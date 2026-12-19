@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Upwork;
 
+use App\Services\Upwork\UpworkApplyService;
 use App\Services\Upwork\UpworkJobService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -18,8 +19,10 @@ class ExpireUpworkItems implements ShouldBeUnique, ShouldQueue
         $this->onQueue(config('upwork.queue'));
     }
 
-    public function handle(UpworkJobService $jobs): void
+    public function handle(UpworkJobService $jobs, UpworkApplyService $apply): void
     {
+        // A submission a crash left "submitting" goes back to Approved first.
+        $apply->releaseStale();
         $jobs->expireStale();
     }
 }

@@ -27,3 +27,13 @@ export function getUpworkSettings() {
 export function updateUpworkSettings(data) {
     return request('/admin/api/settings/upwork', jsonBody('PATCH', data));
 }
+
+// The Upwork API key (client ID and secret). A blank secret keeps the saved one; nothing is ever returned.
+export function updateUpworkApp(data) {
+    return request('/admin/api/connections/upwork/app', jsonBody('PATCH', data));
+}
+
+// Runs the schema-check lock now (one counted Upwork call).
+export function checkUpworkSchema() {
+    return request('/admin/api/connections/upwork/schema-check', { method: 'POST' });
+}

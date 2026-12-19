@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Upwork\UpdateProposalRequest;
 use App\Http\Resources\Upwork\UpworkProposalResource;
 use App\Models\UpworkProposal;
+use App\Services\Upwork\UpworkApplyService;
 use App\Services\Upwork\UpworkProposalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,8 +15,9 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Validation\Rule;
 
 /**
- * Approve, edit, reject and mark sent. There is no submit endpoint: proposals
- * are pasted into Upwork by a person.
+ * Approve, edit, reject and mark sent, plus Apply: sending an approved
+ * proposal through Upwork's API in two steps (a single-use token, then the
+ * person's confirmation with that token). See UpworkApplyService.
  */
 class UpworkProposalController extends Controller
 {
@@ -73,6 +75,40 @@ class UpworkProposalController extends Controller
         $data = $request->validate(['connects_spent' => ['nullable', 'integer', 'min:0', 'max:1000']]);
 
         return $this->respond($this->proposals->markSent($upworkProposal, $request->user(), $data['connects_spent'] ?? null), 'Proposal marked as sent.');
+    }
+
+    /**
+     * Apply step 1: checks every gate and returns a single-use token plus what
+     * the confirm modal shows. Nothing is sent.
+     */
+    public function applyToken(UpworkProposal $upworkProposal, UpworkApplyService $apply): JsonResponse
+    {
+        $this->authorize('manage-upwork');
+
+        return response()->json(['data' => $apply->issueToken($upworkProposal)]);
+    }
+
+    /**
+     * Apply step 2: the person confirmed in the modal. Sends the proposal.
+     */
+    public function apply(Request $request, UpworkProposal $upworkProposal, UpworkApplyService $apply): JsonResponse
+    {
+        $this->authorize('manage-upwork');
+
+        $data = $request->validate([
+            'token' => ['required', 'string', 'size:48'],
+            'confirm' => ['accepted'],
+        ], ['confirm.accepted' => 'Confirm that the proposal should be sent to Upwork.']);
+
+        $proposal = $apply->apply($upworkProposal, $data['token'], $request->user());
+
+        return $proposal->status === UpworkProposalStatus::Sent
+            ? $this->respond($proposal, 'Proposal sent to Upwork.')
+            : response()->json([
+                'data' => new UpworkProposalResource($this->proposals->find($proposal->id)),
+                'message' => $proposal->submission_error ?? 'The proposal was not sent.',
+                'errors' => ['apply' => [$proposal->submission_error ?? 'The proposal was not sent.']],
+            ], 422);
     }
 
     private function respond(UpworkProposal $proposal, string $message): JsonResponse

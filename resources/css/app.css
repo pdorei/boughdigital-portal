@@ -1871,6 +1871,20 @@ textarea {
     white-space: pre-line;
 }
 
+/* Sidebar counts (server-computed navBadges). */
+.nav-badge {
+    margin-left: auto;
+    min-width: 22px;
+    border-radius: 999px;
+    background: var(--brand-navy);
+    color: #ffffff;
+    font-size: 0.72rem;
+    font-weight: 850;
+    line-height: 1;
+    padding: 5px 7px;
+    text-align: center;
+}
+
 /* Two-column field layout for settings and drawers; one column on phones. */
 .field-grid {
     display: grid;
@@ -2161,4 +2175,40 @@ body.drawer-open {
         flex: 1 1 100%;
         justify-content: center;
     }
+}
+
+/* Upwork "Check for new jobs": button with its status under it in the page header. */
+.check-action {
+    display: inline-grid;
+    gap: 6px;
+    justify-items: end;
+    max-width: 320px;
+    text-align: right;
+}
+
+.check-header-actions {
+    align-items: flex-start;
+}
+
+@media (min-width: 720px) {
+    .check-header-actions {
+        flex-wrap: nowrap;
+    }
+}
+
+@media (max-width: 719px) {
+    .check-action {
+        justify-items: start;
+        text-align: left;
+    }
+}
+
+.check-status {
+    max-width: 420px;
+    margin-top: 8px;
+}
+
+.check-compare {
+    display: block;
+    margin-top: 4px;
 }

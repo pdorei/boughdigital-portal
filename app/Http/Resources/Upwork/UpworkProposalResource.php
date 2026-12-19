@@ -4,6 +4,7 @@ namespace App\Http\Resources\Upwork;
 
 use App\Enums\UpworkProposalStatus;
 use App\Models\UpworkProposal;
+use App\Services\Upwork\UpworkApplyService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -20,6 +21,10 @@ class UpworkProposalResource extends JsonResource
             'id' => $this->id,
             'status' => $this->status->value,
             'bid_type' => $this->bid_type->value,
+            // Upwork's job type (hourly or fixed); null when job details were not fetched.
+            'proposal_type' => $this->proposal_type,
+            // The public Upwork job link (used in the drawer and the Apply confirm modal).
+            'client_url' => $this->relationLoaded('job') ? $this->job?->url : null,
             'bid_amount' => $this->bid_amount !== null ? (float) $this->bid_amount : null,
             'cover_letter' => $this->cover_letter,
             'screening_answers' => $this->screening_answers ?? [],
@@ -32,6 +37,8 @@ class UpworkProposalResource extends JsonResource
             'connects_spent' => $this->connects_spent,
             'edited' => $this->edited,
             'rejection_reason' => $this->rejection_reason,
+            'upwork_proposal_id' => $this->upwork_proposal_id,
+            'submission_error' => $this->submission_error,
             'created_at' => $this->created_at?->toISOString(),
             'job' => $this->whenLoaded('job', fn () => new UpworkJobResource($this->job)),
             'can' => [
@@ -39,6 +46,8 @@ class UpworkProposalResource extends JsonResource
                 'approve' => $this->status === UpworkProposalStatus::Pending,
                 'reject' => $open,
                 'send' => $this->status === UpworkProposalStatus::Approved,
+                // A hint for showing the Apply button; the server checks every gate again.
+                'apply' => $this->status === UpworkProposalStatus::Approved && app(UpworkApplyService::class)->enabled(),
             ],
         ];
     }

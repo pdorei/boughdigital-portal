@@ -27,8 +27,15 @@ class UpworkJobResource extends JsonResource
             'description' => $this->when($request->routeIs('admin.api.upwork.jobs.show') || $request->boolean('with_description'), $this->description),
             'excerpt' => str($this->description ?? '')->squish()->limit(280)->toString(),
             'url' => $this->url,
-            'track' => $this->track->value,
+            'track' => $this->track,
+            'category' => $this->whenLoaded('category', fn () => $this->category ? [
+                'id' => $this->category->id,
+                'name' => $this->category->name,
+                'slug' => $this->category->slug,
+            ] : null),
+            // A/B/C for jobs found before categories; match_rule ("filters" or "focus_country") after.
             'search_key' => $this->search_key?->value,
+            'match_rule' => $this->match_rule,
             'keyword' => $this->keyword,
             'job_type' => $this->job_type->value,
             'hourly_min' => $this->hourly_min !== null ? (float) $this->hourly_min : null,

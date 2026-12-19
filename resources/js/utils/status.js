@@ -7,7 +7,7 @@ export function statusTone(status) {
         return 'warning';
     }
 
-    if (['next_up', 'in_progress', 'assigned', 'writing', 'review', 'running'].includes(status)) {
+    if (['next_up', 'in_progress', 'assigned', 'writing', 'review', 'running', 'submitting', 'queued'].includes(status)) {
         return 'info';
     }
 

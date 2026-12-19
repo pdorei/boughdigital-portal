@@ -38,9 +38,10 @@ Artisan::command('bough:create-super-admin {email} {name}', function (string $em
 })->purpose('Create or update the first platform-level super admin without hard-coded credentials');
 
 /*
-| Upwork automation. The discovery check runs every minute but only starts a
-| run when automation is on, Upwork is connected and the configured interval
-| has passed since the last run.
+| Upwork automatic checking is OFF and not available yet: isDue() returns
+| false while config('upwork.automatic_checking') is false, so this entry never
+| starts a search. Jobs are found with the manual "Check for new jobs", which
+| is queued and run by the queue:drain worker below.
 */
 Schedule::call(function (): void {
     if (app(UpworkJobDiscoveryService::class)->isDue()) {
@@ -58,3 +59,18 @@ Schedule::job(new ExpireUpworkItems)->everyFiveMinutes()->name('upwork:expire')-
 Schedule::call(function (): void {
     app(UpworkOAuthService::class)->refreshIfIdle();
 })->dailyAt('03:15')->name('upwork:token-keepalive')->withoutOverlapping();
+
+/*
+| Production runs on file-only hosting: no supervised worker, only the
+| scheduler cron (see docs/deployment.md). With QUEUE_CONNECTION=database the
+| scheduler drains the queue every minute; --max-time=50 hands over before the
+| next minute's run, withoutOverlapping keeps it to one worker (the lock
+| expires after 10 minutes if a worker dies), and DB_QUEUE_RETRY_AFTER (900)
+| must stay above the longest job timeout (600) so a running job is never
+| picked up twice. Other queue drivers (Redis + Horizon) run their own workers.
+*/
+Schedule::command('queue:work --queue='.config('upwork.queue').',default --stop-when-empty --max-time=50 --tries=1')
+    ->everyMinute()
+    ->name('queue:drain')
+    ->withoutOverlapping(10)
+    ->when(fn (): bool => config('queue.default') === 'database');

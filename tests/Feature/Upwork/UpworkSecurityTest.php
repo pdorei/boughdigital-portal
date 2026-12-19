@@ -7,8 +7,10 @@ use App\Enums\UpworkProposalStatus;
 use App\Enums\UserRole;
 use App\Models\ActivityLog;
 use App\Models\PlatformIntegration;
+use App\Models\UpworkCategory;
 use App\Models\UpworkJob;
 use App\Models\UpworkProposal;
+use App\Models\UpworkRun;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Upwork\UpworkSettingsService;
@@ -45,6 +47,11 @@ class UpworkSecurityTest extends TestCase
         ]);
     }
 
+    private function runId(): int
+    {
+        return UpworkRun::query()->firstOrCreate(['trigger' => 'manual'], ['status' => 'completed', 'started_at' => now()])->id;
+    }
+
     /**
      * @return list<array{0: string, 1: string, 2?: array<string, mixed>}>
      */
@@ -52,6 +59,7 @@ class UpworkSecurityTest extends TestCase
     {
         $job = $this->job->id;
         $proposal = $this->proposal->id;
+        $category = UpworkCategory::query()->where('slug', 'content')->value('id');
 
         return [
             ['get', '/admin/upwork/overview'],
@@ -61,10 +69,18 @@ class UpworkSecurityTest extends TestCase
             ['get', '/admin/settings'],
             ['get', '/admin/connections'],
             ['get', '/admin/upwork/automation'],
+            ['get', '/admin/upwork/categories'],
             ['get', '/admin/upwork/oauth/connect'],
             ['get', '/admin/upwork/oauth/callback?state=x&code=y'],
             ['getJson', '/admin/api/upwork/overview'],
             ['postJson', '/admin/api/upwork/runs'],
+            ['getJson', '/admin/api/upwork/checks/preview'],
+            ['postJson', '/admin/api/upwork/checks'],
+            ['getJson', "/admin/api/upwork/checks/{$this->runId()}"],
+            ['getJson', '/admin/api/upwork/categories'],
+            ['postJson', '/admin/api/upwork/categories', ['name' => 'Hacked', 'keywords' => ['x y']]],
+            ['patchJson', "/admin/api/upwork/categories/{$category}", ['enabled' => false]],
+            ['deleteJson', "/admin/api/upwork/categories/{$category}"],
             ['getJson', '/admin/api/upwork/jobs'],
             ['getJson', "/admin/api/upwork/jobs/{$job}"],
             ['postJson', "/admin/api/upwork/jobs/{$job}/review", ['decision' => 'yes']],
@@ -99,6 +115,10 @@ class UpworkSecurityTest extends TestCase
 
         $this->assertSame(UpworkJobStatus::Review, $this->job->refresh()->status);
         $this->assertSame(UpworkProposalStatus::Pending, $this->proposal->refresh()->status);
+        $this->assertSame(2, UpworkCategory::query()->count());
+        $this->assertTrue(UpworkCategory::query()->where('slug', 'content')->value('enabled'));
+        $this->assertSame(0, UpworkRun::query()->where('status', 'queued')->count());
+        Queue::assertNothingPushed();
         $this->assertSame(self::CLAUDE_KEY, PlatformIntegration::query()->where('provider', 'anthropic')->first()->credentials['api_key']);
         $this->assertTrue(PlatformIntegration::query()->where('provider', 'upwork')->first()->isConnected());
     }
@@ -123,7 +143,7 @@ class UpworkSecurityTest extends TestCase
     public function test_credentials_never_appear_in_any_response_or_activity_log(): void
     {
         $admin = $this->superAdmin();
-        $secrets = [self::CLAUDE_KEY, self::UPWORK_TOKEN, self::UPWORK_REFRESH, 'eyJpdiI'];
+        $secrets = [self::CLAUDE_KEY, self::UPWORK_TOKEN, self::UPWORK_REFRESH, self::UPWORK_CLIENT_SECRET, 'eyJpdiI'];
 
         $responses = [
             $this->actingAs($admin)->get('/admin/settings'),
@@ -139,7 +159,9 @@ class UpworkSecurityTest extends TestCase
             $this->actingAs($admin)->getJson("/admin/api/upwork/proposals/{$this->proposal->id}"),
             $this->actingAs($admin)->patchJson('/admin/api/connections/anthropic', ['model' => 'claude-opus-5-5']),
             $this->actingAs($admin)->patchJson('/admin/api/connections/anthropic', ['api_key' => 'sk-ant-new-SECRET-key-9876543210']),
-            $this->actingAs($admin)->patchJson('/admin/api/settings/upwork', ['run_interval_minutes' => 30]),
+            $this->actingAs($admin)->patchJson('/admin/api/settings/upwork', ['run_interval_minutes' => 90]),
+            $this->actingAs($admin)->patchJson('/admin/api/connections/upwork/app', ['client_id' => self::UPWORK_CLIENT_ID]),
+            $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/approve"),
         ];
 
         foreach ($responses as $response) {
@@ -170,7 +192,7 @@ class UpworkSecurityTest extends TestCase
         $admin = $this->superAdmin();
 
         $this->actingAs($admin)->patchJson('/admin/api/settings/upwork', [
-            'tracks' => ['content' => ['keywords' => ['one', 'two', 'three']]],
+            'search' => ['client_countries' => ['Australia', 'New Zealand', 'Canada']],
         ])->assertOk();
 
         // A key written by a future version of the form.
@@ -179,11 +201,12 @@ class UpworkSecurityTest extends TestCase
         $reflection->invoke($service, [...(new \ReflectionMethod($service, 'stored'))->invoke($service), 'future_option' => ['x' => 1]]);
 
         $response = $this->actingAs($admin)->patchJson('/admin/api/settings/upwork', [
-            'tracks' => ['content' => ['keywords' => ['only one']]],
+            'search' => ['client_countries' => ['Australia']],
             'fit' => ['max_proposals' => 30],
         ])->assertOk();
 
-        $this->assertSame(['only one'], $response->json('data.tracks.content.keywords'));
+        $this->assertSame(['Australia'], $response->json('data.search.client_countries'));
+        $this->assertSame('both', $response->json('data.search.payment_type'));
         $this->assertSame(30, $response->json('data.fit.max_proposals'));
         $this->assertSame(75, $response->json('data.fit.auto_accept_score'));
         $this->assertSame(['x' => 1], $response->json('data.future_option'));
@@ -193,9 +216,20 @@ class UpworkSecurityTest extends TestCase
     {
         $this->actingAs($this->superAdmin())->patchJson('/admin/api/settings/upwork', [
             'run_interval_minutes' => 1,
-            'fit' => ['auto_accept_score' => 50, 'review_score' => 60],
-            'searches' => ['d' => ['enabled' => true]],
-        ])->assertUnprocessable()->assertJsonValidationErrors(['run_interval_minutes', 'fit.review_score', 'searches']);
+            'fit' => ['auto_accept_score' => 50, 'review_score' => 60, 'min_client_rating' => 6],
+            'search' => ['payment_type' => 'weekly', 'experience_levels' => ['guru'], 'min_fixed_budget' => -1],
+        ])->assertUnprocessable()->assertJsonValidationErrors([
+            'run_interval_minutes', 'fit.review_score', 'fit.min_client_rating',
+            'search.payment_type', 'search.experience_levels.0', 'search.min_fixed_budget',
+        ]);
+    }
+
+    public function test_automatic_checking_cannot_be_switched_on(): void
+    {
+        $this->actingAs($this->superAdmin())->patchJson('/admin/api/settings/upwork', ['automation_enabled' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors(['automation_enabled']);
+
+        $this->actingAs($this->superAdmin())->patchJson('/admin/api/settings/upwork', ['automation_enabled' => false])->assertOk();
     }
 
     public function test_super_admin_can_review_and_act_on_proposals_through_the_api(): void

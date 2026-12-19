@@ -11,6 +11,14 @@ import { statusLabel } from '@/pages/admin/upwork/utils';
 
 const STAGES = { rules: 'Hard rules', fit: 'Claude fit check', rate: 'Rate rules', human: 'Person', system: 'System' };
 
+function foundBy(job) {
+    if (job.match_rule === 'focus_country') return 'Focus country (below the minimum budget)';
+    if (job.match_rule === 'filters') return 'Search filters';
+    if (job.search_key) return `Search ${job.search_key.toUpperCase()} (before categories)`;
+
+    return 'Unknown';
+}
+
 export default function JobDrawer({ jobId, onClose }) {
     const { options } = useWorkspace();
     const { formatDateTime } = useDateFormatter();
@@ -53,7 +61,7 @@ export default function JobDrawer({ jobId, onClose }) {
                             <div><dt>Type</dt><dd>{statusLabel(options, 'upwork_job_types', job.job_type)}</dd></div>
                             <div><dt>Experience</dt><dd>{job.experience_level ? statusLabel({}, '', job.experience_level) : 'Not stated'}</dd></div>
                             <div><dt>Duration</dt><dd>{job.duration ? statusLabel({}, '', job.duration) : 'Not stated'}</dd></div>
-                            <div><dt>Found by</dt><dd>{job.search_key ? `Search ${job.search_key.toUpperCase()}` : 'Unknown'}{job.keyword ? `, "${job.keyword}"` : ''}</dd></div>
+                            <div><dt>Found by</dt><dd>{foundBy(job)}{job.keyword ? `, "${job.keyword}"` : ''}</dd></div>
                             <div><dt>First seen</dt><dd>{formatDateTime(job.first_seen_at)}</dd></div>
                             <div><dt>Details fetched</dt><dd>{formatDateTime(job.details_fetched_at, 'No')}</dd></div>
                             <div><dt>Upwork ID</dt><dd className="mono">{job.upwork_job_id}</dd></div>

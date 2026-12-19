@@ -13,13 +13,14 @@ import Toast from '@/components/ui/Toast';
 import PageHeader from '@/components/layout/PageHeader';
 import { approveUpworkProposal, getUpworkProposals, rejectUpworkProposal } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
+import { refreshNavBadges } from '@/hooks/useNavBadges';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import ProposalDrawer from '@/pages/admin/upwork/components/ProposalDrawer';
 import { bidLabel, statusLabel } from '@/pages/admin/upwork/utils';
 import { tabFromUrl, writeTabToUrl } from '@/utils/tabs';
 
-const TABS = ['Pending', 'Approved', 'Sent', 'Rejected', 'Expired'];
+const TABS = ['Pending', 'Approved', 'Submitting', 'Sent', 'Rejected', 'Expired'];
 
 export default function UpworkProposals() {
     const { options } = useWorkspace();
@@ -49,6 +50,7 @@ export default function UpworkProposals() {
         url.searchParams.delete('proposal');
         window.history.replaceState(null, '', url);
         list.reload();
+        refreshNavBadges();
     }
 
     async function act(action, successMessage) {
@@ -57,6 +59,7 @@ export default function UpworkProposals() {
             const response = await action();
             setMessage(response.message || successMessage);
             list.reload();
+            refreshNavBadges();
         } catch (apiError) {
             const firstError = Object.values(apiError.errors || {})[0]?.[0];
             setError(firstError || apiError.message);
@@ -68,7 +71,7 @@ export default function UpworkProposals() {
             <PageHeader
                 eyebrow="Upwork"
                 title="Proposals"
-                description="Drafts written by Claude. Approve or edit them, then copy each one into Upwork and send it yourself."
+                description="Drafts written by Claude. Approve or edit them, then copy each one into Upwork, or send it through the Upwork API when sending is switched on in Search settings. Every send is confirmed by a person."
             />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
@@ -90,7 +93,7 @@ export default function UpworkProposals() {
                                         </button>
                                     ),
                                 },
-                                { key: 'track', label: 'Track', render: (proposal) => statusLabel(options, 'upwork_tracks', proposal.job?.track) },
+                                { key: 'category', label: 'Category', render: (proposal) => proposal.job?.category?.name || '—' },
                                 { key: 'bid', label: 'Bid', render: bidLabel },
                                 { key: 'target_send_at', label: tab === 'Sent' ? 'Sent' : 'Send at', render: (proposal) => formatDateTime(tab === 'Sent' ? proposal.sent_at : proposal.target_send_at, '—') },
                                 { key: 'expires_at', label: 'Expires', render: (proposal) => formatDateTime(proposal.expires_at, '—') },
@@ -113,8 +116,17 @@ export default function UpworkProposals() {
                                             actions={[
                                                 { label: 'View', icon: Eye, onClick: () => open(proposal.id) },
                                                 proposal.can.edit ? { label: 'Edit', icon: Pencil, onClick: () => open(proposal.id) } : null,
-                                                proposal.can.approve ? { label: 'Approve', icon: Check, onClick: () => act(() => approveUpworkProposal(proposal.id), 'Proposal approved.') } : null,
-                                                proposal.can.send ? { label: 'Copy and send', icon: Send, onClick: () => open(proposal.id) } : null,
+                                                proposal.can.approve ? {
+                                                    label: 'Approve',
+                                                    icon: Check,
+                                                    onClick: () => act(() => approveUpworkProposal(proposal.id), 'Proposal approved.'),
+                                                    confirm: {
+                                                        title: 'Approve this proposal?',
+                                                        description: 'Approving marks it ready to send. Nothing is sent to Upwork yet. Open it first if you have not read the cover letter.',
+                                                        confirmLabel: 'Approve',
+                                                    },
+                                                } : null,
+                                                proposal.can.send ? { label: proposal.can.apply ? 'Review and send' : 'Copy and send', icon: Send, onClick: () => open(proposal.id) } : null,
                                                 proposal.can.reject ? {
                                                     label: 'Reject',
                                                     icon: X,

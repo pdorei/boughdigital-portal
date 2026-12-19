@@ -8,31 +8,19 @@ import Toast from '@/components/ui/Toast';
 import Checkbox from '@/components/forms/Checkbox';
 import FormError from '@/components/forms/FormError';
 import Input from '@/components/forms/Input';
-import TagInput from '@/components/forms/TagInput';
 import Textarea from '@/components/forms/Textarea';
 import { getUpworkSettings, updateUpworkSettings } from '@/api/platformSettings';
-import { useWorkspace } from '@/hooks/useWorkspace';
+import SearchFiltersFields from '@/pages/admin/upwork/components/SearchFiltersFields';
 
-const LEVELS = [
-    { value: 'entry_level', label: 'Entry' },
-    { value: 'intermediate', label: 'Intermediate' },
-    { value: 'expert', label: 'Expert' },
-];
-
-const SEARCH_HELP = {
-    a: 'Fixed-price jobs from this budget up (covers $1,000 to $4,999 and $5,000+).',
-    b: 'Hourly jobs whose top rate is at least this amount. Jobs with no rate stated are kept.',
-    c: 'Clients in these countries, any budget.',
-};
 
 const PROMPTS = [
-    { key: 'fit_check', label: 'Fit check', hint: 'Variables: {{track}}, {{job}}. Claude must answer with the JSON fit result.' },
-    { key: 'cover_letter', label: 'Cover letter', hint: 'Variables: {{track}}, {{bid}}, {{fit_reason}}, {{job}}.' },
+    { key: 'fit_check', label: 'Fit check', hint: 'Variables: {{categories}} (the enabled categories), {{job}}. Claude must answer with the JSON fit result, including category_slug.' },
+    { key: 'cover_letter', label: 'Cover letter', hint: 'Variables: {{category}}, {{guidance}} (the category\'s proposal guidance), {{bid}}, {{fit_reason}}, {{job}}.' },
     { key: 'screening_answers', label: 'Screening answers', hint: 'Variables: {{job}}, {{questions}}.' },
 ];
 
 // The sections this form owns. Other stored keys are kept by the server.
-const SECTIONS = ['automation_enabled', 'run_interval_minutes', 'tracks', 'searches', 'fit', 'bidding', 'prompts'];
+const SECTIONS = ['search', 'fit', 'bidding', 'prompts', 'apply'];
 
 function numberOrNull(value) {
     return value === '' || value === null || value === undefined ? null : Number(value);
@@ -55,7 +43,6 @@ function NumberField({ label, value, onChange, error, icon = Hash, min = 0, step
 }
 
 export default function UpworkAutomationForm() {
-    const { options } = useWorkspace();
     const [form, setForm] = useState(null);
     const [loadError, setLoadError] = useState(null);
     const [errors, setErrors] = useState({});
@@ -94,15 +81,8 @@ export default function UpworkAutomationForm() {
         setMessage(null);
 
         const payload = Object.fromEntries(SECTIONS.map((key) => [key, form[key]]));
-        payload.run_interval_minutes = Number(payload.run_interval_minutes);
-        payload.fit = Object.fromEntries(Object.entries(form.fit).map(([key, value]) => [key, Number(value)]));
+        payload.fit = Object.fromEntries(Object.entries(form.fit).map(([key, value]) => [key, key === 'client_rating_rule' ? Boolean(value) : Number(value)]));
         payload.bidding = Object.fromEntries(Object.entries(form.bidding).map(([key, value]) => [key, key === 'connects_balance' ? numberOrNull(value) : Number(value)]));
-        payload.searches = Object.fromEntries(Object.entries(form.searches).map(([key, search]) => [key, {
-            ...search,
-            ...(search.fixed_budget_min !== undefined ? { fixed_budget_min: numberOrNull(search.fixed_budget_min) } : {}),
-            ...(search.fixed_budget_max !== undefined ? { fixed_budget_max: numberOrNull(search.fixed_budget_max) } : {}),
-            ...(search.hourly_rate_min !== undefined ? { hourly_rate_min: numberOrNull(search.hourly_rate_min) } : {}),
-        }]));
 
         try {
             const response = await updateUpworkSettings(payload);
@@ -120,109 +100,63 @@ export default function UpworkAutomationForm() {
         }
     }
 
-    const tracks = options.upwork_tracks || [];
-    const searches = options.upwork_searches || [];
 
     return (
         <form className="form-stack" onSubmit={save} noValidate>
             <Toast message={message} />
             {formError ? <div className="notice notice-error" role="alert">{formError}</div> : null}
 
-            <Card title="Automation">
+            <Card title="Checking Upwork">
                 <div className="card-pad form-stack">
-                    <Checkbox checked={Boolean(form.automation_enabled)} onChange={(event) => update('automation_enabled', event.target.checked)}>
-                        Run searches automatically
+                    <Checkbox checked={false} disabled onChange={() => {}}>
+                        Automatic checking — coming later
                     </Checkbox>
-                    <p className="field-hint">Runs need Upwork to be connected (<a className="strong-link" href="/admin/connections">Connections</a>). Proposals are always approved and sent by a person.</p>
-                    <div className="field-grid">
-                        <NumberField icon={Clock} label="Run every (minutes)" min={15} value={form.run_interval_minutes} onChange={(value) => update('run_interval_minutes', value)} error={error('run_interval_minutes')} />
-                    </div>
+                    <p className="field-hint">For now Upwork is only checked when you press Check for new jobs (Upwork &gt; Overview or Jobs). Upwork allows 500 API calls a day; searches stop at 450 so a few calls stay free for sending. Keywords are set per category in <a className="strong-link" href="/admin/upwork/categories">Categories</a>.</p>
                 </div>
             </Card>
 
-            <Card title="Searches">
+            <Card title="Send through Upwork">
                 <div className="card-pad form-stack">
-                    <p className="section-copy">Each keyword is searched once per run, newest first (one Upwork API call per keyword). Searches A, B and C are then applied to those results here, and a job is kept if it matches any enabled search. New jobs that pass the hard rules get one more call for their details (screening questions, payment verification). Results are de-duplicated by Upwork job ID.</p>
-                    <div className="field-grid">
-                        {tracks.map((track) => (
-                            <TagInput
-                                key={track.value}
-                                label={`${track.label} keywords`}
-                                values={form.tracks?.[track.value]?.keywords || []}
-                                onChange={(values) => update(`tracks.${track.value}.keywords`, values)}
-                                max={25}
-                                hint="Press Enter after each keyword."
-                                error={error(`tracks.${track.value}.keywords`) || Object.entries(errors).find(([key]) => key.startsWith(`tracks.${track.value}.keywords.`))?.[1]?.[0]}
-                            />
-                        ))}
-                    </div>
-                    <FormError message={error('searches') || error('tracks')} />
-                    <div className="search-grid">
-                        {searches.map((search) => {
-                            const values = form.searches?.[search.value] || {};
-                            const key = `searches.${search.value}`;
+                    <Checkbox checked={Boolean(form.apply?.enabled)} onChange={(event) => update('apply.enabled', event.target.checked)}>
+                        Allow sending approved proposals through the Upwork API
+                    </Checkbox>
+                    <p className="field-hint">Off by default. When on, an approved proposal shows a Send to Upwork button; each send is confirmed in a dialog first, one proposal at a time, as the freelancer account (never an agency) and never boosted. Sending stays locked until the Upwork schema check on Connections passes.</p>
+                    <FormError message={error('apply.enabled')} />
+                </div>
+            </Card>
 
-                            return (
-                                <section key={search.value} className="form-section">
-                                    <div>
-                                        <h3>{search.label}</h3>
-                                        <p>{SEARCH_HELP[search.value]}</p>
-                                    </div>
-                                    <Checkbox checked={Boolean(values.enabled)} onChange={(event) => update(`${key}.enabled`, event.target.checked)}>
-                                        Enabled
-                                    </Checkbox>
-                                    {search.value === 'a' ? (
-                                        <>
-                                            <NumberField icon={DollarSign} label="Minimum budget" value={values.fixed_budget_min} onChange={(value) => update(`${key}.fixed_budget_min`, value)} error={error(`${key}.fixed_budget_min`)} />
-                                            <NumberField icon={DollarSign} label="Maximum budget (optional)" value={values.fixed_budget_max} placeholder="No maximum" onChange={(value) => update(`${key}.fixed_budget_max`, value)} error={error(`${key}.fixed_budget_max`)} />
-                                        </>
-                                    ) : null}
-                                    {search.value === 'b' ? (
-                                        <NumberField icon={DollarSign} label="Minimum hourly rate" value={values.hourly_rate_min} onChange={(value) => update(`${key}.hourly_rate_min`, value)} error={error(`${key}.hourly_rate_min`)} />
-                                    ) : null}
-                                    {search.value === 'c' ? (
-                                        <TagInput
-                                            label="Client countries"
-                                            values={values.client_countries || []}
-                                            onChange={(list) => update(`${key}.client_countries`, list)}
-                                            max={30}
-                                            error={error(`${key}.client_countries`)}
-                                        />
-                                    ) : null}
-                                    <fieldset className="checkbox-group">
-                                        <legend>Experience levels</legend>
-                                        {LEVELS.map((level) => {
-                                            const selected = values.experience_levels || [];
-
-                                            return (
-                                                <Checkbox
-                                                    key={level.value}
-                                                    checked={selected.includes(level.value)}
-                                                    onChange={(event) => update(`${key}.experience_levels`, event.target.checked ? [...selected, level.value] : selected.filter((item) => item !== level.value))}
-                                                >
-                                                    {level.label}
-                                                </Checkbox>
-                                            );
-                                        })}
-                                    </fieldset>
-                                </section>
-                            );
-                        })}
-                    </div>
+            <Card title="Search filters">
+                <div className="card-pad form-stack">
+                    <p className="section-copy">These apply to every category unless the category has its own filters. Payment type, a single experience level and the client countries are sent to Upwork; the rest is checked here. A job that does not state a value (no budget, no level, no country) is not excluded by it.</p>
+                    <SearchFiltersFields
+                        values={form.search || {}}
+                        onChange={(key, value) => update(`search.${key}`, value)}
+                        errorFor={(key) => error(`search.${key}`) || Object.entries(errors).find(([field]) => field.startsWith(`search.${key}.`))?.[1]?.[0]}
+                    />
                 </div>
             </Card>
 
             <Card title="Fit rules">
                 <div className="card-pad form-stack">
-                    <p className="section-copy">Hard rules run in code before Claude. The score cut-offs decide accept, review or skip.</p>
+                    <p className="section-copy">Hard rules run in code before Claude and skip a job outright. The score cut-offs then decide accept, review or skip.</p>
                     <div className="field-grid">
-                        <NumberField icon={DollarSign} label="Minimum hourly rate (top of range)" value={form.fit.min_hourly_rate} onChange={(value) => update('fit.min_hourly_rate', value)} error={error('fit.min_hourly_rate')} />
-                        <NumberField icon={DollarSign} label="Minimum fixed budget" value={form.fit.min_fixed_budget} onChange={(value) => update('fit.min_fixed_budget', value)} error={error('fit.min_fixed_budget')} />
+                        <NumberField icon={DollarSign} label="Hourly floor: skip when the top rate is under" value={form.fit.min_hourly_rate} onChange={(value) => update('fit.min_hourly_rate', value)} error={error('fit.min_hourly_rate')} />
+                        <NumberField icon={DollarSign} label="Fixed floor: skip when the budget is under" value={form.fit.min_fixed_budget} onChange={(value) => update('fit.min_fixed_budget', value)} error={error('fit.min_fixed_budget')} />
                         <NumberField label="Maximum proposals already sent" min={1} value={form.fit.max_proposals} onChange={(value) => update('fit.max_proposals', value)} error={error('fit.max_proposals')} />
                         <NumberField icon={Clock} label="Maximum job age (minutes)" min={15} value={form.fit.max_job_age_minutes} onChange={(value) => update('fit.max_job_age_minutes', value)} error={error('fit.max_job_age_minutes')} />
                         <NumberField icon={Gauge} label="Auto-accept score (and above)" min={1} value={form.fit.auto_accept_score} onChange={(value) => update('fit.auto_accept_score', value)} error={error('fit.auto_accept_score')} />
                         <NumberField icon={Gauge} label="Review score (and above)" value={form.fit.review_score} onChange={(value) => update('fit.review_score', value)} error={error('fit.review_score')} />
                     </div>
+                    <Checkbox checked={Boolean(form.fit.client_rating_rule)} onChange={(event) => update('fit.client_rating_rule', event.target.checked)}>
+                        Skip clients with a low rating
+                    </Checkbox>
+                    {form.fit.client_rating_rule ? (
+                        <div className="field-grid">
+                            <NumberField icon={Gauge} label="Skip when the rating is under" min={0} step={0.1} value={form.fit.min_client_rating} onChange={(value) => update('fit.min_client_rating', value)} error={error('fit.min_client_rating')} />
+                            <NumberField label="…and the client has at least this many reviews" min={1} value={form.fit.min_client_reviews} onChange={(value) => update('fit.min_client_reviews', value)} error={error('fit.min_client_reviews')} />
+                        </div>
+                    ) : null}
+                    <p className="field-hint">Clients with fewer reviews, or no rating yet, are never skipped by this rule.</p>
                 </div>
             </Card>
 
@@ -230,7 +164,7 @@ export default function UpworkAutomationForm() {
                 <div className="card-pad form-stack">
                     <p className="section-copy">
                         Hourly: top rate below the minimum is skipped; below the premium threshold (or no rate) bids the standard rate; otherwise the premium rate.
-                        Fixed: at or above the minimum budget bids the client&apos;s budget; no budget goes to review.
+                        Fixed: at or above the minimum budget bids the client&apos;s budget; no budget, or a focus-country job below the minimum, goes to review with an empty bid you set before approving.
                     </p>
                     <div className="field-grid">
                         <NumberField icon={DollarSign} label="Standard hourly bid" min={1} value={form.bidding.hourly_bid_standard} onChange={(value) => update('bidding.hourly_bid_standard', value)} error={error('bidding.hourly_bid_standard')} />

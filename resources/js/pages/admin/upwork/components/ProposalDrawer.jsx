@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, DollarSign, Save, X } from 'lucide-react';
+import { Check, Copy, DollarSign, ExternalLink, Save, Send, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Drawer from '@/components/ui/Drawer';
@@ -9,10 +9,12 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/forms/Input';
 import Textarea from '@/components/forms/Textarea';
 import {
+    applyUpworkProposal,
     approveUpworkProposal,
     getUpworkProposal,
     markUpworkProposalSent,
     rejectUpworkProposal,
+    requestUpworkApplyToken,
     updateUpworkProposal,
 } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
@@ -33,9 +35,12 @@ function isDirty(proposal, draft) {
 }
 
 /**
- * Review and act on one proposal. Nothing here submits to Upwork: "Copy all
- * and open in Upwork" copies the text and opens the job so a person can paste
- * and send it, then records that it was sent.
+ * Review and act on one proposal. Two ways to send an approved proposal:
+ * - "Copy all and open in Upwork" copies the text and opens the job so a person
+ *   can paste and send it, then records that it was sent.
+ * - "Send to Upwork" (only when Apply is enabled in Upwork settings) asks the
+ *   server for a single-use token, shows exactly what will be sent, and submits
+ *   only after the person confirms. The server re-checks everything.
  */
 export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
     const { options } = useWorkspace();
@@ -51,6 +56,8 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
     const [askSent, setAskSent] = useState(false);
     const [connects, setConnects] = useState('');
     const [copied, setCopied] = useState(false);
+    const [askApprove, setAskApprove] = useState(false);
+    const [ticket, setTicket] = useState(null);
 
     useEffect(() => {
         getUpworkProposal(proposalId)
@@ -104,7 +111,45 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
             await updateUpworkProposal(proposal.id, payload());
         }
         apply(await approveUpworkProposal(proposal.id));
+        setAskApprove(false);
     });
+
+    const reload = async () => {
+        try {
+            const response = await getUpworkProposal(proposal.id);
+            setProposal(response.data);
+            setDraft(draftFrom(response.data));
+            onChanged?.(response.data, null);
+        } catch {
+            // Keep the current view; the error that triggered the reload is already shown.
+        }
+    };
+
+    const requestSend = () => run('token', async () => {
+        setTicket((await requestUpworkApplyToken(proposal.id)).data);
+    });
+
+    const send = async () => {
+        setBusy('send');
+        setError(null);
+        try {
+            apply(await applyUpworkProposal(proposal.id, ticket.token));
+        } catch (apiError) {
+            setErrors(apiError.errors || {});
+            setError(apiError.message);
+            if (apiError.payload?.data) {
+                setProposal(apiError.payload.data);
+                setDraft(draftFrom(apiError.payload.data));
+                onChanged?.(apiError.payload.data, null);
+            } else {
+                await reload();
+            }
+        } finally {
+            // The token is single-use: another send always asks for a new one.
+            setTicket(null);
+            setBusy(null);
+        }
+    };
 
     const reject = () => run('reject', async () => {
         apply(await rejectUpworkProposal(proposal.id, rejectReason.trim() || null));
@@ -137,8 +182,9 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
             footer={proposal ? (
                 <div className="drawer-actions">
                     {can.edit ? <Button variant="secondary" icon={Save} onClick={save} disabled={!dirty || Boolean(busy)}>{busy === 'save' ? 'Saving...' : 'Save changes'}</Button> : null}
-                    {can.approve ? <Button icon={Check} onClick={approve} disabled={Boolean(busy)}>{busy === 'approve' ? 'Approving...' : dirty ? 'Save and approve' : 'Approve'}</Button> : null}
-                    {can.send ? <Button icon={Copy} onClick={copyAndOpen} disabled={Boolean(busy) || dirty}>Copy all and open in Upwork</Button> : null}
+                    {can.approve ? <Button icon={Check} onClick={() => setAskApprove(true)} disabled={Boolean(busy)}>{busy === 'approve' ? 'Approving...' : dirty ? 'Save and approve' : 'Approve'}</Button> : null}
+                    {can.apply ? <Button icon={Send} onClick={requestSend} disabled={Boolean(busy) || dirty}>{busy === 'token' ? 'Checking...' : 'Send to Upwork'}</Button> : null}
+                    {can.send ? <Button variant={can.apply ? 'secondary' : 'primary'} icon={Copy} onClick={copyAndOpen} disabled={Boolean(busy) || dirty}>Copy all and open in Upwork</Button> : null}
                     {can.reject ? <Button variant="danger" icon={X} onClick={() => setRejecting(true)} disabled={Boolean(busy)}>Reject</Button> : null}
                 </div>
             ) : null}
@@ -155,7 +201,11 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                             <ul className="flag-list">{proposal.quality_flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
                         </div>
                     ) : null}
-                    {can.send && dirty ? <p className="field-hint">Save your changes before copying.</p> : null}
+                    {proposal.submission_error ? (
+                        <div className="notice notice-warning" role="status"><strong>The last send to Upwork did not go through.</strong> {proposal.submission_error}</div>
+                    ) : null}
+                    {proposal.status === 'submitting' ? <div className="notice notice-info" role="status">Sending to Upwork. Refresh in a moment.</div> : null}
+                    {can.send && dirty ? <p className="field-hint">Save your changes before copying or sending.</p> : null}
 
                     <JobFacts job={proposal.job} />
                     {proposal.job.latest_decision?.reason ? (
@@ -169,6 +219,9 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                         <h3>Proposal</h3>
                         <dl className="job-facts">
                             <div><dt>Bid type</dt><dd>{statusLabel(options, 'upwork_job_types', proposal.bid_type)}</dd></div>
+                            <div><dt>Upwork job type</dt><dd>{proposal.proposal_type ? statusLabel(options, 'upwork_job_types', proposal.proposal_type) : 'Not confirmed by Upwork'}</dd></div>
+                            {proposal.client_url ? <div><dt>Job link</dt><dd><a className="strong-link" href={proposal.client_url} target="_blank" rel="noopener noreferrer">Open on Upwork</a></dd></div> : null}
+                            {proposal.upwork_proposal_id ? <div><dt>Upwork proposal ID</dt><dd>{proposal.upwork_proposal_id}</dd></div> : null}
                             <div><dt>Send at</dt><dd>{formatDateTime(proposal.target_send_at, 'Any time')}</dd></div>
                             <div><dt>Expires</dt><dd>{formatDateTime(proposal.expires_at, 'No expiry')}</dd></div>
                             {proposal.sent_at ? <div><dt>Sent</dt><dd>{formatDateTime(proposal.sent_at)}{proposal.connects_spent ? ` · ${proposal.connects_spent} Connects` : ''}</dd></div> : null}
@@ -229,6 +282,52 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                     )}
                 >
                     <Textarea label="Reason (optional)" rows={3} value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} error={errors.reason?.[0]} />
+                </Modal>
+            ) : null}
+
+            {askApprove ? (
+                <Modal
+                    title="Approve this proposal?"
+                    description={dirty ? 'Your changes are saved first. Approving marks it ready to send; nothing is sent yet.' : 'Approving marks it ready to send; nothing is sent yet.'}
+                    onClose={() => setAskApprove(false)}
+                    busy={busy === 'approve'}
+                    footer={(
+                        <>
+                            <Button variant="secondary" onClick={() => setAskApprove(false)} disabled={busy === 'approve'}>Cancel</Button>
+                            <Button icon={Check} onClick={approve} disabled={busy === 'approve'}>{busy === 'approve' ? 'Approving...' : 'Approve'}</Button>
+                        </>
+                    )}
+                >
+                    <p>Bid: {draft?.bid_amount === '' ? 'not set' : `$${Number(draft?.bid_amount).toFixed(2)}`}{proposal?.bid_type === 'hourly' ? ' per hour' : ''} · {words} words</p>
+                </Modal>
+            ) : null}
+
+            {ticket ? (
+                <Modal
+                    title="Send this proposal to Upwork?"
+                    description="This submits the proposal from your Upwork account now. It cannot be undone or edited from here."
+                    onClose={() => setTicket(null)}
+                    busy={busy === 'send'}
+                    role="alertdialog"
+                    footer={(
+                        <>
+                            <Button variant="secondary" onClick={() => setTicket(null)} disabled={busy === 'send'}>Cancel</Button>
+                            <Button icon={Send} onClick={send} disabled={busy === 'send'}>{busy === 'send' ? 'Sending...' : 'Send to Upwork'}</Button>
+                        </>
+                    )}
+                >
+                    <dl className="job-facts">
+                        <div><dt>Job</dt><dd>{ticket.summary.job_title}</dd></div>
+                        {ticket.summary.client_url ? (
+                            <div><dt>Job link</dt><dd><a className="strong-link" href={ticket.summary.client_url} target="_blank" rel="noopener noreferrer">Open on Upwork <ExternalLink size={14} aria-hidden="true" /></a></dd></div>
+                        ) : null}
+                        <div><dt>Job type</dt><dd>{statusLabel(options, 'upwork_job_types', ticket.summary.proposal_type)}</dd></div>
+                        <div><dt>Bid</dt><dd>{`$${Number(ticket.summary.bid_amount).toFixed(2)}`}{ticket.summary.proposal_type === 'hourly' ? ' per hour' : ' fixed price'}</dd></div>
+                        <div><dt>Screening answers</dt><dd>{ticket.summary.screening_answers}</dd></div>
+                        <div><dt>Sent as</dt><dd>{ticket.summary.sends_as} (freelancer, no boost)</dd></div>
+                        <div><dt>Confirm before</dt><dd>{formatDateTime(ticket.expires_at)}</dd></div>
+                    </dl>
+                    <p className="field-hint">Upwork charges Connects for this job as usual. Check the cover letter before sending.</p>
                 </Modal>
             ) : null}
 

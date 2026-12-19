@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, KeyRound, PlugZap, Save, Unplug } from 'lucide-react';
+import { Activity, KeyRound, PlugZap, Save, ShieldCheck, Unplug } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -11,7 +11,7 @@ import DisplayField from '@/components/forms/DisplayField';
 import Input from '@/components/forms/Input';
 import PasswordInput from '@/components/forms/PasswordInput';
 import Select from '@/components/forms/Select';
-import { disconnectConnection, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection } from '@/api/platformSettings';
+import { checkUpworkSchema, disconnectConnection, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection, updateUpworkApp } from '@/api/platformSettings';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { formatNumber } from '@/utils/formatNumber';
 
@@ -26,21 +26,109 @@ function upworkStatusLabel(connection) {
     return 'Not connected';
 }
 
-function UpworkCard({ connection, onDisconnect, onTested }) {
+const SCHEMA_GROUP_LABELS = { discovery: 'Job search and details', apply: 'Sending proposals' };
+
+function UpworkAppForm({ connection, onSaved }) {
+    const [form, setForm] = useState({ client_id: '', client_secret: '' });
+    const [errors, setErrors] = useState({});
+    const [error, setError] = useState(null);
+    const [saving, setSaving] = useState(false);
+
+    async function save(event) {
+        event.preventDefault();
+        setSaving(true);
+        setErrors({});
+        setError(null);
+
+        const payload = { client_id: form.client_id.trim() };
+        if (form.client_secret.trim()) payload.client_secret = form.client_secret.trim();
+
+        try {
+            const response = await updateUpworkApp(payload);
+            setForm({ client_id: '', client_secret: '' });
+            onSaved(response.data, response.message);
+        } catch (apiError) {
+            setErrors(apiError.errors || {});
+            setError(apiError.message);
+        } finally {
+            setSaving(false);
+        }
+    }
+
+    const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
+
+    return (
+        <form className="form-stack" onSubmit={save} noValidate>
+            <p className="section-copy">
+                API key from the Upwork developer portal. Both values are stored encrypted and are never shown again.
+                Register this callback URL on the key: <code>{connection.redirect_uri}</code>
+            </p>
+            {error ? <div className="notice notice-error" role="alert">{error}</div> : null}
+            <div className="field-grid">
+                <Input
+                    icon={KeyRound}
+                    name="client_id"
+                    label="Client ID"
+                    value={form.client_id}
+                    onChange={set('client_id')}
+                    autoComplete="off"
+                    placeholder={connection.app_client_id_configured ? 'Configured ✓  Enter it again to change the key' : 'Client ID'}
+                    error={errors.client_id?.[0]}
+                />
+                <PasswordInput
+                    name="client_secret"
+                    label="Client secret"
+                    value={form.client_secret}
+                    onChange={set('client_secret')}
+                    autoComplete="off"
+                    placeholder={connection.app_secret_configured ? 'Configured ✓  Leave blank to keep it' : 'Client secret'}
+                    error={errors.client_secret?.[0]}
+                />
+            </div>
+            <div className="inline-actions">
+                <Button type="submit" icon={Save} variant="secondary" disabled={saving}>{saving ? 'Saving...' : 'Save API key'}</Button>
+            </div>
+        </form>
+    );
+}
+
+function SchemaCheckStatus({ check }) {
+    const { formatDateTime } = useDateFormatter();
+
+    if (!check) {
+        return <p className="field-hint">The Upwork schema has not been checked yet. Search and sending stay locked until it is.</p>;
+    }
+
+    return (
+        <div className="form-stack">
+            {check.error ? <div className="notice notice-warning">Last schema check failed: {check.error}</div> : null}
+            <div className="field-grid">
+                <DisplayField label="Schema checked">{formatDateTime(check.checked_at, 'Never')}</DisplayField>
+                {Object.entries(check.groups || {}).map(([name, group]) => (
+                    <DisplayField key={name} label={SCHEMA_GROUP_LABELS[name] || name}>
+                        {group.ok ? 'Fields confirmed' : `Locked: missing ${group.missing.join(', ')}`}
+                    </DisplayField>
+                ))}
+            </div>
+        </div>
+    );
+}
+
+function UpworkCard({ connection, onDisconnect, onResult }) {
     const { formatDateTime } = useDateFormatter();
     const fixtures = connection.driver === 'fake';
-    const [testing, setTesting] = useState(false);
+    const [busy, setBusy] = useState(null);
     const statusLabel = upworkStatusLabel(connection);
 
-    async function test() {
-        setTesting(true);
+    async function run(name, action) {
+        setBusy(name);
         try {
-            const response = await testUpworkConnection();
-            onTested(response.data, response.message, response.ok);
+            const response = await action();
+            onResult(response.data, response.message, response.ok !== false);
         } catch (apiError) {
-            onTested(null, apiError.message, false);
+            onResult(null, apiError.message, false);
         } finally {
-            setTesting(false);
+            setBusy(null);
         }
     }
 
@@ -51,18 +139,24 @@ function UpworkCard({ connection, onDisconnect, onTested }) {
         >
             <div className="card-pad form-stack">
                 <p className="section-copy">
-                    Reads new jobs through Upwork&apos;s official GraphQL API with OAuth. Proposals are never submitted automatically.
+                    Reads new jobs through Upwork&apos;s official GraphQL API with OAuth (at most 500 API calls a day). Proposals are only sent after a person confirms each one.
                 </p>
+                {connection.driver_problem ? (
+                    <div className="notice notice-error" role="alert">{connection.driver_problem}</div>
+                ) : null}
                 {fixtures ? (
                     <div className="notice notice-info">
-                        Fixture mode (UPWORK_DRIVER=fake): jobs come from local test data and no Upwork API calls are made.
+                        Fixture mode (UPWORK_DRIVER=fake): jobs come from local test data and no Upwork API calls are made. Proposals cannot be sent.
                     </div>
                 ) : null}
-                {!connection.app_configured ? (
-                    <div className="notice notice-warning">Set UPWORK_CLIENT_ID and UPWORK_CLIENT_SECRET in the environment before connecting.</div>
+                {!fixtures && !connection.app_configured ? (
+                    <div className="notice notice-warning">Save the Upwork API key below before connecting.</div>
                 ) : null}
                 {connection.needs_reconnect ? (
                     <div className="notice notice-error" role="alert">Upwork rejected the connection. Reconnect Upwork to resume automatic runs.</div>
+                ) : null}
+                {connection.rate_limited_until && new Date(connection.rate_limited_until) > new Date() ? (
+                    <div className="notice notice-warning">Upwork rate-limited the account. No calls are made until {formatDateTime(connection.rate_limited_until)}.</div>
                 ) : null}
                 {connection.last_error ? <div className="notice notice-warning">{connection.last_error}</div> : null}
                 <div className="field-grid">
@@ -72,16 +166,22 @@ function UpworkCard({ connection, onDisconnect, onTested }) {
                     <DisplayField label="Last token refresh">{formatDateTime(connection.last_refreshed_at, 'Never')}</DisplayField>
                     <DisplayField label="Refresh token valid until (estimate)">{formatDateTime(connection.refresh_token_expires_at, '—')}</DisplayField>
                     <DisplayField label="Last successful test">{formatDateTime(connection.last_tested_at, 'Never')}</DisplayField>
+                    {connection.apply_identity ? <DisplayField label="Proposals are sent as">{connection.apply_identity}</DisplayField> : null}
                 </div>
+                {!fixtures ? <SchemaCheckStatus check={connection.schema_check} /> : null}
                 <div className="inline-actions">
-                    <Button icon={PlugZap} href={UPWORK_CONNECT_URL} variant={connection.connected ? 'secondary' : 'primary'} aria-disabled={!connection.app_configured}>
+                    <Button icon={PlugZap} href={UPWORK_CONNECT_URL} variant={connection.connected ? 'secondary' : 'primary'} aria-disabled={!connection.app_configured || Boolean(connection.driver_problem)}>
                         {connection.connected ? 'Reconnect' : 'Connect Upwork'}
                     </Button>
                     {connection.connected ? (
-                        <Button icon={Activity} variant="secondary" onClick={test} disabled={testing}>{testing ? 'Testing...' : 'Test connection'}</Button>
+                        <Button icon={Activity} variant="secondary" onClick={() => run('test', testUpworkConnection)} disabled={busy !== null}>{busy === 'test' ? 'Testing...' : 'Test connection'}</Button>
                     ) : null}
-                    {connection.connected ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={testing}>Disconnect</Button> : null}
+                    {connection.connected && !fixtures ? (
+                        <Button icon={ShieldCheck} variant="secondary" onClick={() => run('schema', checkUpworkSchema)} disabled={busy !== null}>{busy === 'schema' ? 'Checking...' : 'Check schema'}</Button>
+                    ) : null}
+                    {connection.connected ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={busy !== null}>Disconnect</Button> : null}
                 </div>
+                {!fixtures ? <UpworkAppForm connection={connection} onSaved={(data, message) => onResult(data, message, true)} /> : null}
             </div>
         </Card>
     );
@@ -201,14 +301,14 @@ export default function ConnectionsSettings() {
                 <UpworkCard
                     connection={connections.upwork}
                     onDisconnect={() => setConfirm('upwork')}
-                    onTested={(data, testMessage, ok) => {
+                    onResult={(data, resultMessage, ok) => {
                         if (data) setConnections(data);
                         if (ok) {
                             setError(null);
-                            setMessage(testMessage);
+                            setMessage(resultMessage);
                         } else {
                             setMessage(null);
-                            setError(testMessage);
+                            setError(resultMessage);
                         }
                     }}
                 />

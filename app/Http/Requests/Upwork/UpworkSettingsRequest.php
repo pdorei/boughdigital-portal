@@ -2,10 +2,8 @@
 
 namespace App\Http\Requests\Upwork;
 
-use App\Enums\UpworkSearch;
-use App\Enums\UpworkTrack;
+use App\Services\Upwork\UpworkSearchFilters;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 /**
  * Structured Upwork settings. Sections not sent are left unchanged, and keys
@@ -21,10 +19,12 @@ class UpworkSettingsRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            'automation_enabled' => ['sometimes', 'boolean'],
-            'run_interval_minutes' => ['sometimes', 'integer', 'min:15', 'max:1440'],
-            'tracks' => ['sometimes', 'array:'.implode(',', array_column(UpworkTrack::cases(), 'value'))],
-            'searches' => ['sometimes', 'array:'.implode(',', array_column(UpworkSearch::cases(), 'value'))],
+            // Automatic checking is not available yet: it cannot be switched on.
+            'automation_enabled' => ['sometimes', 'boolean', 'declined'],
+            'run_interval_minutes' => ['sometimes', 'integer', 'min:'.(int) config('upwork.min_run_interval_minutes', 60), 'max:1440'],
+            'apply' => ['sometimes', 'array'],
+            'apply.enabled' => ['sometimes', 'boolean'],
+            ...UpworkSearchFilters::rules('search'),
 
             'fit' => ['sometimes', 'array'],
             'fit.min_hourly_rate' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
@@ -33,6 +33,9 @@ class UpworkSettingsRequest extends FormRequest
             'fit.max_job_age_minutes' => ['sometimes', 'integer', 'min:15', 'max:10080'],
             'fit.auto_accept_score' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'fit.review_score' => ['sometimes', 'integer', 'min:0', 'max:100', 'lte:fit.auto_accept_score'],
+            'fit.client_rating_rule' => ['sometimes', 'boolean'],
+            'fit.min_client_rating' => ['sometimes', 'numeric', 'min:0', 'max:5'],
+            'fit.min_client_reviews' => ['sometimes', 'integer', 'min:1', 'max:1000'],
 
             'bidding' => ['sometimes', 'array'],
             'bidding.hourly_bid_standard' => ['sometimes', 'numeric', 'min:1', 'max:1000'],
@@ -50,33 +53,19 @@ class UpworkSettingsRequest extends FormRequest
             'prompts.screening_answers' => ['sometimes', 'string', 'min:20', 'max:20000'],
         ];
 
-        foreach (UpworkTrack::cases() as $track) {
-            $rules["tracks.{$track->value}"] = ['sometimes', 'array'];
-            $rules["tracks.{$track->value}.keywords"] = ['sometimes', 'array', 'max:25'];
-            $rules["tracks.{$track->value}.keywords.*"] = ['string', 'min:2', 'max:100', 'distinct:ignore_case'];
-        }
-
-        foreach (UpworkSearch::cases() as $search) {
-            $key = "searches.{$search->value}";
-            $rules[$key] = ['sometimes', 'array'];
-            $rules["{$key}.enabled"] = ['sometimes', 'boolean'];
-            $rules["{$key}.job_type"] = ['sometimes', 'nullable', Rule::in(['hourly', 'fixed'])];
-            $rules["{$key}.fixed_budget_min"] = ['sometimes', 'nullable', 'numeric', 'min:0'];
-            $rules["{$key}.fixed_budget_max"] = ['sometimes', 'nullable', 'numeric', 'min:0'];
-            $rules["{$key}.hourly_rate_min"] = ['sometimes', 'nullable', 'numeric', 'min:0'];
-            $rules["{$key}.client_countries"] = ['sometimes', 'array', 'max:30'];
-            $rules["{$key}.client_countries.*"] = ['string', 'min:2', 'max:80'];
-            $rules["{$key}.experience_levels"] = ['sometimes', 'array'];
-            $rules["{$key}.experience_levels.*"] = [Rule::in(['entry_level', 'intermediate', 'expert'])];
-        }
-
         return $rules;
+    }
+
+    public function messages(): array
+    {
+        return ['automation_enabled.declined' => 'Automatic checking is coming later. Use "Check for new jobs" for now.'];
     }
 
     public function attributes(): array
     {
         return [
             'fit.review_score' => 'review cut-off',
+            'automation_enabled' => 'automatic checking',
             'fit.auto_accept_score' => 'auto-accept cut-off',
             'bidding.hourly_bid_premium' => 'premium hourly bid',
             'bidding.send_delay_max_minutes' => 'latest send delay',

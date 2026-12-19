@@ -6,6 +6,7 @@ use App\Enums\IntegrationStatus;
 use App\Enums\PlatformIntegrationProvider;
 use App\Enums\UserRole;
 use App\Models\PlatformIntegration;
+use App\Models\UpworkCategory;
 use App\Models\User;
 use App\Services\Upwork\Client\FakeUpworkClient;
 use App\Services\Upwork\Client\UpworkClient;
@@ -19,6 +20,10 @@ trait UpworkFixtures
 
     protected const UPWORK_REFRESH = 'upwork-SECRET-refresh-token-ghijkl';
 
+    protected const UPWORK_CLIENT_ID = 'test-client-id';
+
+    protected const UPWORK_CLIENT_SECRET = 'test-client-SECRET';
+
     protected function superAdmin(): User
     {
         return User::factory()->create(['workspace_id' => null, 'role' => UserRole::SuperAdmin, 'is_active' => true]);
@@ -29,9 +34,59 @@ trait UpworkFixtures
         return PlatformIntegration::query()->create([
             'provider' => PlatformIntegrationProvider::Upwork,
             'status' => IntegrationStatus::Connected,
-            'credentials' => ['access_token' => self::UPWORK_TOKEN, 'refresh_token' => self::UPWORK_REFRESH, 'expires_at' => now()->addHour()->getTimestamp()],
-            'settings' => ['account_name' => 'Robert Test'],
+            'credentials' => [
+                'client_id' => self::UPWORK_CLIENT_ID,
+                'client_secret' => self::UPWORK_CLIENT_SECRET,
+                'access_token' => self::UPWORK_TOKEN,
+                'refresh_token' => self::UPWORK_REFRESH,
+                'expires_at' => now()->addHour()->getTimestamp(),
+            ],
+            // A passed schema check, so graphql-driver tests make no
+            // introspection call unless they clear it on purpose.
+            'settings' => ['account_name' => 'Robert Test', 'schema_check' => $this->passedSchemaCheck()],
             'connected_at' => now(),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function passedSchemaCheck(): array
+    {
+        return [
+            'checked_at' => now()->toIso8601String(),
+            'error' => null,
+            'groups' => ['discovery' => ['ok' => true, 'missing' => []], 'apply' => ['ok' => true, 'missing' => []]],
+        ];
+    }
+
+    /**
+     * Sets the keywords of the seeded Content and Website categories. A
+     * category without keywords is disabled.
+     *
+     * @param  list<string>  $content
+     * @param  list<string>  $website
+     */
+    protected function useKeywords(array $content, array $website = [], bool $combined = false): void
+    {
+        foreach (['content' => $content, 'website' => $website] as $slug => $keywords) {
+            $this->category($slug)->forceFill(['keywords' => $keywords, 'enabled' => $keywords !== [], 'combined_search' => $combined])->save();
+        }
+    }
+
+    protected function category(string $slug): UpworkCategory
+    {
+        return UpworkCategory::query()->where('slug', $slug)->firstOrFail();
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    protected function makeCategory(string $slug, array $keywords, array $attributes = []): UpworkCategory
+    {
+        return UpworkCategory::query()->create([
+            'name' => ucfirst(str_replace('-', ' ', $slug)), 'slug' => $slug, 'enabled' => true, 'sort_order' => 10,
+            'keywords' => $keywords, 'combined_search' => true, ...$attributes,
         ]);
     }
 

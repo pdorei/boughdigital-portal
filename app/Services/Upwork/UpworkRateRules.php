@@ -15,6 +15,7 @@ use App\Enums\UpworkJobType;
  * Fixed price:
  *   budget at or above the minimum ($1,000)   -> bid the client's budget
  *   budget below the minimum                  -> skip
+ *   below the minimum, focus country          -> review, no bid (a person sets it)
  *   no budget                                 -> review
  */
 class UpworkRateRules
@@ -33,11 +34,11 @@ class UpworkRateRules
         return new self($settings['fit'], $settings['bidding']);
     }
 
-    public function decide(UpworkJobType $type, ?float $hourlyMin, ?float $hourlyMax, ?float $fixedBudget): RateDecision
+    public function decide(UpworkJobType $type, ?float $hourlyMin, ?float $hourlyMax, ?float $fixedBudget, bool $focusBelowMinimum = false): RateDecision
     {
         return $type === UpworkJobType::Hourly
             ? $this->hourly($hourlyMax ?? $hourlyMin)
-            : $this->fixed($fixedBudget);
+            : $this->fixed($fixedBudget, $focusBelowMinimum);
     }
 
     private function hourly(?float $topRate): RateDecision
@@ -61,12 +62,16 @@ class UpworkRateRules
         return new RateDecision(RateDecision::BID, UpworkJobType::Hourly, $premium, sprintf('Top rate $%s: premium bid.', $this->money($topRate)));
     }
 
-    private function fixed(?float $budget): RateDecision
+    private function fixed(?float $budget, bool $focusBelowMinimum = false): RateDecision
     {
         $minimum = (float) $this->fit['min_fixed_budget'];
 
         if ($budget === null || $budget <= 0) {
             return new RateDecision(RateDecision::REVIEW, UpworkJobType::Fixed, null, 'Fixed price with no budget: needs review.');
+        }
+
+        if ($budget < $minimum && $focusBelowMinimum) {
+            return new RateDecision(RateDecision::REVIEW, UpworkJobType::Fixed, null, sprintf('%s: budget $%s is under the $%s minimum. Set the fixed bid before approving.', UpworkSearchFilters::FOCUS_FLAG, $this->money($budget), $this->money($minimum)));
         }
 
         if ($budget < $minimum) {

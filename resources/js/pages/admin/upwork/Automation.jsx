@@ -7,8 +7,8 @@ export default function UpworkAutomation() {
         <div className="page-stack">
             <PageHeader
                 eyebrow="Upwork"
-                title="Automation"
-                description="Searches, fit rules, bidding and Connects, and the prompts Claude uses. The Upwork and Claude accounts are connected in Connections."
+                title="Search settings"
+                description="Search filters, fit rules, bidding and Connects, and the prompts Claude uses. Keywords are set per category; the Upwork and Claude accounts are connected in Connections."
             />
             <UpworkAutomationForm />
         </div>

@@ -8,6 +8,7 @@ use Illuminate\Support\Arr;
 
 /**
  * A job as returned by marketplaceJobPostingsSearch (edges[].node), normalised.
+ * Field citations are on GraphqlUpworkClient::SEARCH_QUERY.
  */
 final readonly class UpworkJobData
 {
@@ -38,23 +39,34 @@ final readonly class UpworkJobData
         public ?array $screeningQuestions,
         public ?CarbonImmutable $postedAt,
         public array $raw,
+        public bool $applied = false,
     ) {}
 
     /**
+     * Null when the node has neither a ciphertext nor an id: such a job cannot
+     * be stored, linked or de-duplicated, so callers drop it.
+     *
+     * The search result carries no contract type, so hourly vs fixed is
+     * inferred here from the hourly range (used by the search filters only);
+     * the job-details call replaces it with Upwork's contractTerms.contractType.
+     *
      * @param  array<string, mixed>  $node
      */
-    public static function fromNode(array $node): self
+    public static function fromNode(array $node): ?self
     {
+        $ciphertext = trim((string) ($node['ciphertext'] ?? $node['id'] ?? ''));
+
+        if ($ciphertext === '') {
+            return null;
+        }
+
         $hourlyMin = self::money($node['hourlyBudgetMin'] ?? null);
         $hourlyMax = self::money($node['hourlyBudgetMax'] ?? null);
         $amount = self::money($node['amount'] ?? null);
-        $jobType = ($hourlyMin || $hourlyMax) || strtoupper((string) ($node['jobType'] ?? '')) === 'HOURLY'
-            ? UpworkJobType::Hourly
-            : UpworkJobType::Fixed;
-        $client = $node['client'] ?? [];
+        $jobType = ($hourlyMin || $hourlyMax) ? UpworkJobType::Hourly : UpworkJobType::Fixed;
+        $client = is_array($node['client'] ?? null) ? $node['client'] : [];
         $hires = $client['totalHires'] ?? null;
         $posted = $client['totalPostedJobs'] ?? null;
-        $ciphertext = (string) ($node['ciphertext'] ?? $node['id']);
 
         return new self(
             upworkJobId: $ciphertext,
@@ -80,7 +92,21 @@ final readonly class UpworkJobData
             screeningQuestions: null,
             postedAt: isset($node['publishedDateTime']) ? CarbonImmutable::parse($node['publishedDateTime']) : null,
             raw: $node,
+            // docs: MarketplaceJobPostingSearchResult.applied :32217
+            applied: ($node['applied'] ?? false) === true,
         );
+    }
+
+    /**
+     * Upwork's ContractType (HOURLY | FIXED; docs :31291) as our job type.
+     */
+    public static function contractType(mixed $value): ?UpworkJobType
+    {
+        return match (strtoupper((string) $value)) {
+            'HOURLY' => UpworkJobType::Hourly,
+            'FIXED' => UpworkJobType::Fixed,
+            default => null,
+        };
     }
 
     /**

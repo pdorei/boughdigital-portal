@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\Upwork\Client\UpworkApiException;
+use App\Services\Upwork\UpworkDriver;
 use App\Services\Upwork\UpworkOAuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,10 @@ class UpworkOAuthController extends Controller
     {
         $this->authorize('manage-platform-settings');
 
+        if ($problem = UpworkDriver::problem()) {
+            return redirect(self::RETURN_TO)->with('status', $problem);
+        }
+
         if ($this->oauth->usesFixtures()) {
             $this->oauth->connectFixtures($request->user());
 
@@ -30,7 +35,7 @@ class UpworkOAuthController extends Controller
         }
 
         if (! $this->oauth->appConfigured()) {
-            return redirect(self::RETURN_TO)->with('status', 'Set UPWORK_CLIENT_ID and UPWORK_CLIENT_SECRET before connecting Upwork.');
+            return redirect(self::RETURN_TO)->with('status', 'Enter the Upwork API key (client ID and secret) on this page before connecting Upwork.');
         }
 
         $state = Str::random(40);

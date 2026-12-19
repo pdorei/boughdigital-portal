@@ -8,6 +8,7 @@ use App\Enums\PlatformIntegrationProvider;
 use App\Models\PlatformIntegration;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Upwork\UpworkDriver;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,6 +21,13 @@ class PlatformIntegrationService
 {
     /** Upwork: a refresh token lasts two weeks from its last use. */
     public const UPWORK_REFRESH_TOKEN_DAYS = 14;
+
+    /**
+     * The Upwork API key (entered on Connections) lives in the same encrypted
+     * credentials as the account's tokens, under these keys. Connecting,
+     * refreshing and disconnecting replace the tokens and keep the key.
+     */
+    public const UPWORK_APP_KEYS = ['client_id', 'client_secret'];
 
     public function __construct(private ActivityLogger $activity) {}
 
@@ -51,9 +59,16 @@ class PlatformIntegrationService
             $status['needs_reconnect'] = $integration->exists && $integration->status === IntegrationStatus::Error;
             $status['last_tested_at'] = $integration->setting('last_tested_at');
             $status['refresh_token_expires_at'] = $integration->isConnected() ? $integration->setting('refresh_token_expires_at') : null;
-            $status['driver'] = config('upwork.driver');
-            $status['app_configured'] = config('upwork.driver') === 'fake'
-                || (filled(config('upwork.client_id')) && filled(config('upwork.client_secret')));
+            $app = $this->upworkApp();
+            $status['driver'] = UpworkDriver::configured();
+            $status['driver_problem'] = UpworkDriver::problem();
+            $status['app_client_id_configured'] = filled($app['client_id']);
+            $status['app_secret_configured'] = filled($app['client_secret']);
+            $status['app_configured'] = UpworkDriver::usesFixtures() || (filled($app['client_id']) && filled($app['client_secret']));
+            $status['redirect_uri'] = config('upwork.redirect_uri') ?: route('admin.upwork.oauth.callback');
+            $status['rate_limited_until'] = $integration->setting('rate_limited_until');
+            $status['schema_check'] = $this->publicSchemaCheck($integration->setting('schema_check'));
+            $status['apply_identity'] = $integration->setting('apply_identity.organization_title');
         }
 
         if ($provider === PlatformIntegrationProvider::Anthropic) {
@@ -76,6 +91,73 @@ class PlatformIntegrationService
     }
 
     /**
+     * The Upwork API key, for backend OAuth code only. Never returned to the browser.
+     *
+     * @return array{client_id: ?string, client_secret: ?string}
+     */
+    public function upworkApp(): array
+    {
+        $credentials = $this->get(PlatformIntegrationProvider::Upwork)->credentials ?? [];
+
+        return [
+            'client_id' => filled($credentials['client_id'] ?? null) ? (string) $credentials['client_id'] : null,
+            'client_secret' => filled($credentials['client_secret'] ?? null) ? (string) $credentials['client_secret'] : null,
+        ];
+    }
+
+    /**
+     * Saves the Upwork API key entered on Connections. A blank secret keeps the
+     * saved one. Changing the client ID invalidates the account's tokens, so
+     * the connection then has to be made again.
+     *
+     * @param  array{client_id: string, client_secret?: ?string}  $data
+     */
+    public function updateUpworkApp(User $user, array $data): PlatformIntegration
+    {
+        $integration = $this->get(PlatformIntegrationProvider::Upwork);
+        $credentials = $integration->credentials ?? [];
+        $changed = [];
+
+        $clientId = trim($data['client_id']);
+        if (($credentials['client_id'] ?? null) !== $clientId) {
+            $credentials['client_id'] = $clientId;
+            $changed[] = 'client_id';
+        }
+
+        $secret = trim((string) ($data['client_secret'] ?? ''));
+        if ($secret !== '' && ($credentials['client_secret'] ?? null) !== $secret) {
+            $credentials['client_secret'] = $secret;
+            $changed[] = 'client_secret';
+        }
+
+        if ($changed === []) {
+            return $integration;
+        }
+
+        $reconnect = in_array('client_id', $changed, true) && $integration->isConnected();
+
+        if ($reconnect) {
+            $credentials = array_intersect_key($credentials, array_flip(self::UPWORK_APP_KEYS));
+            $integration->status = IntegrationStatus::Disconnected;
+            $integration->connected_at = null;
+            $integration->last_error = 'The Upwork API key changed. Connect Upwork again.';
+        }
+
+        $integration->credentials = $credentials;
+        $integration->status ??= IntegrationStatus::Disconnected;
+        $integration->save();
+
+        // Field names only, never the values.
+        $this->activity->log(ActivityEvent::PlatformIntegrationUpdated, null, $user, $integration, [
+            'provider' => 'upwork',
+            'fields' => $changed,
+            'disconnected' => $reconnect,
+        ]);
+
+        return $integration;
+    }
+
+    /**
      * Saves OAuth tokens after a successful consent (or a token refresh).
      *
      * @param  array{access_token: string, refresh_token: ?string, expires_at: ?int}  $tokens
@@ -92,7 +174,7 @@ class PlatformIntegrationService
         }
 
         $integration->forceFill([
-            'credentials' => $tokens,
+            'credentials' => [...$this->upworkAppCredentials($integration), ...$tokens],
             'status' => IntegrationStatus::Connected,
             'last_refreshed_at' => now(),
             'last_error' => null,
@@ -174,8 +256,11 @@ class PlatformIntegrationService
     {
         $integration = $this->get($provider);
 
+        // Disconnecting Upwork removes the account's tokens; the API key stays.
+        $kept = $provider === PlatformIntegrationProvider::Upwork ? $this->upworkAppCredentials($integration) : [];
+
         $integration->forceFill([
-            'credentials' => null,
+            'credentials' => $kept ?: null,
             'status' => IntegrationStatus::Disconnected,
             'connected_at' => null,
             'last_error' => null,
@@ -190,6 +275,23 @@ class PlatformIntegrationService
         );
 
         return $integration;
+    }
+
+    /**
+     * Stores a non-secret Upwork setting (schema check result, identity,
+     * cooldown) without touching credentials.
+     */
+    public function putUpworkSetting(string $key, mixed $value): void
+    {
+        $integration = $this->get(PlatformIntegrationProvider::Upwork);
+
+        if (! $integration->exists) {
+            return;
+        }
+
+        $settings = $integration->settings ?? [];
+        data_set($settings, $key, $value);
+        $integration->forceFill(['settings' => $settings])->save();
     }
 
     public function markError(PlatformIntegrationProvider $provider, string $message): void
@@ -268,6 +370,37 @@ class PlatformIntegrationService
             $integration->settings = $settings;
             $integration->save();
         });
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function upworkAppCredentials(PlatformIntegration $integration): array
+    {
+        return array_filter(
+            array_intersect_key($integration->credentials ?? [], array_flip(self::UPWORK_APP_KEYS)),
+            fn ($value) => filled($value),
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $check
+     * @return array<string, mixed>|null
+     */
+    private function publicSchemaCheck(?array $check): ?array
+    {
+        if (! $check) {
+            return null;
+        }
+
+        return [
+            'checked_at' => $check['checked_at'] ?? null,
+            'error' => $check['error'] ?? null,
+            'groups' => collect($check['groups'] ?? [])->map(fn (array $group) => [
+                'ok' => (bool) ($group['ok'] ?? false),
+                'missing' => array_values($group['missing'] ?? []),
+            ])->all(),
+        ];
     }
 
     public function anthropicSpendThisMonth(): float

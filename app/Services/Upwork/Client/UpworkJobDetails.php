@@ -2,6 +2,8 @@
 
 namespace App\Services\Upwork\Client;
 
+use App\Enums\UpworkJobType;
+
 /**
  * What a job-details call adds to a search result. Every field is nullable:
  * null means "not returned", and never overwrites a known value.
@@ -21,6 +23,7 @@ final readonly class UpworkJobDetails
         public ?float $clientRating = null,
         public ?int $clientReviewsCount = null,
         public ?int $proposalsCount = null,
+        public ?UpworkJobType $jobType = null,
         public array $raw = [],
     ) {}
 
@@ -40,6 +43,8 @@ final readonly class UpworkJobDetails
             'client_rating' => $this->clientRating,
             'client_reviews_count' => $this->clientReviewsCount,
             'proposals_count' => $this->proposalsCount,
+            // Upwork's own contract type replaces the type inferred from search.
+            'job_type' => $this->jobType,
         ], fn ($value) => $value !== null);
     }
 }

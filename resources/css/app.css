@@ -2176,3 +2176,39 @@ body.drawer-open {
         justify-content: center;
     }
 }
+
+/* Upwork "Check for new jobs": button with its status under it in the page header. */
+.check-action {
+    display: inline-grid;
+    gap: 6px;
+    justify-items: end;
+    max-width: 320px;
+    text-align: right;
+}
+
+.check-header-actions {
+    align-items: flex-start;
+}
+
+@media (min-width: 720px) {
+    .check-header-actions {
+        flex-wrap: nowrap;
+    }
+}
+
+@media (max-width: 719px) {
+    .check-action {
+        justify-items: start;
+        text-align: left;
+    }
+}
+
+.check-status {
+    max-width: 420px;
+    margin-top: 8px;
+}
+
+.check-compare {
+    display: block;
+    margin-top: 4px;
+}

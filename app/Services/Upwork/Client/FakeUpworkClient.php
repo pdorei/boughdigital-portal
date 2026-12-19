@@ -45,15 +45,46 @@ class FakeUpworkClient implements UpworkClient
         $this->queries[] = $query;
         $this->countCall();
 
+        // Mimics Upwork: any keyword matches (one keyword unless combined),
+        // and the server-side filters are applied.
         return collect($this->nodes())
             ->filter(fn (array $node) => Str::contains(
                 Str::lower(($node['title'] ?? '').' '.($node['description'] ?? '')),
-                Str::lower($query->keyword),
+                array_map(Str::lower(...), $query->keywords),
             ))
+            ->filter(fn (array $node) => $this->passesServerFilters($node, $query->serverFilters))
             ->map(fn (array $node) => UpworkJobData::fromNode(Arr::except($this->withPostedTime($node), ['details'])))
+            ->filter()
             ->sortByDesc(fn (UpworkJobData $job) => $job->postedAt?->getTimestamp())
             ->values()
             ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $node
+     * @param  array<string, mixed>  $filters
+     */
+    private function passesServerFilters(array $node, array $filters): bool
+    {
+        if (isset($filters['jobType_eq'])) {
+            $hourly = (float) ($node['hourlyBudgetMax']['rawValue'] ?? 0) > 0 || (float) ($node['hourlyBudgetMin']['rawValue'] ?? 0) > 0;
+            if (($filters['jobType_eq'] === 'HOURLY') !== $hourly) {
+                return false;
+            }
+        }
+
+        if (isset($filters['experienceLevel_eq']) && isset($node['experienceLevel'])
+            && strtoupper((string) $node['experienceLevel']) !== $filters['experienceLevel_eq']) {
+            return false;
+        }
+
+        if (isset($filters['locations_any'])) {
+            $country = Str::lower((string) ($node['client']['location']['country'] ?? ''));
+
+            return in_array($country, array_map(Str::lower(...), $filters['locations_any']), true);
+        }
+
+        return true;
     }
 
     public function jobDetails(string $postingId): ?UpworkJobDetails
@@ -73,6 +104,7 @@ class FakeUpworkClient implements UpworkClient
             screeningQuestions: array_values(array_filter((array) ($details['screeningQuestions'] ?? []))) ?: null,
             clientPaymentVerified: array_key_exists('paymentVerified', $details) ? UpworkJobData::paymentVerified($details['paymentVerified']) : null,
             clientCountry: $details['country'] ?? null,
+            jobType: UpworkJobData::contractType($details['contractType'] ?? null),
             raw: $details,
         );
     }

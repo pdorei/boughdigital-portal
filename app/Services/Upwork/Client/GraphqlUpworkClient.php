@@ -2,6 +2,7 @@
 
 namespace App\Services\Upwork\Client;
 
+use App\Services\Upwork\UpworkApiBudget;
 use App\Services\Upwork\UpworkOAuthService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -9,27 +10,39 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * Upwork's official GraphQL API (marketplaceJobPostingsSearch), authenticated
- * with the connected account's OAuth2 token. Read-only: it never submits
- * anything. A rate-limit response is surfaced immediately and never retried.
+ * Upwork's official GraphQL API, authenticated with the connected account's
+ * OAuth2 token. The queries here only read. The one mutation the application
+ * may send (createJobProposal) lives in UpworkProposalSubmitter and goes
+ * through post() like everything else.
  *
- * Notes from the published schema: pagination_eq currently makes the
- * resolver fail, so only the default first page (newest first) is read; the
- * frequent schedule plus de-duplication covers the rest.
+ * Every request counts towards the daily budget (UpworkApiBudget) before it
+ * is sent. A rate-limit answer starts the cooldown and is never retried.
+ *
+ * Field names are cited from Upwork's GraphQL docs, saved outside the repo as
+ * upwork-docs/upwork-graphql-docs.html ("docs:" line numbers below). The docs
+ * describe the schema, not live answers: the schema-check lock
+ * (UpworkSchemaCheck) confirms the same fields against the live API before
+ * they are used.
  */
 class GraphqlUpworkClient implements UpworkClient
 {
     /*
-     * Field names follow Upwork's published GraphQL schema. Fields marked
-     * UNVERIFIED have not yet been checked against a live response (no API key
-     * at the time of writing): they appear in a community mirror of the schema
-     * (appspringtechsas/upwork-api-markdown, October 2026) but not in a call we
-     * have made. Every one is parsed null-safely, and a null payment status
-     * sends the job to review, never to skip.
+     * docs: query marketplaceJobPostingsSearch :11324-11369 (arguments
+     * marketPlaceJobFilter, searchType, sortAttributes; searchType is always
+     * USER_JOBS_SEARCH :11332); filter searchExpression_eq :73453; sort field
+     * RECENCY (MarketplaceJobPostingSearchSortField); connection edges :31824,
+     * edge node :31879. Result fields (MarketplaceJobPostingSearchResult):
+     * id :32102, ciphertext :32122, title :32112, description :32117,
+     * publishedDateTime :32227, experienceLevel :32152, duration :32127,
+     * amount :32142, hourlyBudgetMin :32257, hourlyBudgetMax :32262,
+     * skills :32242 (name :32379, prettyName :32384), totalApplicants :32187,
+     * applied :32217, client :32237. Money rawValue :73692, currency :73697.
+     * Client (MarketplaceJobPostingSearchClientInfo): totalHires :31690,
+     * totalPostedJobs :31695, totalSpent :31700, verificationStatus :31705,
+     * location :31710 (country :32440), totalReviews :31715, totalFeedback :31720.
      *
-     * TODO(upwork-api): once the key is approved, run one search and one
-     * details call, confirm the UNVERIFIED fields return data, and remove the
-     * markers (or the fields) accordingly.
+     * pagination_eq (:73597) is not sent: only the newest first page is read
+     * and the frequent schedule plus de-duplication covers the rest.
      */
     public const SEARCH_QUERY = <<<'GRAPHQL'
 query searchJobs(
@@ -56,12 +69,12 @@ query searchJobs(
         hourlyBudgetMax { rawValue currency }
         skills { name prettyName }
         totalApplicants
+        applied
         client {
           totalHires
           totalReviews
           totalSpent { rawValue currency }
           location { country }
-          # UNVERIFIED: verificationStatus, totalPostedJobs, totalFeedback (see TODO above)
           verificationStatus
           totalPostedJobs
           totalFeedback
@@ -73,16 +86,20 @@ query searchJobs(
 GRAPHQL;
 
     /**
-     * UNVERIFIED as a whole (see TODO above): marketplaceJobPosting(id),
-     * contractorSelection.proposalRequirement.screeningQuestions and
-     * clientCompanyPublic.paymentVerification come from the community schema
-     * mirror. It is also unconfirmed whether "id" takes the search result's
-     * id or its ciphertext; the search result's id is sent.
+     * docs: query marketplaceJobPosting(id: ID!) :4149-4182; the docs' own
+     * example passes the search result's numeric id (:4138), which is what is
+     * sent. MarketplaceJobPosting: contractTerms :31423, contractorSelection
+     * :31428, clientCompanyPublic :31444. contractTerms.contractType :31291
+     * (ContractType HOURLY | FIXED). contractorSelection.proposalRequirement
+     * :31226 -> screeningQuestions :32941 -> question :33205, sequenceNumber
+     * :33210. clientCompanyPublic.paymentVerification :33047 -> status :55347,
+     * paymentVerified :55352.
      */
     public const DETAILS_QUERY = <<<'GRAPHQL'
 query jobDetails($id: ID!) {
   marketplaceJobPosting(id: $id) {
     id
+    contractTerms { contractType }
     contractorSelection {
       proposalRequirement {
         screeningQuestions { question sequenceNumber }
@@ -94,6 +111,9 @@ query jobDetails($id: ID!) {
   }
 }
 GRAPHQL;
+
+    /** docs: query user :16405-16421; CurrentUser.id :51068, name :51097. */
+    public const CURRENT_USER_QUERY = 'query currentUser { user { id name } }';
 
     /** @var list<array{type: string, message: string, fields: list<string>}> */
     private array $warnings = [];
@@ -117,28 +137,34 @@ GRAPHQL;
      */
     private const SCOPE_MESSAGE = '/oauth2 permissions\s*\/\s*scopes/i';
 
-    public function __construct(private UpworkOAuthService $oauth) {}
+    public function __construct(
+        private UpworkOAuthService $oauth,
+        private UpworkApiBudget $budget,
+    ) {}
 
     public function searchJobs(UpworkSearchQuery $query): array
     {
-        // Only the keyword is sent: searches A/B/C are applied in code.
+        // Keywords plus the filters Upwork applies itself (UpworkSearchQuery,
+        // UpworkSearchFilters::serverFilters); the rest is filtered in code.
         $data = $this->post(self::SEARCH_QUERY, [
-            'marketPlaceJobFilter' => ['searchExpression_eq' => $query->keyword],
+            'marketPlaceJobFilter' => $query->filter(),
             'searchType' => 'USER_JOBS_SEARCH',
             'sortAttributes' => [['field' => 'RECENCY']],
-        ]);
+        ], 'search');
 
+        // A node without any id cannot be stored or de-duplicated: it is dropped.
         return collect(data_get($data, 'marketplaceJobPostingsSearch.edges', []))
             ->pluck('node')
-            ->filter()
+            ->filter(fn ($node) => is_array($node))
             ->map(fn (array $node) => UpworkJobData::fromNode($node))
+            ->filter()
             ->values()
             ->all();
     }
 
     public function jobDetails(string $postingId): ?UpworkJobDetails
     {
-        $posting = data_get($this->post(self::DETAILS_QUERY, ['id' => $postingId]), 'marketplaceJobPosting');
+        $posting = data_get($this->post(self::DETAILS_QUERY, ['id' => $postingId], 'details'), 'marketplaceJobPosting');
 
         if (! is_array($posting)) {
             return null;
@@ -160,6 +186,7 @@ GRAPHQL;
         return new UpworkJobDetails(
             screeningQuestions: $questions ?: null,
             clientPaymentVerified: $verified,
+            jobType: UpworkJobData::contractType(data_get($posting, 'contractTerms.contractType')),
             raw: $posting,
         );
     }
@@ -172,7 +199,7 @@ GRAPHQL;
      */
     public function currentUser(): array
     {
-        $data = $this->post('query currentUser { user { id name } }');
+        $data = $this->post(self::CURRENT_USER_QUERY, [], 'connection_test');
 
         return ['id' => data_get($data, 'user.id'), 'name' => data_get($data, 'user.name')];
     }
@@ -206,18 +233,26 @@ GRAPHQL;
      * When the response carries data as well as errors, the data is returned,
      * the errors are logged and kept as warnings (see pullWarnings()).
      *
+     * $kind is the budget category (see UpworkApiBudget::KINDS). $headers
+     * adds request headers, e.g. X-Upwork-API-TenantId for Apply.
+     *
      * @param  array<string, mixed>  $variables
+     * @param  array<string, string>  $headers
      * @return array<string, mixed>
+     *
+     * @throws UpworkBudgetExceededException before sending, when the budget is used up
      */
-    public function post(string $query, array $variables = []): array
+    public function post(string $query, array $variables, string $kind, array $headers = []): array
     {
         $token = $this->oauth->accessToken();
+        $this->budget->reserve($kind);
 
         try {
             $response = Http::withToken($token)
+                ->withHeaders($headers)
                 ->acceptJson()
                 ->timeout((int) config('upwork.timeout', 30))
-                ->post(config('upwork.graphql_url'), ['query' => $query, 'variables' => $variables]);
+                ->post(config('upwork.graphql_url'), ['query' => $query, 'variables' => $variables === [] ? new \stdClass : $variables]);
         } catch (ConnectionException) {
             throw new UpworkApiException('Could not reach the Upwork API.');
         }
@@ -226,6 +261,8 @@ GRAPHQL;
         $scopeErrors = array_values(array_filter($errors, fn (array $error) => $this->classify($error) === 'scope'));
 
         if ($response->status() === 429) {
+            $this->budget->cooldown();
+
             throw new UpworkRateLimitedException('Upwork rate limit reached (HTTP 429).');
         }
 
@@ -263,6 +300,8 @@ GRAPHQL;
         $types = array_map(fn (array $error) => $this->classify($error), $errors);
 
         if (in_array('rate_limit', $types, true)) {
+            $this->budget->cooldown();
+
             throw new UpworkRateLimitedException('Upwork rate limit reached.');
         }
 

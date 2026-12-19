@@ -12,7 +12,8 @@ use App\Services\Upwork\Client\UpworkScopeException;
 
 /**
  * "Test connection" on Admin > Connections: one small read-only GraphQL call
- * (the connected user's id and name). Refreshes the token first if it is due,
+ * (the connected user's id and name), counted towards the daily API budget
+ * as "connection_test". Refreshes the token first if it is due,
  * so a test also proves the refresh works. The result says exactly what
  * failed; only a real authentication failure marks Upwork as needing
  * reconnection.
@@ -30,8 +31,12 @@ class UpworkConnectionTester
      */
     public function test(): array
     {
+        if ($problem = UpworkDriver::problem()) {
+            return ['ok' => false, 'message' => $problem];
+        }
+
         if ($this->oauth->usesFixtures()) {
-            return ['ok' => false, 'message' => 'Fixture mode (UPWORK_DRIVER=fake): no Upwork API call was made. Set UPWORK_DRIVER=graphql to test the real connection.'];
+            return ['ok' => false, 'message' => 'Fixture mode (UPWORK_DRIVER=fake or unset): no Upwork API call was made. Set UPWORK_DRIVER=graphql to test the real connection.'];
         }
 
         if (! $this->integrations->get(PlatformIntegrationProvider::Upwork)->isConnected()) {

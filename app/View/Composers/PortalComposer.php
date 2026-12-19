@@ -22,8 +22,6 @@ use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkJobType;
 use App\Enums\UpworkProposalStatus;
 use App\Enums\UpworkRunStatus;
-use App\Enums\UpworkSearch;
-use App\Enums\UpworkTrack;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\Task;
@@ -149,9 +147,7 @@ class PortalComposer
             'article_score_categories' => ArticleScoreCategory::options(),
             'upwork_job_statuses' => UpworkJobStatus::options(),
             'upwork_proposal_statuses' => UpworkProposalStatus::options(),
-            'upwork_tracks' => UpworkTrack::options(),
             'upwork_job_types' => UpworkJobType::options(),
-            'upwork_searches' => UpworkSearch::options(),
             'upwork_run_statuses' => UpworkRunStatus::options(),
             'roles' => UserRole::options(),
             'workspace_roles' => array_map(fn (UserRole $role) => ['value' => $role->value, 'label' => $role->label()], UserRole::workspaceRoles()),

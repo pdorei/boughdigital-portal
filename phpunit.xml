@@ -35,5 +35,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Tests never call the real Upwork API; tests that need the GraphQL client set it themselves and fake HTTP. -->
+        <env name="UPWORK_DRIVER" value="fake" force="true"/>
     </php>
 </phpunit>

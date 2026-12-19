@@ -8,6 +8,8 @@ enum UpworkRunStatus: string
 {
     use HasOptions;
 
+    // A manual check waiting for the queue worker.
+    case Queued = 'queued';
     case Running = 'running';
     case Completed = 'completed';
     // Finished, but some searches or detail calls failed or returned partial data.

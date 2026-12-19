@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\Integrations\PlatformIntegrationService;
 use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
+use App\Services\Upwork\Client\UpworkRateLimitedException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -14,9 +15,12 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Upwork OAuth2 authorization-code flow. App credentials (client id/secret)
- * come from the environment; the account's tokens are stored encrypted in
- * platform_integrations and never leave the backend.
+ * Upwork OAuth2 authorization-code flow. The API key (client id/secret) is
+ * entered on Admin > Connections; it and the account's tokens are stored
+ * encrypted in platform_integrations and never leave the backend.
+ *
+ * Every request to Upwork here (code exchange, refresh, account lookup)
+ * counts towards the daily API budget (UpworkApiBudget).
  */
 class UpworkOAuthService
 {
@@ -24,16 +28,21 @@ class UpworkOAuthService
 
     private const DEFAULT_ACCESS_TOKEN_SECONDS = 86400;
 
-    public function __construct(private PlatformIntegrationService $integrations) {}
+    public function __construct(
+        private PlatformIntegrationService $integrations,
+        private UpworkApiBudget $budget,
+    ) {}
 
     public function usesFixtures(): bool
     {
-        return config('upwork.driver') === 'fake';
+        return UpworkDriver::usesFixtures();
     }
 
     public function appConfigured(): bool
     {
-        return filled(config('upwork.client_id')) && filled(config('upwork.client_secret'));
+        $app = $this->integrations->upworkApp();
+
+        return filled($app['client_id']) && filled($app['client_secret']);
     }
 
     public function redirectUri(): string
@@ -45,7 +54,7 @@ class UpworkOAuthService
     {
         return config('upwork.authorize_url').'?'.http_build_query([
             'response_type' => 'code',
-            'client_id' => config('upwork.client_id'),
+            'client_id' => $this->integrations->upworkApp()['client_id'],
             'redirect_uri' => $this->redirectUri(),
             'state' => $state,
         ]);
@@ -187,8 +196,11 @@ class UpworkOAuthService
     private function tokenRequest(array $params): array
     {
         if (! $this->appConfigured()) {
-            throw new UpworkAuthenticationException('UPWORK_CLIENT_ID and UPWORK_CLIENT_SECRET are not set.');
+            throw new UpworkAuthenticationException('The Upwork API key is not set. Enter the client ID and secret on Connections.');
         }
+
+        $app = $this->integrations->upworkApp();
+        $this->budget->reserve('token');
 
         try {
             $response = Http::asForm()
@@ -196,11 +208,18 @@ class UpworkOAuthService
                 ->timeout((int) config('upwork.timeout', 30))
                 ->post(config('upwork.token_url'), [
                     ...$params,
-                    'client_id' => config('upwork.client_id'),
-                    'client_secret' => config('upwork.client_secret'),
+                    'client_id' => $app['client_id'],
+                    'client_secret' => $app['client_secret'],
                 ]);
         } catch (ConnectionException) {
             throw new UpworkApiException('Could not reach Upwork\'s token endpoint. The connection is kept; the next run will try again.');
+        }
+
+        if ($response->status() === 429) {
+            // A rate limit is not a refused login: keep the connection and pause.
+            $this->budget->cooldown();
+
+            throw new UpworkRateLimitedException('Upwork rate limit reached at the token endpoint (HTTP 429). The connection is kept.');
         }
 
         if ($response->serverError()) {
@@ -225,14 +244,18 @@ class UpworkOAuthService
     }
 
     /**
-     * Best effort: the connection works without a display name.
+     * Best effort: the connection works without a display name. Counted
+     * towards the budget; skipped when the budget is used up.
      */
     private function accountName(string $accessToken): ?string
     {
         try {
+            $this->budget->reserve('account');
+
             $response = Http::withToken($accessToken)
                 ->acceptJson()
                 ->timeout(15)
+                // docs: upwork-graphql-docs.html:16405 (query user), :51097 (CurrentUser.name)
                 ->post(config('upwork.graphql_url'), ['query' => 'query { user { name } }']);
 
             return $response->json('data.user.name');

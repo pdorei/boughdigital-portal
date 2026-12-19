@@ -6,9 +6,11 @@ namespace App\Services\Upwork\Client;
  * The only way the application reads from Upwork. Implementations must use
  * Upwork's official API (GraphqlUpworkClient) or local fixtures
  * (FakeUpworkClient): no scraping, browser automation or session cookies.
- * There is deliberately no method that submits a proposal.
+ * Nothing here writes: the only write (createJobProposal) is in
+ * UpworkProposalSubmitter, behind a person's confirmation.
  *
- * Every method call is exactly one API request, so callers can count calls.
+ * Every method call is exactly one API request, counted against the daily
+ * budget (UpworkApiBudget) by the real client.
  */
 interface UpworkClient
 {

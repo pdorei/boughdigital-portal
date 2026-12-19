@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin\Api\Upwork;
 
 use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkJobType;
-use App\Enums\UpworkTrack;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Upwork\UpworkJobResource;
 use App\Models\UpworkJob;
@@ -24,7 +23,10 @@ class UpworkJobController extends Controller
 
         $filters = $request->validate([
             'status' => ['nullable', Rule::enum(UpworkJobStatus::class)],
-            'track' => ['nullable', Rule::enum(UpworkTrack::class)],
+            'category' => ['nullable', 'string', 'max:60'],
+            'country' => ['nullable', 'string', 'max:80'],
+            'fit_min' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'fit_max' => ['nullable', 'integer', 'min:0', 'max:100', Rule::when($request->filled('fit_min'), 'gte:fit_min')],
             'job_type' => ['nullable', Rule::enum(UpworkJobType::class)],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
@@ -33,7 +35,8 @@ class UpworkJobController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        return UpworkJobResource::collection($this->jobs->list($filters));
+        return UpworkJobResource::collection($this->jobs->list($filters))
+            ->additional(['filters' => ['countries' => $this->jobs->countries()]]);
     }
 
     public function show(int $upworkJob): UpworkJobResource

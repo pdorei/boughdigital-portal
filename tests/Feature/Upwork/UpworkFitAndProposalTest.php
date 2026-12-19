@@ -35,6 +35,7 @@ class UpworkFitAndProposalTest extends TestCase
             'description' => 'Long-form articles for a SaaS blog.',
             'url' => 'https://www.upwork.com/jobs/~01x',
             'track' => 'content',
+            'upwork_category_id' => $this->category('content')->id,
             'job_type' => 'hourly',
             'hourly_min' => 30,
             'hourly_max' => 50,

@@ -76,6 +76,12 @@ enum ActivityEvent: string
     case UpworkProposalEdited = 'upwork.proposal_edited';
     case UpworkProposalRejected = 'upwork.proposal_rejected';
     case UpworkProposalSent = 'upwork.proposal_sent';
+    case UpworkProposalSubmitted = 'upwork.proposal_submitted';
+    case UpworkProposalSubmitFailed = 'upwork.proposal_submit_failed';
+    case UpworkSyncManual = 'upwork.sync_manual';
+    case UpworkCategoryCreated = 'upwork.category_created';
+    case UpworkCategoryUpdated = 'upwork.category_updated';
+    case UpworkCategoryDeleted = 'upwork.category_deleted';
     case PlatformIntegrationUpdated = 'platform_integration.updated';
     case DatabaseMigrated = 'database.migrated';
     case DatabaseMigrationFailed = 'database.migration_failed';
@@ -110,6 +116,12 @@ enum ActivityEvent: string
             self::UpworkProposalEdited => 'Edited an Upwork proposal',
             self::UpworkProposalRejected => 'Rejected an Upwork proposal',
             self::UpworkProposalSent => 'Marked an Upwork proposal as sent',
+            self::UpworkProposalSubmitted => 'Sent an Upwork proposal through the API',
+            self::UpworkProposalSubmitFailed => 'Tried to send an Upwork proposal through the API',
+            self::UpworkSyncManual => 'Checked Upwork for new jobs',
+            self::UpworkCategoryCreated => 'Added an Upwork category',
+            self::UpworkCategoryUpdated => 'Updated an Upwork category',
+            self::UpworkCategoryDeleted => 'Deleted an Upwork category',
             self::PlatformIntegrationUpdated => 'Updated a platform connection',
             self::DatabaseMigrated => 'Ran pending migrations',
             self::DatabaseMigrationFailed => 'Running migrations failed',

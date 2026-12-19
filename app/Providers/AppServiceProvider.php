@@ -29,6 +29,9 @@ use App\Services\Database\PendingMigrations;
 use App\Services\Upwork\Client\FakeUpworkClient;
 use App\Services\Upwork\Client\GraphqlUpworkClient;
 use App\Services\Upwork\Client\UpworkClient;
+use App\Services\Upwork\Enrichers\ProposalEnricher;
+use App\Services\Upwork\UpworkDriver;
+use App\Services\Upwork\UpworkProposalService;
 use App\Services\Upwork\UpworkSchema;
 use App\Support\Tenancy\TenantContext;
 use App\View\Composers\PortalComposer;
@@ -47,9 +50,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(UpworkSchema::class);
 
         // The real API is used only when explicitly configured; fixtures otherwise.
-        $this->app->bind(UpworkClient::class, fn ($app) => config('upwork.driver') === 'graphql'
+        // In production an unset UPWORK_DRIVER throws here instead of using fixtures.
+        $this->app->bind(UpworkClient::class, fn ($app) => UpworkDriver::current() === UpworkDriver::GRAPHQL
             ? $app->make(GraphqlUpworkClient::class)
             : new FakeUpworkClient);
+
+        // Proposal enrichers (none yet): tag classes with ProposalEnricher::TAG.
+        $this->app->when(UpworkProposalService::class)->needs('$enrichers')->giveTagged(ProposalEnricher::TAG);
     }
 
     public function boot(): void

@@ -50,10 +50,13 @@ portal root):
 
     * * * * * cd /path/to/portal && php artisan schedule:run >> /dev/null 2>&1
 
-There is no supervised worker, so the **queue runs via the scheduler**: a
-`routes/console.php` entry such as
-`Schedule::command('queue:work --stop-when-empty --max-time=55')->everyMinute()->withoutOverlapping();`
-drains the queue each minute. Before deploying a queued feature, confirm that
+There is no supervised worker, so the **queue runs via the scheduler**: the
+`queue:drain` entry in `routes/console.php`
+(`queue:work --queue=upwork,default --stop-when-empty --max-time=50 --tries=1`,
+every minute, `withoutOverlapping`, only when `QUEUE_CONNECTION=database`)
+drains the queue each minute. Production `.env` also needs
+`DB_QUEUE_RETRY_AFTER=900`, `CACHE_STORE=database` and `UPWORK_DRIVER=graphql`
+(see docs/deployment.md). Before deploying a queued feature, confirm that
 entry exists and `QUEUE_CONNECTION` in production uses a backend the host has
 (e.g. `database`, not `redis`, if Redis is unavailable). If either is
 missing, queued jobs (e.g. `DiscoverUpworkJobs`) never run — report it.

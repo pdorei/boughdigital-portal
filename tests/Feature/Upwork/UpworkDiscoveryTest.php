@@ -25,16 +25,14 @@ class UpworkDiscoveryTest extends TestCase
         $this->connectUpwork();
     }
 
-    private function keywords(array $content, array $wordpress = []): void
+    private function keywords(array $content, array $website = []): void
     {
-        app(UpworkSettingsService::class)->update([
-            'tracks' => ['content' => ['keywords' => $content], 'wordpress' => ['keywords' => $wordpress]],
-        ], $this->superAdmin());
+        $this->useKeywords($content, $website);
     }
 
     public function test_each_keyword_is_searched_once_per_run(): void
     {
-        // The default settings have 8 keywords (4 per track) and all of A, B and C enabled.
+        // The seeded Content and Website categories have 4 keywords each and search per keyword.
         $client = $this->fakeUpwork([]);
 
         $run = app(UpworkJobDiscoveryService::class)->run('test')['run'];
@@ -43,10 +41,10 @@ class UpworkDiscoveryTest extends TestCase
         $this->assertSame(8, $run->search_calls);
         $this->assertSame(0, $run->detail_calls);
         $this->assertSame(8, $run->api_calls);
-        $this->assertCount(8, collect($client->queries)->pluck('keyword')->unique());
+        $this->assertCount(8, collect($client->queries)->map->label()->unique());
     }
 
-    public function test_a_keyword_listed_under_both_tracks_is_searched_once(): void
+    public function test_a_keyword_listed_under_both_categories_is_searched_once(): void
     {
         $this->keywords(['seo', 'WordPress'], ['wordpress']);
         $client = $this->fakeUpwork([]);
@@ -56,47 +54,92 @@ class UpworkDiscoveryTest extends TestCase
         $this->assertSame(2, $client->searchCalls);
     }
 
-    public function test_searches_a_b_c_are_applied_in_code_and_recorded_on_the_run(): void
+    public function test_default_search_filters_keep_the_old_a_b_c_behaviour(): void
     {
         $this->keywords(['seo']);
         $this->fakeUpwork([
-            // A only: fixed $2,000, US client.
+            // Old A: fixed $2,000, US client.
             $this->node('fixed', ['hourlyBudgetMin' => null, 'hourlyBudgetMax' => null, 'amount' => ['rawValue' => '2000']]),
-            // B and C: hourly $30-50, Australian client.
+            // Old B and C: hourly $30-50, Australian client.
             $this->node('hourly-au', ['client' => ['location' => ['country' => 'Australia']]]),
-            // C only: fixed $300 from Australia (below A's minimum).
+            // Old C only: fixed $300 from Australia (below the minimum, focus country).
             $this->node('small-au', ['hourlyBudgetMin' => null, 'hourlyBudgetMax' => null, 'amount' => ['rawValue' => '300'], 'client' => ['location' => ['country' => 'Australia']]]),
-            // None: hourly top $18 from the US, and an entry-level job.
+            // None: hourly top $18, an entry-level job, and a small fixed job from the US.
             $this->node('low', ['hourlyBudgetMin' => ['rawValue' => '10'], 'hourlyBudgetMax' => ['rawValue' => '18']]),
             $this->node('entry', ['experienceLevel' => 'ENTRY_LEVEL', 'client' => ['location' => ['country' => 'Australia']]]),
+            $this->node('small-us', ['hourlyBudgetMin' => null, 'hourlyBudgetMax' => null, 'amount' => ['rawValue' => '300']]),
         ]);
 
         $run = app(UpworkJobDiscoveryService::class)->run('test')['run'];
 
         $this->assertSame(1, $run->search_calls);
-        $this->assertSame(['a' => 1, 'b' => 1, 'c' => 2], $run->search_matches['counts']);
-        $this->assertSame([
-            '~01fixed' => ['a'],
-            '~01hourly-au' => ['b', 'c'],
-            '~01small-au' => ['c'],
-        ], $run->search_matches['jobs']);
+        $this->assertSame(6, $run->search_matches['found']);
+        $this->assertSame(3, $run->search_matches['skipped']['filtered']);
+        $this->assertSame(['content' => 3], $run->search_matches['new_by_category']);
         $this->assertEqualsCanonicalizing(['~01fixed', '~01hourly-au', '~01small-au'], UpworkJob::query()->pluck('upwork_job_id')->all());
-        $this->assertSame('b', UpworkJob::query()->where('upwork_job_id', '~01hourly-au')->first()->search_key->value);
+        $this->assertSame('focus_country', UpworkJob::query()->where('upwork_job_id', '~01small-au')->value('match_rule'));
+        $this->assertSame('filters', UpworkJob::query()->where('upwork_job_id', '~01hourly-au')->value('match_rule'));
+
+        $job = UpworkJob::query()->where('upwork_job_id', '~01fixed')->first();
+        $this->assertSame($this->category('content')->id, $job->upwork_category_id);
+        $this->assertSame('content', $job->track);
     }
 
-    public function test_disabled_searches_do_not_match(): void
+    public function test_disabled_categories_are_never_searched(): void
     {
-        $this->keywords(['seo']);
-        app(UpworkSettingsService::class)->update(['searches' => ['a' => ['enabled' => false], 'b' => ['enabled' => false]]], $this->superAdmin());
-        $this->fakeUpwork([
-            $this->node('us'),
-            $this->node('au', ['client' => ['location' => ['country' => 'Australia']]]),
-        ]);
+        $this->keywords(['seo'], ['wordpress']);
+        $this->category('website')->update(['enabled' => false]);
+        $client = $this->fakeUpwork([]);
+
+        app(UpworkJobDiscoveryService::class)->run('test');
+
+        $this->assertSame(['seo'], collect($client->queries)->map->label()->all());
+    }
+
+    public function test_a_combined_category_makes_one_search_for_all_its_keywords(): void
+    {
+        $this->keywords(['seo', 'blog writer', 'copywriting']);
+        $this->category('content')->update(['combined_search' => true]);
+        $client = $this->fakeUpwork([$this->node('one', ['title' => 'Copywriting for a SaaS'])]);
 
         $run = app(UpworkJobDiscoveryService::class)->run('test')['run'];
 
-        $this->assertSame(['~01au'], UpworkJob::query()->pluck('upwork_job_id')->all());
-        $this->assertSame(['a' => 0, 'b' => 0, 'c' => 1], $run->search_matches['counts']);
+        $this->assertSame(1, $client->searchCalls);
+        $this->assertSame(1, $run->search_calls);
+        $this->assertSame(['seo', 'blog writer', 'copywriting'], $client->queries[0]->keywords);
+        $this->assertSame(['orTerms_any' => ['seo', 'blog writer', 'copywriting']], $client->queries[0]->filter()['searchTerm_eq']);
+        $this->assertSame(1, $run->jobs_new);
+    }
+
+    public function test_supported_filters_are_pushed_to_the_search(): void
+    {
+        $this->keywords(['seo']);
+        app(UpworkSettingsService::class)->update(['search' => [
+            'payment_type' => 'hourly', 'experience_levels' => ['expert'], 'client_countries' => ['Australia', 'New Zealand'], 'focus_countries' => ['Australia'],
+        ]], $this->superAdmin());
+        $client = $this->fakeUpwork([]);
+
+        app(UpworkJobDiscoveryService::class)->run('test');
+
+        $filter = $client->queries[0]->filter();
+        $this->assertSame('HOURLY', $filter['jobType_eq']);
+        $this->assertSame('EXPERT', $filter['experienceLevel_eq']);
+        $this->assertSame(['Australia', 'New Zealand'], $filter['locations_any']);
+        $this->assertSame('seo', $filter['searchExpression_eq']);
+    }
+
+    public function test_a_category_can_override_the_global_filters(): void
+    {
+        $this->keywords(['seo']);
+        $this->category('content')->update(['filters' => ['payment_type' => 'fixed', 'min_fixed_budget' => 100]]);
+        $this->fakeUpwork([
+            $this->node('hourly'),
+            $this->node('small-fixed', ['hourlyBudgetMin' => null, 'hourlyBudgetMax' => null, 'amount' => ['rawValue' => '150']]),
+        ]);
+
+        app(UpworkJobDiscoveryService::class)->run('test');
+
+        $this->assertSame(['~01small-fixed'], UpworkJob::query()->pluck('upwork_job_id')->all());
     }
 
     public function test_details_are_fetched_only_for_new_jobs_that_pass_the_hard_rules(): void
@@ -179,14 +222,26 @@ class UpworkDiscoveryTest extends TestCase
         $this->assertSame(0, UpworkJob::query()->whereNotNull('details_fetched_at')->count());
     }
 
-    public function test_runs_are_due_only_when_automation_is_on_and_the_interval_has_passed(): void
+    public function test_automatic_checking_is_off_so_a_run_is_never_due(): void
     {
         $this->fakeUpwork([]);
         $discovery = app(UpworkJobDiscoveryService::class);
 
         $this->assertFalse($discovery->isDue(), 'automation is off by default');
 
+        // Even a stored automation_enabled from before cannot start a search.
         app(UpworkSettingsService::class)->update(['automation_enabled' => true, 'run_interval_minutes' => 60], $this->superAdmin());
+        $this->travel(2)->days();
+        $this->assertFalse($discovery->isDue());
+    }
+
+    public function test_the_interval_logic_still_works_when_automatic_checking_is_switched_on_in_code(): void
+    {
+        config(['upwork.automatic_checking' => true]);
+        $this->fakeUpwork([]);
+        $discovery = app(UpworkJobDiscoveryService::class);
+        app(UpworkSettingsService::class)->update(['automation_enabled' => true, 'run_interval_minutes' => 60], $this->superAdmin());
+
         $this->assertTrue($discovery->isDue());
 
         $discovery->run('test');

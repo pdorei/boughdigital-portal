@@ -10,6 +10,8 @@ enum UpworkProposalStatus: string
 
     case Pending = 'pending';
     case Approved = 'approved';
+    // Apply is sending it to Upwork right now (see UpworkApplyService).
+    case Submitting = 'submitting';
     case Sent = 'sent';
     case Rejected = 'rejected';
     case Expired = 'expired';

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -8,11 +8,11 @@ import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import MetricCard from '@/components/ui/MetricCard';
 import Table from '@/components/ui/Table';
-import Toast from '@/components/ui/Toast';
 import PageHeader from '@/components/layout/PageHeader';
-import { getUpworkOverview, startUpworkRun } from '@/api/upwork';
+import { getUpworkOverview } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import CheckForJobs from '@/pages/admin/upwork/components/CheckForJobs';
 import { statusLabel } from '@/pages/admin/upwork/utils';
 import { formatNumber } from '@/utils/formatNumber';
 
@@ -21,9 +21,6 @@ export default function UpworkOverview() {
     const { formatDateTime } = useDateFormatter();
     const [data, setData] = useState(null);
     const [error, setError] = useState(null);
-    const [message, setMessage] = useState(null);
-    const [runError, setRunError] = useState(null);
-    const [starting, setStarting] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
 
     const load = useCallback(async () => {
@@ -42,32 +39,21 @@ export default function UpworkOverview() {
         load();
     }, [load]);
 
-    async function runNow() {
-        setStarting(true);
-        setRunError(null);
-        setMessage(null);
-        try {
-            const response = await startUpworkRun();
-            setMessage(response.message);
-            window.setTimeout(load, 4000);
-        } catch (apiError) {
-            setRunError(apiError.errors?.upwork?.[0] || apiError.message);
-        } finally {
-            setStarting(false);
-        }
-    }
-
     if (error && !data) return <ErrorState title="Could not load the Upwork overview" copy={error} />;
     if (!data) return <LoadingState label="Loading Upwork overview" />;
 
     const { stats, automation } = data;
+    const budget = automation.api_budget;
     const warnings = [
+        automation.driver_problem ? { tone: 'error', text: automation.driver_problem } : null,
+        budget?.cooling_down_until && new Date(budget.cooling_down_until) > new Date() ? { tone: 'warning', text: `Upwork rate-limited the account. No Upwork calls until ${formatDateTime(budget.cooling_down_until)}.` } : null,
+        budget && budget.discovery_calls_today >= budget.discovery_limit ? { tone: 'warning', text: `Today's search budget (${budget.discovery_limit} Upwork API calls) is used up. Searches resume tomorrow.` } : null,
         automation.driver === 'fake' ? { tone: 'info', text: 'Fixture mode: jobs come from local test data and no Upwork API calls are made.' } : null,
         !automation.upwork_connected ? { tone: 'warning', text: 'Upwork is not connected.', href: '/admin/connections', link: 'Open Connections' } : null,
         !automation.claude_connected ? { tone: 'warning', text: 'Claude is not connected, so new jobs go to review without a fit score.', href: '/admin/connections', link: 'Open Connections' } : null,
         automation.claude_connected && automation.claude_budget_remaining_usd !== null && automation.claude_budget_remaining_usd <= 0 ? { tone: 'warning', text: 'The monthly Claude cap has been reached. Fit checks and drafts are paused.' } : null,
         automation.connects_blocked ? { tone: 'warning', text: `${automation.connects_blocked} New proposals are not being drafted.` } : null,
-        !automation.enabled ? { tone: 'info', text: 'Automatic runs are off.', href: '/admin/upwork/automation', link: 'Open Automation' } : null,
+        automation.enabled_categories === 0 ? { tone: 'warning', text: 'No category is enabled, so there is nothing to search for.', href: '/admin/upwork/categories', link: 'Open Categories' } : null,
     ].filter(Boolean);
 
     return (
@@ -75,18 +61,14 @@ export default function UpworkOverview() {
             <PageHeader
                 eyebrow="Upwork"
                 title="Overview"
-                description={automation.enabled
-                    ? `Runs every ${automation.interval_minutes} minutes.${automation.next_run_at ? ` Next run after ${formatDateTime(automation.next_run_at)}.` : ''}`
-                    : 'Automatic runs are off.'}
+                description="Upwork is checked when you press Check for new jobs. Automatic checking is coming later." 
                 action={(
-                    <div className="inline-actions">
+                    <div className="inline-actions check-header-actions">
                         <Button variant="secondary" icon={RefreshCw} onClick={load} disabled={refreshing}>{refreshing ? 'Refreshing...' : 'Refresh'}</Button>
-                        <Button icon={Play} onClick={runNow} disabled={starting || !automation.upwork_connected}>{starting ? 'Queuing...' : 'Run now'}</Button>
+                        <CheckForJobs onFinished={load} />
                     </div>
                 )}
             />
-            <Toast message={message} />
-            {runError ? <Toast message={runError} tone="error" /> : null}
             {warnings.map((warning) => (
                 <div key={warning.text} className={`notice notice-${warning.tone}`}>
                     {warning.text} {warning.href ? <a className="strong-link" href={warning.href}>{warning.link}</a> : null}
@@ -94,14 +76,14 @@ export default function UpworkOverview() {
             ))}
 
             <div className="grid-stats">
-                <MetricCard label="Jobs found today" value={formatNumber(stats.jobs_found_today)} note={`${stats.runs_today} runs, ${stats.api_calls_today} API calls`} />
+                <MetricCard label="Jobs found today" value={formatNumber(stats.jobs_found_today)} note={`${stats.runs_today} checks, ${stats.api_calls_today}${budget ? ` of ${budget.daily_limit}` : ''} Upwork API calls`} />
                 <MetricCard label="Awaiting review" value={formatNumber(stats.awaiting_review)} note="Yes / No decisions" />
                 <MetricCard label="Open proposals" value={formatNumber(stats.open_proposals)} note="Pending or approved" />
                 <MetricCard label="Sent today" value={formatNumber(stats.sent_today)} note={`${stats.connects_used_today} Connects recorded`} />
-                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed, partial or rate-limited runs" />
+                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed, partial or rate-limited checks" />
             </div>
 
-            <Card title="Recent runs">
+            <Card title="Recent checks">
                 {data.recent_runs.length ? (
                     <Table
                         rowKey={(run) => run.id}
@@ -109,19 +91,15 @@ export default function UpworkOverview() {
                         columns={[
                             { key: 'started_at', label: 'Started', render: (run) => formatDateTime(run.started_at) },
                             { key: 'status', label: 'Status', render: (run) => <Badge status={run.status}>{statusLabel(options, 'upwork_run_statuses', run.status)}</Badge> },
-                            { key: 'trigger', label: 'Trigger', render: (run) => (run.trigger === 'manual' ? 'Manual' : 'Schedule') },
+                            { key: 'scope', label: 'Checked', render: (run) => run.scope || (run.trigger === 'manual' ? 'Manual' : 'Schedule') },
                             {
                                 key: 'api_calls',
                                 label: 'API calls',
                                 render: (run) => <span title={`${run.search_calls} search, ${run.detail_calls} details`}>{run.api_calls} <span className="muted text-sm">({run.search_calls} + {run.detail_calls})</span></span>,
                             },
-                            {
-                                key: 'search_counts',
-                                label: 'A / B / C',
-                                render: (run) => (run.search_counts ? `${run.search_counts.a ?? 0} / ${run.search_counts.b ?? 0} / ${run.search_counts.c ?? 0}` : '—'),
-                            },
                             { key: 'jobs_found', label: 'Found' },
                             { key: 'jobs_new', label: 'New' },
+                            { key: 'skipped', label: 'Skipped' },
                             { key: 'claude_tokens_used', label: 'Claude tokens', render: (run) => formatNumber(run.claude_tokens_used) },
                             {
                                 key: 'errors',
@@ -131,7 +109,7 @@ export default function UpworkOverview() {
                             },
                         ]}
                     />
-                ) : <EmptyState title="No runs yet" copy="Runs appear here once automation is on or you start one manually." />}
+                ) : <EmptyState title="No checks yet" copy="Press Check for new jobs to search Upwork." />}
             </Card>
         </div>
     );

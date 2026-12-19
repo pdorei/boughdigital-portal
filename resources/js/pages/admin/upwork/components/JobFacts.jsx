@@ -18,7 +18,7 @@ export default function JobFacts({ job, showStatus = false }) {
             <div><dt>Posted</dt><dd>{formatDateTime(job.posted_at, 'Unknown')}{job.posted_at ? <span className="muted"> ({ageLabel(job.posted_at)})</span> : null}</dd></div>
             <div><dt>Proposals</dt><dd>{job.proposals_count ?? 'Unknown'}</dd></div>
             <div><dt>Client</dt><dd>{clientSummary(job.client)}</dd></div>
-            <div><dt>Track</dt><dd><Badge>{statusLabel(options, 'upwork_tracks', job.track)}</Badge></dd></div>
+            <div><dt>Category</dt><dd>{job.category ? <Badge>{job.category.name}</Badge> : 'None'}</dd></div>
             <div><dt>Fit score</dt><dd>{job.fit_score ?? 'Not scored'}</dd></div>
             {showStatus ? <div><dt>Status</dt><dd><Badge status={job.status}>{statusLabel(options, 'upwork_job_statuses', job.status)}</Badge></dd></div> : null}
             <div>

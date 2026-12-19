@@ -2,13 +2,11 @@
 
 namespace App\Http\Controllers\Admin\Api\Upwork;
 
-use App\Enums\PlatformIntegrationProvider;
 use App\Http\Controllers\Controller;
-use App\Jobs\Upwork\DiscoverUpworkJobs;
-use App\Services\Integrations\PlatformIntegrationService;
+use App\Services\Upwork\UpworkManualCheckService;
 use App\Services\Upwork\UpworkOverviewService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Http\Request;
 
 class UpworkOverviewController extends Controller
 {
@@ -22,18 +20,13 @@ class UpworkOverviewController extends Controller
     }
 
     /**
-     * Queues one discovery run now (ignores the interval, not the connection).
+     * The former "Run now": a manual check of every enabled category, with
+     * the same rules as "Check for new jobs" (UpworkCheckController).
      */
-    public function run(PlatformIntegrationService $integrations): JsonResponse
+    public function run(Request $request, UpworkManualCheckService $checks): JsonResponse
     {
         $this->authorize('manage-upwork');
 
-        if (! $integrations->get(PlatformIntegrationProvider::Upwork)->isConnected()) {
-            throw ValidationException::withMessages(['upwork' => 'Connect Upwork in Connections first.']);
-        }
-
-        DiscoverUpworkJobs::dispatch('manual');
-
-        return response()->json(['message' => 'Run queued. Results appear here when it finishes.'], 202);
+        return response()->json(['data' => $checks->start($request->user(), null), 'message' => 'Check queued.'], 202);
     }
 }

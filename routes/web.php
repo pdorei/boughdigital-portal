@@ -5,6 +5,8 @@ use App\Http\Controllers\Admin\Api\NavBadgeController;
 use App\Http\Controllers\Admin\Api\PlatformConnectionController;
 use App\Http\Controllers\Admin\Api\PlatformController;
 use App\Http\Controllers\Admin\Api\StorageSettingsController;
+use App\Http\Controllers\Admin\Api\Upwork\UpworkCategoryController;
+use App\Http\Controllers\Admin\Api\Upwork\UpworkCheckController;
 use App\Http\Controllers\Admin\Api\Upwork\UpworkJobController;
 use App\Http\Controllers\Admin\Api\Upwork\UpworkOverviewController;
 use App\Http\Controllers\Admin\Api\Upwork\UpworkProposalController;
@@ -62,7 +64,7 @@ Route::prefix('admin')
             Route::redirect('/upwork', '/admin/upwork/overview');
             Route::redirect('/upwork/configuration', '/admin/upwork/automation');
             Route::get('/upwork/{page}', [UpworkPageController::class, 'page'])
-                ->whereIn('page', ['overview', 'review', 'proposals', 'jobs', 'automation'])
+                ->whereIn('page', ['overview', 'review', 'proposals', 'jobs', 'categories', 'automation'])
                 ->name('admin.upwork.page');
 
             Route::get('/api/nav-badges', NavBadgeController::class)->name('admin.api.nav-badges');
@@ -70,6 +72,15 @@ Route::prefix('admin')
             Route::prefix('/api/upwork')->name('admin.api.upwork.')->group(function (): void {
                 Route::get('/overview', [UpworkOverviewController::class, 'show'])->name('overview');
                 Route::post('/runs', [UpworkOverviewController::class, 'run'])->middleware('throttle:6,1')->name('runs.store');
+
+                Route::get('/checks/preview', [UpworkCheckController::class, 'preview'])->name('checks.preview');
+                Route::post('/checks', [UpworkCheckController::class, 'store'])->middleware('throttle:6,1')->name('checks.store');
+                Route::get('/checks/{run}', [UpworkCheckController::class, 'show'])->whereNumber('run')->name('checks.show');
+
+                Route::get('/categories', [UpworkCategoryController::class, 'index'])->name('categories.index');
+                Route::post('/categories', [UpworkCategoryController::class, 'store'])->name('categories.store');
+                Route::patch('/categories/{upworkCategory}', [UpworkCategoryController::class, 'update'])->whereNumber('upworkCategory')->name('categories.update');
+                Route::delete('/categories/{upworkCategory}', [UpworkCategoryController::class, 'destroy'])->whereNumber('upworkCategory')->name('categories.destroy');
 
                 Route::get('/jobs', [UpworkJobController::class, 'index'])->name('jobs.index');
                 Route::get('/jobs/{upworkJob}', [UpworkJobController::class, 'show'])->whereNumber('upworkJob')->name('jobs.show');
@@ -83,6 +94,9 @@ Route::prefix('admin')
                 Route::post('/proposals/{upworkProposal}/approve', [UpworkProposalController::class, 'approve'])->whereNumber('upworkProposal')->name('proposals.approve');
                 Route::post('/proposals/{upworkProposal}/reject', [UpworkProposalController::class, 'reject'])->whereNumber('upworkProposal')->name('proposals.reject');
                 Route::post('/proposals/{upworkProposal}/sent', [UpworkProposalController::class, 'markSent'])->whereNumber('upworkProposal')->name('proposals.sent');
+                // Apply: a single-use token first, then the person's confirmation (see UpworkApplyService).
+                Route::post('/proposals/{upworkProposal}/apply-token', [UpworkProposalController::class, 'applyToken'])->whereNumber('upworkProposal')->middleware('throttle:10,1')->name('proposals.apply-token');
+                Route::post('/proposals/{upworkProposal}/apply', [UpworkProposalController::class, 'apply'])->whereNumber('upworkProposal')->middleware('throttle:6,1')->name('proposals.apply');
             });
         });
 
@@ -94,6 +108,10 @@ Route::prefix('admin')
             Route::patch('/api/settings/upwork', [UpworkSettingsController::class, 'update'])->name('admin.api.settings.upwork.update');
             Route::get('/api/connections', [PlatformConnectionController::class, 'index'])->name('admin.api.connections.index');
             Route::patch('/api/connections/anthropic', [PlatformConnectionController::class, 'updateAnthropic'])->name('admin.api.connections.anthropic');
+            Route::patch('/api/connections/upwork/app', [PlatformConnectionController::class, 'updateUpworkApp'])->name('admin.api.connections.upwork.app');
+            Route::post('/api/connections/upwork/schema-check', [PlatformConnectionController::class, 'checkUpworkSchema'])
+                ->middleware('throttle:3,1')
+                ->name('admin.api.connections.upwork.schema-check');
             Route::post('/api/connections/upwork/test', [PlatformConnectionController::class, 'testUpwork'])
                 ->middleware('throttle:6,1')
                 ->name('admin.api.connections.upwork.test');

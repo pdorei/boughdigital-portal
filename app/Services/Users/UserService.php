@@ -46,8 +46,16 @@ class UserService
 
     public function create(?Workspace $workspace, User $actor, array $data, string $source = 'portal'): User
     {
+        $role = $data['role'] instanceof UserRole ? $data['role'] : UserRole::from((string) $data['role']);
+        // A Super Admin never belongs to a workspace; every other role must.
+        $workspaceId = $role === UserRole::SuperAdmin ? null : ($data['workspace_id'] ?? $workspace?->id);
+
+        if ($role !== UserRole::SuperAdmin && $workspaceId === null) {
+            throw ValidationException::withMessages(['workspace_id' => 'Choose a workspace for this role.']);
+        }
+
         $user = User::query()->create([
-            'workspace_id' => $data['workspace_id'] ?? $workspace?->id,
+            'workspace_id' => $workspaceId,
             'name' => $data['name'],
             'email' => $data['email'],
             'password' => Hash::make($data['password'] ?? Str::password(16)),
@@ -77,14 +85,27 @@ class UserService
 
         $user->fill(Arr::only($data, self::AUDITED_FIELDS));
 
+        if ($user->role === UserRole::SuperAdmin) {
+            // Promoting to Super Admin is like Remove from Workspace: the
+            // membership and client access go, the user's own records stay.
+            $user->workspace_id = null;
+        } elseif ($user->workspace_id === null) {
+            throw ValidationException::withMessages(['workspace_id' => 'Choose a workspace for this role.']);
+        }
+
         if (filled($data['password'] ?? null)) {
             $user->password = Hash::make($data['password']);
         }
 
         $this->guardSelfChanges($user, $actor);
         $this->guardLastAdmin($user);
+        $this->guardLastSuperAdmin($user);
 
         $passwordChanged = $user->isDirty('password');
+        // API tokens belong to a membership: moving between workspaces, or
+        // into or out of the platform role, revokes them.
+        $membershipChanged = $user->isDirty('workspace_id')
+            || ($user->isDirty('role') && ($user->getOriginal('role') === UserRole::SuperAdmin) !== ($user->role === UserRole::SuperAdmin));
 
         DB::transaction(function () use ($user, $data): void {
             $user->save();
@@ -97,11 +118,13 @@ class UserService
 
         // Sessions are invalidated by AuthenticateSession / EnsureUserIsActive;
         // API tokens must be revoked explicitly.
-        if ($passwordChanged || ! $user->is_active) {
-            $user->tokens()->delete();
+        $tokensRevoked = 0;
+
+        if ($passwordChanged || ! $user->is_active || $membershipChanged) {
+            $tokensRevoked = $user->tokens()->delete();
         }
 
-        $this->logUpdate($user, $actor, $before, $previousWorkspace, $source);
+        $this->logUpdate($user, $actor, $before, $previousWorkspace, $source, $membershipChanged ? $tokensRevoked : null);
 
         return $user->load(['workspace', 'clientAccess']);
     }
@@ -148,6 +171,8 @@ class UserService
      */
     public function delete(User $user, User $actor, string $source = 'portal'): void
     {
+        $this->guardLastSuperAdmin($user, removing: true);
+
         if ($user->is($actor)) {
             throw ValidationException::withMessages(['user' => 'You cannot delete your own account.']);
         }
@@ -194,6 +219,32 @@ class UserService
     }
 
     /**
+     * Blocks taking the role from, deactivating or deleting the last active
+     * Super Admin, so the platform always keeps one.
+     */
+    private function guardLastSuperAdmin(User $user, bool $removing = false): void
+    {
+        $wasActiveSuperAdmin = $user->getOriginal('role') === UserRole::SuperAdmin && $user->getOriginal('is_active');
+        $staysActiveSuperAdmin = ! $removing && $user->role === UserRole::SuperAdmin && $user->is_active;
+
+        if (! $wasActiveSuperAdmin || $staysActiveSuperAdmin) {
+            return;
+        }
+
+        $others = User::query()
+            ->where('role', UserRole::SuperAdmin)
+            ->where('is_active', true)
+            ->whereKeyNot($user->id)
+            ->exists();
+
+        if (! $others) {
+            throw ValidationException::withMessages([
+                'user' => 'This is the last active Super Admin. Make another user a Super Admin first.',
+            ]);
+        }
+    }
+
+    /**
      * Blocks any change that would leave a workspace without an active admin.
      */
     private function guardLastAdmin(User $user): void
@@ -224,8 +275,12 @@ class UserService
         }
     }
 
-    private function logUpdate(User $user, User $actor, array $before, ?Workspace $previousWorkspace, string $source): void
+    /**
+     * @param  int|null  $tokensRevoked  API tokens revoked because the membership changed (null: not a membership change)
+     */
+    private function logUpdate(User $user, User $actor, array $before, ?Workspace $previousWorkspace, string $source, ?int $tokensRevoked = null): void
     {
+        $revoked = $tokensRevoked === null ? [] : ['api_tokens_revoked' => $tokensRevoked];
         $after = $this->auditSnapshot($user);
         $changed = array_keys(array_diff_assoc(
             array_map(fn ($value) => json_encode($value), $after),
@@ -234,7 +289,11 @@ class UserService
 
         if (in_array('workspace_id', $changed, true)) {
             if ($previousWorkspace) {
-                $this->activity->log(ActivityEvent::WorkspaceMemberRemoved, $previousWorkspace, $actor, $user, ['name' => $user->name], $source);
+                // A role change records the revoked tokens on its own entry below.
+                $this->activity->log(ActivityEvent::WorkspaceMemberRemoved, $previousWorkspace, $actor, $user, [
+                    'name' => $user->name,
+                    ...(in_array('role', $changed, true) ? [] : $revoked),
+                ], $source);
             }
 
             if ($user->workspace) {
@@ -243,10 +302,15 @@ class UserService
         }
 
         if (in_array('role', $changed, true)) {
-            $this->activity->log(ActivityEvent::WorkspaceMemberRoleChanged, $user->workspace, $actor, $user, [
+            // Logged against the workspace the user was in (or joins), so a
+            // promotion to Super Admin shows in that workspace's history.
+            $this->activity->log(ActivityEvent::WorkspaceMemberRoleChanged, $previousWorkspace ?? $user->workspace, $actor, $user, [
                 'name' => $user->name,
                 'from' => $before['role'],
                 'to' => $after['role'],
+                'from_workspace' => $previousWorkspace?->name ?? 'Platform',
+                'to_workspace' => $user->workspace?->name ?? 'Platform',
+                ...$revoked,
             ], $source);
         }
 

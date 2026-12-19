@@ -19,7 +19,7 @@ export default function UserTable({ users, base, showWorkspace = false, onToggle
             columns={[
                 { key: 'name', label: 'Name', render: (user) => <a className="client-link" href={`${base}/${user.id}`}>{user.name}</a> },
                 { key: 'email', label: 'Email' },
-                ...(showWorkspace ? [{ key: 'workspace', label: 'Workspace', render: (user) => user.workspace?.name || 'Platform' }] : []),
+                ...(showWorkspace ? [{ key: 'workspace', label: 'Workspace', render: (user) => (user.is_platform_user ? <Badge status="platform">Platform</Badge> : (user.workspace_label || user.workspace?.name || '—')) }] : []),
                 { key: 'role', label: 'Role', cellClassName: 'table-role-cell', render: (user) => <RoleBadge role={user.role} /> },
                 { key: 'is_active', label: 'Status', render: (user) => <Badge status={user.is_active ? 'active' : 'on_hold'}>{user.is_active ? 'Active' : 'Inactive'}</Badge> },
                 { key: 'last_login', label: 'Last sign-in', render: (user) => formatDateTime(user.last_login, 'Never') },

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Mail, Save, User, X } from 'lucide-react';
+import { Globe, Mail, Save, User, X } from 'lucide-react';
 import Checkbox from '@/components/forms/Checkbox';
+import DisplayField from '@/components/forms/DisplayField';
 import Input from '@/components/forms/Input';
 import PasswordInput from '@/components/forms/PasswordInput';
 import Select from '@/components/forms/Select';
@@ -19,11 +20,22 @@ export default function UserForm({ user = null, admin = false, base }) {
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState(null);
     const [role, setRole] = useState(user?.role || 'employee');
-    const [workspaceId, setWorkspaceId] = useState(user?.workspace_id || pageData.form_workspaces?.[0]?.id || '');
+    // Empty until chosen, so a workspace is picked deliberately.
+    const [workspaceId, setWorkspaceId] = useState(user?.workspace_id || '');
     const [clientIds, setClientIds] = useState(user?.client_ids || []);
     const isEditing = Boolean(user?.id);
     const credentialsLocked = isEditing && !user.can?.change_credentials;
     const isPlatformUser = role === 'super_admin';
+
+    function changeRole(nextRole) {
+        // Leaving Super Admin: a workspace has to be picked again.
+        if (role === 'super_admin' && nextRole !== 'super_admin') {
+            setWorkspaceId('');
+            setClientIds([]);
+        }
+
+        setRole(nextRole);
+    }
 
     const availableClients = useMemo(() => {
         const clients = pageData.form_clients || [];
@@ -45,7 +57,7 @@ export default function UserForm({ user = null, admin = false, base }) {
             is_active: form.get('is_active') === '1',
             client_ids: isPlatformUser ? [] : clientIds,
             ...(credentialsLocked ? {} : { email: form.get('email'), password: form.get('password') || null }),
-            ...(admin ? { workspace_id: isPlatformUser ? null : Number(workspaceId) } : {}),
+            ...(admin ? { workspace_id: isPlatformUser || !workspaceId ? null : Number(workspaceId) } : {}),
         };
 
         try {
@@ -56,7 +68,7 @@ export default function UserForm({ user = null, admin = false, base }) {
             flash(isEditing ? 'User updated successfully.' : 'User created successfully.');
             window.location.assign(`${base}/${response.data.id}`);
         } catch (error) {
-            setErrors(error.errors);
+            setErrors(error.errors || {});
             setFormError(error.message);
             setSubmitting(false);
         }
@@ -73,15 +85,23 @@ export default function UserForm({ user = null, admin = false, base }) {
                 {credentialsLocked ? <p className="muted text-sm">Only this admin or a Super Admin can change their email address or password.</p> : null}
                 <Input icon={User} name="avatar_url" type="url" label="Avatar URL" defaultValue={user?.avatar_url || ''} error={errors.avatar_url?.[0]} />
                 <div className="form-row">
-                    <Select label="Role" value={role} onChange={(event) => setRole(event.target.value)} options={roleOptions || []} error={errors.role?.[0] || errors.user?.[0]} />
-                    {admin ? (
+                    <Select label="Role" value={role} onChange={(event) => changeRole(event.target.value)} options={roleOptions || []} error={errors.role?.[0] || errors.user?.[0]} />
+                    {admin && isPlatformUser ? (
+                        <div className="field-with-hint">
+                            <DisplayField label="Workspace" icon={Globe}>Platform</DisplayField>
+                            <p className="field-hint">Super Admins manage the whole platform and don&apos;t belong to a workspace.</p>
+                        </div>
+                    ) : null}
+                    {admin && !isPlatformUser ? (
                         <Select
                             label="Workspace"
                             value={workspaceId}
-                            onChange={(event) => setWorkspaceId(event.target.value)}
-                            options={(pageData.form_workspaces || []).map((workspace) => ({ value: workspace.id, label: workspace.name }))}
+                            onChange={(event) => { setWorkspaceId(event.target.value); setClientIds([]); }}
+                            options={[
+                                { value: '', label: 'Choose a workspace' },
+                                ...(pageData.form_workspaces || []).map((workspace) => ({ value: workspace.id, label: workspace.name })),
+                            ]}
                             error={errors.workspace_id?.[0]}
-                            disabled={isPlatformUser}
                         />
                     ) : null}
                 </div>

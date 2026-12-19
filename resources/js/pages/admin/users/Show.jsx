@@ -23,7 +23,7 @@ export default function UserShow({ base = '/admin/users' }) {
                 action={user.can?.update ? <Button icon={Edit} variant="secondary" href={`${base}/${user.id}/edit`}>Edit user</Button> : null}
             />
             <StatsGrid stats={[
-                { label: 'Workspace', value: user.workspace?.name || 'Platform' },
+                { label: 'Workspace', value: user.is_platform_user ? 'Platform' : (user.workspace?.name || '—') },
                 { label: 'Role', value: optionLabel(options.roles, user.role) },
                 { label: 'Client access', value: user.client_ids?.length ?? 0, trend: 'Explicit assignments' },
             ]} />

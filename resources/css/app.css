@@ -446,6 +446,8 @@ textarea {
 
 .field-label {
     display: grid;
+    /* Keep label and control together when a taller neighbour stretches the row. */
+    align-content: start;
     gap: 7px;
     color: var(--brand-navy);
     font-size: 0.9rem;

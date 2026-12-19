@@ -146,7 +146,7 @@ class SuperAdminRoleTest extends TestCase
         $this->assertSame(0, $employee->tokens()->count());
         $this->assertDatabaseHas('activity_log', ['action' => 'workspace.member_role_changed', 'workspace_id' => $this->workspace->id, 'entity_id' => $employee->id]);
         $details = DB::table('activity_log')->where('action', 'workspace.member_role_changed')->where('entity_id', $employee->id)->value('details');
-        $this->assertEqualsCanonicalizing(['name' => $employee->name, 'from' => 'employee', 'to' => 'super_admin', 'from_workspace' => 'Bough Digital', 'to_workspace' => 'Platform'], json_decode($details, true));
+        $this->assertEqualsCanonicalizing(['name' => $employee->name, 'from' => 'employee', 'to' => 'super_admin', 'from_workspace' => 'Bough Digital', 'to_workspace' => 'Platform', 'api_tokens_revoked' => 1], json_decode($details, true));
     }
 
     public function test_promoting_the_last_active_admin_of_a_workspace_is_blocked(): void
@@ -201,6 +201,87 @@ class SuperAdminRoleTest extends TestCase
         // With a second active Super Admin it is allowed.
         $this->superAdmin->update(['is_active' => true]);
         $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$other->id}", ['role' => 'employee', 'workspace_id' => $this->workspace->id])->assertOk();
+    }
+
+    // --- API tokens follow the membership ----------------------------------------------
+
+    private function loggedDetails(string $action, int $userId): array
+    {
+        return json_decode((string) DB::table('activity_log')->where('action', $action)->where('entity_id', $userId)->latest('id')->value('details'), true);
+    }
+
+    public function test_demoting_a_super_admin_revokes_their_api_tokens(): void
+    {
+        $other = User::factory()->create(['workspace_id' => null, 'role' => UserRole::SuperAdmin]);
+        $other->createToken('one');
+        $other->createToken('two');
+
+        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$other->id}", ['role' => 'employee', 'workspace_id' => $this->workspace->id])->assertOk();
+
+        $this->assertSame(0, $other->tokens()->count());
+        $details = $this->loggedDetails('workspace.member_role_changed', $other->id);
+        $this->assertSame(2, $details['api_tokens_revoked']);
+        $this->assertSame('Platform', $details['from_workspace']);
+        $this->assertSame('Bough Digital', $details['to_workspace']);
+    }
+
+    public function test_moving_a_user_to_another_workspace_revokes_their_api_tokens(): void
+    {
+        $other = Workspace::query()->create(['name' => 'Agency Two', 'slug' => 'agency-two']);
+        $employee = $this->member();
+        $employee->createToken('mcp');
+
+        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$employee->id}", ['workspace_id' => $other->id])->assertOk();
+
+        $this->assertSame(0, $employee->tokens()->count());
+        $this->assertSame(1, $this->loggedDetails('workspace.member_removed', $employee->id)['api_tokens_revoked']);
+    }
+
+    public function test_a_change_within_the_workspace_keeps_api_tokens(): void
+    {
+        $employee = $this->member();
+        $employee->createToken('mcp');
+
+        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$employee->id}", ['role' => 'writer', 'name' => 'Renamed'])->assertOk();
+
+        $this->assertSame(1, $employee->tokens()->count());
+        $this->assertArrayNotHasKey('api_tokens_revoked', $this->loggedDetails('workspace.member_role_changed', $employee->id));
+    }
+
+    // --- Deleting a Super Admin --------------------------------------------------------
+
+    public function test_the_last_active_super_admin_cannot_be_deleted(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        // Self-delete of the only active Super Admin.
+        $this->deleteJson("/admin/api/users/{$this->superAdmin->id}")
+            ->assertUnprocessable()->assertJsonValidationErrors(['user' => 'This is the last active Super Admin.']);
+
+        // Delete by another Super Admin who is no longer active (as MCP or another caller could).
+        $last = User::factory()->create(['workspace_id' => null, 'role' => UserRole::SuperAdmin]);
+        $this->superAdmin->update(['is_active' => false]);
+        try {
+            app(UserService::class)->delete($last, $this->superAdmin);
+            $this->fail('The last active Super Admin was deleted.');
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString('last active Super Admin', $exception->errors()['user'][0]);
+        }
+
+        $this->assertDatabaseHas('users', ['id' => $last->id]);
+        $this->assertDatabaseHas('users', ['id' => $this->superAdmin->id]);
+    }
+
+    public function test_a_super_admin_cannot_be_deleted_even_when_another_would_remain(): void
+    {
+        $other = User::factory()->create(['workspace_id' => null, 'role' => UserRole::SuperAdmin]);
+
+        $this->actingAs($this->superAdmin)->deleteJson("/admin/api/users/{$other->id}")
+            ->assertUnprocessable()->assertJsonValidationErrors(['user' => 'Super Admin accounts cannot be deleted.']);
+        $this->actingAs($this->superAdmin)->deleteJson("/admin/api/users/{$this->superAdmin->id}")
+            ->assertUnprocessable()->assertJsonValidationErrors(['user' => 'You cannot delete your own account.']);
+
+        $this->assertSame(2, User::query()->where('role', UserRole::SuperAdmin)->count());
     }
 
     // --- Lists and pickers -----------------------------------------------------------

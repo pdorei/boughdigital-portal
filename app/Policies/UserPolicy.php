@@ -8,8 +8,12 @@ use App\Models\Workspace;
 
 class UserPolicy
 {
-    public function before(User $user): ?bool
+    public function before(User $user, string $ability): ?bool
     {
+        if ($ability === 'assignRole') {
+            return null;
+        }
+
         return $user->isSuperAdmin() ? true : null;
     }
 
@@ -20,7 +24,7 @@ class UserPolicy
 
     public function create(User $user, ?Workspace $workspace = null): bool
     {
-        return $this->managesWorkspace($user, $workspace);
+        return $this->managesWorkspace($user, $workspace, 'add');
     }
 
     public function view(User $user, User $member): bool
@@ -30,17 +34,17 @@ class UserPolicy
 
     public function update(User $user, User $member): bool
     {
-        return $this->managesMember($user, $member);
+        return $this->managesMember($user, $member, 'update');
     }
 
     public function deactivate(User $user, User $member): bool
     {
-        return $this->managesMember($user, $member) && ! $user->is($member);
+        return $this->managesMember($user, $member, 'deactivate') && ! $user->is($member);
     }
 
     public function removeFromWorkspace(User $user, User $member): bool
     {
-        return $this->deactivate($user, $member);
+        return $this->managesMember($user, $member, 'remove') && ! $user->is($member);
     }
 
     /**
@@ -51,33 +55,26 @@ class UserPolicy
         return false;
     }
 
-    /**
-     * Workspace admins cannot take over a fellow admin's account by changing
-     * its email or password.
-     */
     public function changeCredentials(User $user, User $member): bool
     {
-        return $this->managesMember($user, $member)
-            && ($user->is($member) || ! $member->hasRole(UserRole::Admin));
+        return false;
     }
 
     public function assignRole(User $user, UserRole $role, ?Workspace $workspace = null): bool
     {
-        return $role !== UserRole::SuperAdmin && $this->managesWorkspace($user, $workspace);
+        return $workspace !== null && $user->is_active && in_array($role, UserRole::workspaceRoles(), true)
+            && ($user->isSuperAdmin() || $this->managesWorkspace($user, $workspace));
     }
 
-    private function managesWorkspace(User $user, ?Workspace $workspace): bool
+    private function managesWorkspace(User $user, ?Workspace $workspace, string $action = 'view'): bool
     {
-        return $workspace !== null
-            && $user->role->canManageWorkspace()
-            && $user->belongsToWorkspace($workspace);
+        return $workspace && $user->hasPermission('workspace.members.'.$action, $workspace);
     }
 
-    private function managesMember(User $user, User $member): bool
+    private function managesMember(User $user, User $member, string $action = 'view'): bool
     {
-        return $user->role->canManageWorkspace()
-            && $user->workspace_id !== null
-            && (int) $user->workspace_id === (int) $member->workspace_id
-            && ! $member->isSuperAdmin();
+        $workspace = request()->attributes->get('workspace');
+
+        return $this->managesWorkspace($user, $workspace, $action) && ! $member->isSuperAdmin() && $member->membershipFor($workspace);
     }
 }

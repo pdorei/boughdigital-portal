@@ -8,7 +8,7 @@ use App\Enums\UpworkJobType;
  * What to bid, decided in code (never by Claude):
  *
  * Hourly, using the top of the client's range:
- *   top rate below the minimum ($20)          -> skip
+ *   top rate below the minimum ($25)          -> skip
  *   no rate given, or below the premium ($30) -> standard bid ($25)
  *   premium rate or more                      -> premium bid ($30)
  *
@@ -21,17 +21,26 @@ use App\Enums\UpworkJobType;
 class UpworkRateRules
 {
     /**
-     * @param  array{min_hourly_rate: int|float, min_fixed_budget: int|float}  $fit
+     * @param  array{min_hourly_rate: int|float|null, min_fixed_budget: int|float}  $fit  minimum rate and budget
      * @param  array{hourly_bid_standard: int|float, hourly_bid_premium: int|float}  $bidding
      */
     public function __construct(private array $fit, private array $bidding) {}
 
     /**
+     * The hourly minimum is the job's search floor (UpworkSearchFilters::effective),
+     * the one floor shared with the search filter and the hard rules.
+     *
      * @param  array<string, mixed>  $settings  the full Upwork settings
+     * @param  array<string, mixed>|null  $filters  the job's effective search filters
      */
-    public static function fromSettings(array $settings): self
+    public static function fromSettings(array $settings, ?array $filters = null): self
     {
-        return new self($settings['fit'], $settings['bidding']);
+        $filters ??= $settings['search'] ?? [];
+
+        return new self(
+            ['min_hourly_rate' => $filters['min_hourly_rate'] ?? null, 'min_fixed_budget' => $settings['fit']['min_fixed_budget']],
+            $settings['bidding'],
+        );
     }
 
     public function decide(UpworkJobType $type, ?float $hourlyMin, ?float $hourlyMax, ?float $fixedBudget, bool $focusBelowMinimum = false): RateDecision
@@ -43,7 +52,7 @@ class UpworkRateRules
 
     private function hourly(?float $topRate): RateDecision
     {
-        $minimum = (float) $this->fit['min_hourly_rate'];
+        $minimum = (float) ($this->fit['min_hourly_rate'] ?? 0);
         $standard = (float) $this->bidding['hourly_bid_standard'];
         $premium = (float) $this->bidding['hourly_bid_premium'];
 

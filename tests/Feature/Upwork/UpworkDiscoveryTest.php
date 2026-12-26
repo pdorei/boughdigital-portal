@@ -150,8 +150,8 @@ class UpworkDiscoveryTest extends TestCase
             $this->node('crowded', ['totalApplicants' => 75]),
             $this->node('cheap', ['hourlyBudgetMin' => ['rawValue' => '25'], 'hourlyBudgetMax' => ['rawValue' => '26']]),
         ]);
-        // "cheap" matches search B (top $26 >= $25) but fails the hard rule once the minimum is $27.
-        app(UpworkSettingsService::class)->update(['fit' => ['min_hourly_rate' => 27]], $this->superAdmin());
+        // "cheap" (top $26) is below the single hourly floor once the search minimum is $27.
+        app(UpworkSettingsService::class)->update(['search' => ['min_hourly_rate' => 27]], $this->superAdmin());
 
         $run = app(UpworkJobDiscoveryService::class)->run('test')['run'];
 

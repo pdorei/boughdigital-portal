@@ -11,7 +11,7 @@ class ContentPillarResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return [
+        $data = [
             'id' => $this->id,
             'client_id' => $this->client_id,
             'name' => $this->name,
@@ -28,5 +28,13 @@ class ContentPillarResource extends JsonResource
                 'delete' => $request->user()->can('delete', $this->resource),
             ]),
         ];
+        if (! $request->user()?->hasPermission('delivery.articles.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['articles_count']);
+        }
+        if (! $request->user()?->hasPermission('delivery.calendar.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['calendar_entries_count']);
+        }
+
+        return $data;
     }
 }

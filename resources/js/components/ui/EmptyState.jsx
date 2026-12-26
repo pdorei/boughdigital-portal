@@ -5,9 +5,9 @@ export default function EmptyState({ icon: Icon = Sparkles, title, copy }) {
     return (
         <div className="empty">
             <div>
-                <Icon size={30} />
-                <h3 className="font-bold">{title}</h3>
-                <p className="section-copy">{copy}</p>
+                <span className="empty-icon" aria-hidden="true"><Icon size={22} /></span>
+                <h3>{title}</h3>
+                {copy ? <p>{copy}</p> : null}
             </div>
         </div>
     );

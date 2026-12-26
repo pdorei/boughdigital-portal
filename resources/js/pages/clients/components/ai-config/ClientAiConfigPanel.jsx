@@ -108,7 +108,7 @@ export default function ClientAiConfigPanel({ client }) {
 
     return (
         <form key={config.updated_at || 'new'} className="form-stack" onSubmit={handleSubmit}>
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             {intro}
             {TEXT_FIELDS.map((field) => (
                 <Textarea key={field.name} {...field} defaultValue={config[field.name] || ''} error={errors[field.name]?.[0]} />

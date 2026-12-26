@@ -32,7 +32,7 @@ export default function AdminListPage({
 
     return (
         <div className="page-stack">
-            <PageHeader eyebrow="Super Admin" title={title} description={description} />
+            <PageHeader eyebrow="Super Admin" title={title} count={list.meta?.total} description={description} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder={searchPlaceholder} />
                 {filters.map((filter) => (
@@ -49,7 +49,7 @@ export default function AdminListPage({
             {list.loading ? <LoadingState label={`Loading ${title.toLowerCase()}`} /> : (
                 list.rows.length ? (
                     <Card>
-                        <Table columns={columns} rows={list.rows} rowKey={rowKey} />
+                        <Table wide={columns.length > 5} columns={columns} rows={list.rows} rowKey={rowKey} />
                         <Pagination meta={list.meta} onPageChange={list.setPage} />
                     </Card>
                 ) : <EmptyState icon={icon} title={emptyTitle} copy={emptyCopy} />

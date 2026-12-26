@@ -69,7 +69,7 @@ export default function ArticleScores({ client, article }) {
                             <h3 className="card-title">Score history</h3>
                             <Table
                                 columns={[
-                                    { key: 'date', label: 'Date', render: (score) => formatDate(score.created_at) },
+                                    { key: 'date', label: 'Date', cellClassName: 'cell-nowrap', render: (score) => formatDate(score.created_at) },
                                     { key: 'type', label: 'Type', render: (score) => <Badge status={score.score_type === 'human' ? 'active' : 'default'}>{optionLabel(options.article_score_types, score.score_type)}</Badge> },
                                     { key: 'score', label: 'Score', render: (score) => <strong>{score.overall_score}</strong> },
                                     { key: 'by', label: 'Scored by', render: (score) => score.scorer?.name || <span className="table-muted">—</span> },

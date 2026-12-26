@@ -121,13 +121,8 @@
     overflow-wrap: anywhere;
 }
 
-/* Keeps the visually hidden "Actions" header label inside the scroll area on phones. */
-.db-migration-table .table-wrap {
-    position: relative;
-}
-
 .db-migration-table .data-table td {
-    vertical-align: top;
+    vertical-align: middle;
 }
 
 .db-problem {

@@ -27,7 +27,6 @@ class UpworkSettingsRequest extends FormRequest
             ...UpworkSearchFilters::rules('search'),
 
             'fit' => ['sometimes', 'array'],
-            'fit.min_hourly_rate' => ['sometimes', 'numeric', 'min:0', 'max:1000'],
             'fit.min_fixed_budget' => ['sometimes', 'numeric', 'min:0', 'max:1000000'],
             'fit.max_proposals' => ['sometimes', 'integer', 'min:1', 'max:500'],
             'fit.max_job_age_minutes' => ['sometimes', 'integer', 'min:15', 'max:10080'],

@@ -12,197 +12,283 @@ use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class UserService
 {
-    private const AUDITED_FIELDS = ['workspace_id', 'name', 'email', 'role', 'avatar_url', 'is_active'];
-
     public function __construct(private ActivityLogger $activity) {}
 
     public function list(?Workspace $workspace, User $actor, array $filters = []): LengthAwarePaginator
     {
+        abort_unless($actor->can('viewAny', [User::class, $workspace]), 403);
         $search = trim((string) ($filters['search'] ?? ''));
         $role = UserRole::tryFrom((string) ($filters['role'] ?? ''));
         $status = $filters['status'] ?? null;
 
         $query = User::query()
-            ->with(['workspace', 'clientAccess.workspace'])
-            ->withCount('clientAccess')
-            ->when($workspace, fn ($query) => $query->whereBelongsTo($workspace)->where('role', '!=', UserRole::SuperAdmin))
-            ->when(! $workspace && ! empty($filters['workspace_id']), fn ($query) => $query->where('workspace_id', (int) $filters['workspace_id']))
+            ->with(['memberships' => fn ($q) => $q->when($workspace, fn ($q) => $q->where('workspace_id', $workspace->id))->with('workspace'),
+                'clientAccess' => fn ($q) => $q->when($workspace, fn ($q) => $q->where('clients.workspace_id', $workspace->id)->where('user_client_access.workspace_id', $workspace->id))])
+            ->when($role === UserRole::SuperAdmin, fn ($q) => $q->where('role', $role))
+            ->when($workspace || ! empty($filters['workspace_id']) || ($role && $role !== UserRole::SuperAdmin), fn ($q) => $q->whereHas('memberships', fn ($m) => $m
+                ->when($workspace?->id ?? ($filters['workspace_id'] ?? null), fn ($q, $id) => $q->where('workspace_id', (int) $id))
+                ->when($role, fn ($q) => $q->where('role', $role))
+                ->when($workspace && in_array($status, ['active', 'inactive']), fn ($q) => $q->where('is_active', $status === 'active'))))
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->whereLike('name', "%{$search}%")
                 ->orWhereLike('email', "%{$search}%")))
-            ->when($role, fn ($query) => $query->where('role', $role))
-            ->when($status === 'active', fn ($query) => $query->where('is_active', true))
-            ->when($status === 'inactive', fn ($query) => $query->where('is_active', false))
+            ->when(! $workspace && $status === 'active', fn ($query) => $query->where('is_active', true))
+            ->when(! $workspace && $status === 'inactive', fn ($query) => $query->where('is_active', false))
             ->orderBy('name');
 
         return Pagination::paginate($query, $filters);
     }
 
-    public function create(?Workspace $workspace, User $actor, array $data, string $source = 'portal'): User
+    public function create(?Workspace $workspace, User $actor, array $data): User
     {
-        $role = $data['role'] instanceof UserRole ? $data['role'] : UserRole::from((string) $data['role']);
-        // A Super Admin never belongs to a workspace; every other role must.
-        $workspaceId = $role === UserRole::SuperAdmin ? null : ($data['workspace_id'] ?? $workspace?->id);
+        abort_unless($workspace ? $actor->can('create', [User::class, $workspace]) : $actor->isSuperAdmin(), 403);
 
-        if ($role !== UserRole::SuperAdmin && $workspaceId === null) {
-            throw ValidationException::withMessages(['workspace_id' => 'Choose a workspace for this role.']);
-        }
-
-        $user = User::query()->create([
-            'workspace_id' => $workspaceId,
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => Hash::make($data['password'] ?? Str::password(16)),
-            'role' => $data['role'],
-            'avatar_url' => $data['avatar_url'] ?? null,
-            'is_active' => $data['is_active'] ?? true,
-        ]);
-
-        $this->syncClientAccess($user, $data['client_ids'] ?? []);
-
-        $this->activity->log(ActivityEvent::UserCreated, $user->workspace, $actor, $user, $this->auditSnapshot($user), $source);
-
-        if ($user->workspace) {
-            $this->activity->log(ActivityEvent::WorkspaceMemberAdded, $user->workspace, $actor, $user, [
-                'name' => $user->name,
-                'role' => $user->role->value,
-            ], $source);
-        }
-
-        return $user->load(['workspace', 'clientAccess']);
-    }
-
-    public function update(User $user, User $actor, array $data, string $source = 'portal'): User
-    {
-        $before = $this->auditSnapshot($user);
-        $previousWorkspace = $user->workspace;
-
-        $user->fill(Arr::only($data, self::AUDITED_FIELDS));
-
-        if ($user->role === UserRole::SuperAdmin) {
-            // Promoting to Super Admin is like Remove from Workspace: the
-            // membership and client access go, the user's own records stay.
-            $user->workspace_id = null;
-        } elseif ($user->workspace_id === null) {
-            throw ValidationException::withMessages(['workspace_id' => 'Choose a workspace for this role.']);
-        }
-
-        if (filled($data['password'] ?? null)) {
-            $user->password = Hash::make($data['password']);
-        }
-
-        $this->guardSelfChanges($user, $actor);
-        $this->guardLastAdmin($user);
-        $this->guardLastSuperAdmin($user);
-
-        $passwordChanged = $user->isDirty('password');
-        // API tokens belong to a membership: moving between workspaces, or
-        // into or out of the platform role, revokes them.
-        $membershipChanged = $user->isDirty('workspace_id')
-            || ($user->isDirty('role') && ($user->getOriginal('role') === UserRole::SuperAdmin) !== ($user->role === UserRole::SuperAdmin));
-
-        DB::transaction(function () use ($user, $data): void {
-            $user->save();
-            $user->unsetRelation('workspace');
-
-            if (array_key_exists('client_ids', $data) || $user->wasChanged('workspace_id')) {
-                $this->syncClientAccess($user, $data['client_ids'] ?? []);
+        return DB::transaction(function () use ($workspace, $actor, $data) {
+            $user = User::where('email', $data['email'])->lockForUpdate()->first();
+            if ($user && (! $workspace || $user->isSuperAdmin() || $user->membershipFor($workspace))) {
+                throw ValidationException::withMessages(['email' => 'This email cannot be added again.']);
             }
-        });
+            if (! $user) {
+                if (empty($data['name'])) {
+                    throw ValidationException::withMessages(['name' => 'Enter a name for the new account.']);
+                }
+                $user = User::create([
+                    ...Arr::only($data, ['name', 'email', 'avatar_url']),
+                    'role' => ! $workspace && ($data['role'] ?? null) === 'super_admin' ? UserRole::SuperAdmin : UserRole::Employee,
+                    'password' => $workspace ? Str::password(40) : ($data['password'] ?? Str::password(40)),
+                    'is_active' => $workspace ? true : ($data['is_active'] ?? true),
+                ]);
+                $this->activity->log(ActivityEvent::UserCreated, $workspace, $actor, $user, ['name' => $user->name]);
+            }
+            if ($workspace) {
+                $this->change($user, $actor, [$workspace->id => $data], $workspace);
+            } elseif (! $user->isSuperAdmin()) {
+                $this->change($user, $actor, $this->rows($user, $data));
+            }
 
-        // Sessions are invalidated by AuthenticateSession / EnsureUserIsActive;
-        // API tokens must be revoked explicitly.
-        $tokensRevoked = 0;
-
-        if ($passwordChanged || ! $user->is_active || $membershipChanged) {
-            $tokensRevoked = $user->tokens()->delete();
-        }
-
-        $this->logUpdate($user, $actor, $before, $previousWorkspace, $source, $membershipChanged ? $tokensRevoked : null);
-
-        return $user->load(['workspace', 'clientAccess']);
+            return $user;
+        }, 3);
     }
 
-    public function setActive(User $user, User $actor, bool $active, string $source = 'portal'): User
+    // Older single-assignment clients may only replace an unambiguous assignment.
+    private function rows(User $user, array $data): ?array
     {
-        return $this->update($user, $actor, ['is_active' => $active], $source);
+        if (isset($data['memberships'])) {
+            $rows = collect($data['memberships'])->keyBy(fn ($row) => (int) $row['workspace_id']);
+            if ($rows->count() !== count($data['memberships'])) {
+                throw ValidationException::withMessages(['memberships' => 'Choose each workspace only once.']);
+            }
+
+            return $rows->all();
+        }
+        if (! Arr::hasAny($data, ['role', 'workspace_id', 'client_ids'])) {
+            return null;
+        }
+        $existing = $user->memberships()->get();
+        if ($existing->count() > 1) {
+            throw ValidationException::withMessages(['memberships' => 'Edit each membership separately.']);
+        }
+        $old = $existing->first();
+        $id = (int) ($data['workspace_id'] ?? $old?->workspace_id);
+        if (! $id) {
+            throw ValidationException::withMessages(['workspace_id' => 'Choose a workspace for this role.']);
+        }
+
+        return [$id => ['role' => $data['role'] ?? $old?->role?->value, ...Arr::only($data, ['client_ids'])]];
     }
 
-    /**
-     * Detaches the member from the workspace but keeps the platform account and
-     * every task, document and activity record that references it.
-     */
-    public function removeFromWorkspace(User $user, User $actor, string $source = 'portal'): User
+    public function updateMember(Workspace $workspace, User $user, User $actor, ?array $data): User
     {
-        $workspace = $user->workspace;
+        return DB::transaction(function () use ($workspace, $user, $actor, $data) {
+            $user = User::lockForUpdate()->findOrFail($user->id);
+            abort_unless(! $user->isSuperAdmin() && $user->membershipFor($workspace), 404);
+            $this->change($user, $actor, [$workspace->id => $data], $workspace);
 
-        if (! $workspace) {
-            throw ValidationException::withMessages(['user' => 'This user is not a member of a workspace.']);
-        }
-
-        $user->workspace_id = null;
-        $this->guardSelfChanges($user, $actor);
-        $this->guardLastAdmin($user);
-
-        DB::transaction(function () use ($user): void {
-            $user->save();
-            $user->unsetRelation('workspace');
-            $user->clientAccess()->detach();
-            $user->tokens()->delete();
-        });
-
-        $this->activity->log(ActivityEvent::WorkspaceMemberRemoved, $workspace, $actor, $user, [
-            'name' => $user->name,
-            'role' => $user->role->value,
-        ], $source);
-
-        return $user->load(['workspace', 'clientAccess']);
+            return $user;
+        }, 3);
     }
 
-    /**
-     * Permanently deletes the platform account. Ownership columns on tasks and
-     * documents become null through their foreign keys, so history remains.
-     */
-    public function delete(User $user, User $actor, string $source = 'portal'): void
+    public function setActive(User $user, User $actor, bool $active): User
     {
-        $this->guardLastSuperAdmin($user, removing: true);
+        return $this->update($user, $actor, ['is_active' => $active]);
+    }
 
-        if ($user->is($actor)) {
-            throw ValidationException::withMessages(['user' => 'You cannot delete your own account.']);
+    public function update(User $user, User $actor, array $data): User
+    {
+        abort_unless($actor->isSuperAdmin(), 403);
+
+        return $this->saveGlobal($user, $actor, $data);
+    }
+
+    public function promoteFromConsole(string $email, string $name, string $password): void
+    {
+        $user = User::where('email', $email)->first();
+        $data = compact('name', 'email', 'password') + ['role' => 'super_admin', 'is_active' => true];
+        if (! $user) {
+            User::create($data);
+
+            return;
         }
+        $this->saveGlobal($user, null, $data);
+    }
 
-        if ($user->isSuperAdmin()) {
-            throw ValidationException::withMessages(['user' => 'Super Admin accounts cannot be deleted.']);
-        }
+    private function saveGlobal(User $user, ?User $actor, array $data): User
+    {
+        return DB::transaction(function () use ($user, $actor, $data) {
+            $user = User::lockForUpdate()->findOrFail($user->id);
+            $wasPlatform = $user->isSuperAdmin();
+            $user->fill(Arr::only($data, ['name', 'email', 'avatar_url', 'is_active']));
+            if (filled($data['password'] ?? null)) {
+                $user->password = $data['password'];
+            }
+            if (($data['role'] ?? null) === 'super_admin') {
+                $user->role = UserRole::SuperAdmin;
+                $user->workspace_id = null;
+                $user->last_workspace_id = null;
+            } elseif ($wasPlatform && (isset($data['role']) || isset($data['memberships']))) {
+                $user->role = UserRole::Employee;
+            }
+            if ($actor) {
+                $this->guardSelfChanges($user, $actor);
+            }
+            $this->guardLastSuperAdmin($user);
+            $rows = $user->isSuperAdmin() ? [] : $this->rows($user, $data);
+            if ($wasPlatform && ! $user->isSuperAdmin() && ! $rows) {
+                throw ValidationException::withMessages(['memberships' => 'Choose a workspace when removing platform access.']);
+            }
+            $revoked = null;
+            if ($user->isDirty('password') || ! $user->is_active || $wasPlatform !== $user->isSuperAdmin()) {
+                $revoked = $user->tokens()->delete();
+            }
+            $this->change($user, $actor, $rows, null, $revoked);
+            if ($user->wasChanged('is_active')) {
+                $this->activity->log($user->is_active ? ActivityEvent::UserActivated : ActivityEvent::UserDeactivated, null, $actor, $user, ['name' => $user->name]);
+            }
+            if ($user->wasChanged()) {
+                $this->activity->log(ActivityEvent::UserUpdated, null, $actor, $user, ['name' => $user->name, 'fields' => array_keys($user->getChanges())]);
+            }
 
-        if (DB::table('time_entries')->where('user_id', $user->id)->exists()) {
-            throw ValidationException::withMessages([
-                'user' => 'This user has logged time and cannot be deleted. Deactivate the account instead.',
-            ]);
-        }
+            return $user;
+        }, 3);
+    }
 
-        $workspace = $user->workspace;
-        $user->workspace_id = null;
-        $this->guardLastAdmin($user);
-
-        DB::transaction(function () use ($user, $workspace, $actor, $source): void {
-            $this->activity->log(ActivityEvent::UserDeleted, $workspace, $actor, $user, [
-                'name' => $user->name,
-                'role' => $user->role->value,
-            ], $source);
-
+    public function delete(User $user, User $actor): void
+    {
+        abort_unless($actor->isSuperAdmin(), 403);
+        DB::transaction(function () use ($user, $actor) {
+            $user = User::lockForUpdate()->findOrFail($user->id);
+            $this->guardLastSuperAdmin($user, true);
+            if ($user->is($actor)) {
+                throw ValidationException::withMessages(['user' => 'You cannot delete your own account.']);
+            }
+            if ($user->isSuperAdmin()) {
+                throw ValidationException::withMessages(['user' => 'Super Admin accounts cannot be deleted.']);
+            }
+            if (DB::table('time_entries')->where('user_id', $user->id)->exists()) {
+                throw ValidationException::withMessages(['user' => 'This user has logged time and cannot be deleted. Deactivate the account instead.']);
+            }
+            $workspaces = $user->workspaces()->get();
+            $this->change($user, $actor, []);
+            foreach ($workspaces->isEmpty() ? [null] : $workspaces as $workspace) {
+                $this->activity->log(ActivityEvent::UserDeleted, $workspace, $actor, $user, ['name' => $user->name]);
+            }
             $user->tokens()->delete();
             DB::table('sessions')->where('user_id', $user->id)->delete();
             DB::table('password_reset_tokens')->where('email', $user->email)->delete();
-
             $user->delete();
-        });
+        }, 3);
+    }
+
+    /**
+     * Caller locks the account first. Lock all affected workspaces in ID order
+     * so concurrent membership and lifecycle changes are serialized. Null rows
+     * preserve assignments. A workspace does not need an Admin.
+     */
+    private function change(User $user, ?User $actor, ?array $rows, ?Workspace $scope = null, ?int $revoked = null): void
+    {
+        $old = $user->memberships()->when($scope, fn ($q) => $q->where('workspace_id', $scope->id))->get()->keyBy('workspace_id');
+        $ids = $old->keys()->merge(array_keys($rows ?? []))->unique();
+        $workspaces = Workspace::whereKey($ids->all())->orderBy('id')->lockForUpdate()->get();
+        if ($ids->count() !== $workspaces->count()) {
+            throw ValidationException::withMessages(['memberships' => 'Workspace no longer exists.']);
+        }
+        if ($scope) {
+            abort_unless($workspaces->sole()->is_active && $actor->fresh()?->hasPermission('workspace.members.update', $scope), 403);
+        }
+        foreach ($workspaces as $workspace) {
+            $id = $workspace->id;
+            $member = $old->get($id);
+            $row = $rows === null ? [] : ($rows[$id] ?? null);
+            $role = $row === null ? null : UserRole::tryFrom($row['role'] ?? $member?->role->value ?? '');
+            // Recheck under lock. An Employee may only be retained on the same membership.
+            if ($row !== null && (! $role || ($role !== $member?->role && ! in_array($role, UserRole::workspaceRoles(), true)))) {
+                throw ValidationException::withMessages(['role' => 'Choose an assignable workspace role. Employee can only be retained on an existing membership.']);
+            }
+            $active = $row !== null && ($row['is_active'] ?? $member?->is_active ?? true);
+            abort_if($role === UserRole::SuperAdmin, 403);
+            if ($scope && $actor->is($user) && ($role !== $member?->role || $active !== $member?->is_active)) {
+                throw ValidationException::withMessages(['user' => 'You cannot change your own role or status.']);
+            }
+            if ($rows === null) {
+                continue;
+            }
+            $details = ['name' => $user->name, 'from' => $member?->role->value, 'to' => $role?->value, 'active_before' => $member?->is_active, 'active_after' => $active];
+            if ($user->isDirty('role')) {
+                $promotion = $user->isSuperAdmin();
+                $this->activity->log(ActivityEvent::WorkspaceMemberRoleChanged, $workspace, $actor, $user, [
+                    'name' => $user->name, 'from' => $promotion ? $member->role->value : 'super_admin', 'to' => $promotion ? 'super_admin' : $role->value,
+                    'from_workspace' => $promotion ? $workspace->name : 'Platform', 'to_workspace' => $promotion ? 'Platform' : $workspace->name, 'api_tokens_revoked' => $revoked]);
+            }
+            if ($row === null) {
+                $member->delete();
+                $this->syncClients($actor, $user, $workspace, []);
+                $details['api_tokens_revoked'] = $user->tokens()->where('workspace_id', $id)->delete();
+                if ($user->workspace_id == $id) {
+                    $user->workspace_id = null;
+                }
+                $this->activity->log(ActivityEvent::WorkspaceMemberRemoved, $workspace, $actor, $user, $details);
+
+                continue;
+            }
+            if (! $member) {
+                $this->activity->log(ActivityEvent::WorkspaceMemberAdded, $workspace, $actor, $user, $details);
+            } elseif ($member->role !== $role) {
+                $this->activity->log(ActivityEvent::WorkspaceMemberRoleChanged, $workspace, $actor, $user, $details);
+            }
+            if ($member && $member->is_active !== $active) {
+                $this->activity->log($active ? ActivityEvent::WorkspaceMemberActivated : ActivityEvent::WorkspaceMemberDeactivated, $workspace, $actor, $user, $details);
+            }
+            $user->memberships()->updateOrCreate(['workspace_id' => $id], ['role' => $role, 'is_active' => $active]);
+            // Admins reach every client through their role. Ignore submitted grants
+            // and keep stored ones, which apply again if the role changes later.
+            $submitted = $role->canAccessAllWorkspaceClients() ? null : ($row['client_ids'] ?? null);
+            if ($submitted !== null || ! $member) {
+                $this->syncClients($actor, $user, $workspace, $submitted ?? []);
+            }
+        }
+        if ($user->isDirty()) {
+            $user->save();
+        }
+    }
+
+    private function syncClients(?User $actor, User $user, Workspace $workspace, array $ids): void
+    {
+        $ids = array_unique(array_map('intval', $ids));
+        if (Client::where('workspace_id', $workspace->id)->whereKey($ids)->count() !== count($ids)) {
+            throw ValidationException::withMessages(['client_ids' => 'Select clients belonging to the corresponding workspace.']);
+        }
+        $before = $user->grantedClients($workspace->id)->pluck('clients.id')->all();
+        sort($before);
+        sort($ids);
+        if ($before !== $ids) {
+            $this->activity->log(ActivityEvent::GrantsChanged, $workspace, $actor, $user, ['before' => $before, 'after' => $ids]);
+        }
+        $user->clientAccess()->wherePivot('workspace_id', $workspace->id)->syncWithPivotValues($ids, ['workspace_id' => $workspace->id]);
     }
 
     private function guardSelfChanges(User $user, User $actor): void
@@ -231,6 +317,8 @@ class UserService
             return;
         }
 
+        // Serialize platform demotions independently of workspace row locks.
+        DB::select("SELECT pg_advisory_xact_lock(hashtext('portal.active-super-admin'))");
         $others = User::query()
             ->where('role', UserRole::SuperAdmin)
             ->where('is_active', true)
@@ -242,116 +330,5 @@ class UserService
                 'user' => 'This is the last active Super Admin. Make another user a Super Admin first.',
             ]);
         }
-    }
-
-    /**
-     * Blocks any change that would leave a workspace without an active admin.
-     */
-    private function guardLastAdmin(User $user): void
-    {
-        $wasActiveAdmin = $user->getOriginal('role') === UserRole::Admin
-            && $user->getOriginal('is_active')
-            && $user->getOriginal('workspace_id') !== null;
-
-        $staysActiveAdmin = $user->role === UserRole::Admin
-            && $user->is_active
-            && (int) $user->workspace_id === (int) $user->getOriginal('workspace_id');
-
-        if (! $wasActiveAdmin || $staysActiveAdmin) {
-            return;
-        }
-
-        $otherAdmins = User::query()
-            ->where('workspace_id', $user->getOriginal('workspace_id'))
-            ->where('role', UserRole::Admin)
-            ->where('is_active', true)
-            ->whereKeyNot($user->id)
-            ->exists();
-
-        if (! $otherAdmins) {
-            throw ValidationException::withMessages([
-                'user' => 'A workspace must keep at least one active admin. Promote another member first.',
-            ]);
-        }
-    }
-
-    /**
-     * @param  int|null  $tokensRevoked  API tokens revoked because the membership changed (null: not a membership change)
-     */
-    private function logUpdate(User $user, User $actor, array $before, ?Workspace $previousWorkspace, string $source, ?int $tokensRevoked = null): void
-    {
-        $revoked = $tokensRevoked === null ? [] : ['api_tokens_revoked' => $tokensRevoked];
-        $after = $this->auditSnapshot($user);
-        $changed = array_keys(array_diff_assoc(
-            array_map(fn ($value) => json_encode($value), $after),
-            array_map(fn ($value) => json_encode($value), $before),
-        ));
-
-        if (in_array('workspace_id', $changed, true)) {
-            if ($previousWorkspace) {
-                // A role change records the revoked tokens on its own entry below.
-                $this->activity->log(ActivityEvent::WorkspaceMemberRemoved, $previousWorkspace, $actor, $user, [
-                    'name' => $user->name,
-                    ...(in_array('role', $changed, true) ? [] : $revoked),
-                ], $source);
-            }
-
-            if ($user->workspace) {
-                $this->activity->log(ActivityEvent::WorkspaceMemberAdded, $user->workspace, $actor, $user, ['name' => $user->name, 'role' => $after['role']], $source);
-            }
-        }
-
-        if (in_array('role', $changed, true)) {
-            // Logged against the workspace the user was in (or joins), so a
-            // promotion to Super Admin shows in that workspace's history.
-            $this->activity->log(ActivityEvent::WorkspaceMemberRoleChanged, $previousWorkspace ?? $user->workspace, $actor, $user, [
-                'name' => $user->name,
-                'from' => $before['role'],
-                'to' => $after['role'],
-                'from_workspace' => $previousWorkspace?->name ?? 'Platform',
-                'to_workspace' => $user->workspace?->name ?? 'Platform',
-                ...$revoked,
-            ], $source);
-        }
-
-        if (in_array('is_active', $changed, true)) {
-            $event = $user->is_active ? ActivityEvent::UserActivated : ActivityEvent::UserDeactivated;
-            $this->activity->log($event, $user->workspace, $actor, $user, ['name' => $user->name], $source);
-        }
-
-        $profileChanges = array_values(array_diff($changed, ['workspace_id', 'role', 'is_active']));
-
-        if ($profileChanges !== [] || $user->wasChanged('password')) {
-            $this->activity->log(ActivityEvent::UserUpdated, $user->workspace, $actor, $user, [
-                'name' => $user->name,
-                'fields' => $user->wasChanged('password') ? [...$profileChanges, 'password'] : $profileChanges,
-            ], $source);
-        }
-    }
-
-    private function syncClientAccess(User $user, array $clientIds): void
-    {
-        if (! $user->workspace_id) {
-            $user->clientAccess()->sync([]);
-
-            return;
-        }
-
-        $sync = Client::query()
-            ->where('workspace_id', $user->workspace_id)
-            ->whereIn('id', array_map('intval', $clientIds))
-            ->pluck('id')
-            ->mapWithKeys(fn ($id) => [$id => ['workspace_id' => $user->workspace_id]])
-            ->all();
-
-        $user->clientAccess()->sync($sync);
-    }
-
-    private function auditSnapshot(User $user): array
-    {
-        $snapshot = $user->only(self::AUDITED_FIELDS);
-        $snapshot['role'] = $user->role?->value;
-
-        return $snapshot;
     }
 }

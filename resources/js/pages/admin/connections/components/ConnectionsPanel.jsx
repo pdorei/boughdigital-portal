@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, KeyRound, PlugZap, Save, ShieldCheck, Unplug } from 'lucide-react';
+import { Activity, Briefcase, KeyRound, PlugZap, Save, ShieldCheck, Sparkles, Unplug } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
+import CollapsibleCard from '@/components/ui/CollapsibleCard';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
@@ -28,7 +28,7 @@ function upworkStatusLabel(connection) {
 
 const SCHEMA_GROUP_LABELS = { discovery: 'Job search and details', apply: 'Sending proposals' };
 
-function UpworkAppForm({ connection, onSaved }) {
+function UpworkAppForm({ connection, onSaved, onError }) {
     const [form, setForm] = useState({ client_id: '', client_secret: '' });
     const [errors, setErrors] = useState({});
     const [error, setError] = useState(null);
@@ -50,6 +50,7 @@ function UpworkAppForm({ connection, onSaved }) {
         } catch (apiError) {
             setErrors(apiError.errors || {});
             setError(apiError.message);
+            onError();
         } finally {
             setSaving(false);
         }
@@ -58,7 +59,7 @@ function UpworkAppForm({ connection, onSaved }) {
     const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
     return (
-        <form className="form-stack" onSubmit={save} noValidate>
+        <form className="form-stack divided" onSubmit={save} noValidate>
             <p className="section-copy">
                 API key from the Upwork developer portal. Both values are stored encrypted and are never shown again.
                 Register this callback URL on the key: <code>{connection.redirect_uri}</code>
@@ -85,7 +86,7 @@ function UpworkAppForm({ connection, onSaved }) {
                     error={errors.client_secret?.[0]}
                 />
             </div>
-            <div className="inline-actions">
+            <div className="inline-actions action-group-end">
                 <Button type="submit" icon={Save} variant="secondary" loading={saving}>Save API key</Button>
             </div>
         </form>
@@ -114,7 +115,7 @@ function SchemaCheckStatus({ check }) {
     );
 }
 
-function UpworkCard({ connection, onDisconnect, onResult }) {
+function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) {
     const { formatDateTime } = useDateFormatter();
     const fixtures = connection.driver === 'fake';
     const [busy, setBusy] = useState(null);
@@ -133,14 +134,15 @@ function UpworkCard({ connection, onDisconnect, onResult }) {
     }
 
     return (
-        <Card
+        <CollapsibleCard
+            icon={Briefcase}
             title="Upwork"
-            action={<Badge status={connection.connected ? 'connected' : connection.status}>{statusLabel}</Badge>}
+            description="Reads new jobs through Upwork's official GraphQL API with OAuth (at most 500 API calls a day). Proposals are only sent after a person confirms each one."
+            status={<Badge status={connection.connected ? 'connected' : connection.status}>{statusLabel}</Badge>}
+            open={open}
+            onOpenChange={onOpenChange}
         >
-            <div className="card-pad form-stack">
-                <p className="section-copy">
-                    Reads new jobs through Upwork&apos;s official GraphQL API with OAuth (at most 500 API calls a day). Proposals are only sent after a person confirms each one.
-                </p>
+            <div className="form-stack">
                 {connection.driver_problem ? (
                     <div className="notice notice-error" role="alert">{connection.driver_problem}</div>
                 ) : null}
@@ -169,7 +171,7 @@ function UpworkCard({ connection, onDisconnect, onResult }) {
                     {connection.apply_identity ? <DisplayField label="Proposals are sent as">{connection.apply_identity}</DisplayField> : null}
                 </div>
                 {!fixtures ? <SchemaCheckStatus check={connection.schema_check} /> : null}
-                <div className="inline-actions">
+                <div className="inline-actions action-group-end">
                     <Button icon={PlugZap} href={UPWORK_CONNECT_URL} variant={connection.connected ? 'secondary' : 'primary'} aria-disabled={!connection.app_configured || Boolean(connection.driver_problem)}>
                         {connection.connected ? 'Reconnect' : 'Connect Upwork'}
                     </Button>
@@ -181,13 +183,13 @@ function UpworkCard({ connection, onDisconnect, onResult }) {
                     ) : null}
                     {connection.connected ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={busy !== null}>Disconnect</Button> : null}
                 </div>
-                {!fixtures ? <UpworkAppForm connection={connection} onSaved={(data, message) => onResult(data, message, true)} /> : null}
+                {!fixtures ? <UpworkAppForm connection={connection} onSaved={(data, message) => onResult(data, message, true)} onError={() => onOpenChange(true)} /> : null}
             </div>
-        </Card>
+        </CollapsibleCard>
     );
 }
 
-function ClaudeCard({ connection, onSaved, onDisconnect }) {
+function ClaudeCard({ connection, open, onOpenChange, onSaved, onDisconnect }) {
     const [form, setForm] = useState({
         api_key: '',
         model: connection.model,
@@ -216,6 +218,7 @@ function ClaudeCard({ connection, onSaved, onDisconnect }) {
         } catch (apiError) {
             setErrors(apiError.errors || {});
             setError(apiError.message);
+            onOpenChange(true);
         } finally {
             setSaving(false);
         }
@@ -224,12 +227,15 @@ function ClaudeCard({ connection, onSaved, onDisconnect }) {
     const set = (field) => (event) => setForm((current) => ({ ...current, [field]: event.target.value }));
 
     return (
-        <Card
+        <CollapsibleCard
+            icon={Sparkles}
             title="Claude (Anthropic)"
-            action={<Badge status={connection.credential_configured ? 'connected' : 'disconnected'}>{connection.credential_configured ? 'Configured ✓' : 'Not configured'}</Badge>}
+            description="Scores job fit and drafts cover letters. The key is stored encrypted and is never shown again."
+            status={<Badge status={connection.credential_configured ? 'connected' : 'disconnected'}>{connection.credential_configured ? 'Configured ✓' : 'Not configured'}</Badge>}
+            open={open}
+            onOpenChange={onOpenChange}
         >
-            <form className="card-pad form-stack" onSubmit={save}>
-                <p className="section-copy">Scores job fit and drafts cover letters. The key is stored encrypted and is never shown again.</p>
+            <form className="form-stack" onSubmit={save}>
                 {error ? <div className="notice notice-error" role="alert">{error}</div> : null}
                 <PasswordInput
                     name="api_key"
@@ -240,20 +246,20 @@ function ClaudeCard({ connection, onSaved, onDisconnect }) {
                     placeholder={connection.credential_configured ? 'Configured ✓  Enter a new key to replace it' : 'sk-ant-...'}
                     error={errors.api_key?.[0]}
                 />
-                <div className="field-grid">
+                <div className="form-row form-row-3">
                     <Select label="Proposal model" value={form.model} onChange={set('model')} options={modelOptions} error={errors.model?.[0]} />
                     <Select label="Fit check model" value={form.fit_model} onChange={set('fit_model')} options={modelOptions} error={errors.fit_model?.[0]} />
                     <Input icon={KeyRound} type="number" min="0" step="1" label="Monthly cap (USD)" value={form.monthly_cap_usd} onChange={set('monthly_cap_usd')} error={errors.monthly_cap_usd?.[0]} />
-                    <DisplayField label="Used this month (estimate)">
-                        {`${money(usage.cost_usd)} of ${money(connection.monthly_cap_usd)} · ${formatNumber(usage.input_tokens || 0)} in / ${formatNumber(usage.output_tokens || 0)} out tokens`}
-                    </DisplayField>
                 </div>
-                <div className="inline-actions">
+                <DisplayField label="Used this month (estimate)">
+                    {`${money(usage.cost_usd)} of ${money(connection.monthly_cap_usd)} · ${formatNumber(usage.input_tokens || 0)} in / ${formatNumber(usage.output_tokens || 0)} out tokens`}
+                </DisplayField>
+                <div className="inline-actions action-group-end">
                     <Button type="submit" icon={Save} loading={saving}>Save Claude settings</Button>
                     {connection.credential_configured ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={saving}>Remove key</Button> : null}
                 </div>
             </form>
-        </Card>
+        </CollapsibleCard>
     );
 }
 
@@ -263,6 +269,12 @@ export default function ConnectionsSettings() {
     const [message, setMessage] = useState(null);
     const [confirm, setConfirm] = useState(null);
     const [busy, setBusy] = useState(false);
+    // Kept here because the Claude card remounts when its key is saved or removed.
+    const [openCards, setOpenCards] = useState({});
+    const cardState = (name) => ({
+        open: Boolean(openCards[name]),
+        onOpenChange: (open) => setOpenCards((current) => ({ ...current, [name]: open })),
+    });
 
     const load = useCallback(async () => {
         try {
@@ -297,9 +309,10 @@ export default function ConnectionsSettings() {
         <div className="form-stack">
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
-            <div className="grid-two">
+            <div className="collapsible-list">
                 <UpworkCard
                     connection={connections.upwork}
+                    {...cardState('upwork')}
                     onDisconnect={() => setConfirm('upwork')}
                     onResult={(data, resultMessage, ok) => {
                         if (data) setConnections(data);
@@ -315,6 +328,7 @@ export default function ConnectionsSettings() {
                 <ClaudeCard
                     key={connections.anthropic.credential_configured ? 'configured' : 'empty'}
                     connection={connections.anthropic}
+                    {...cardState('anthropic')}
                     onSaved={(data, savedMessage) => {
                         setConnections(data);
                         setMessage(savedMessage);

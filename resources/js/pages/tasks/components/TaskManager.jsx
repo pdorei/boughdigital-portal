@@ -64,7 +64,7 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             {showFilters || can('tasks.create') ? (
                 <FilterBar>
                     {showFilters ? (

@@ -30,6 +30,7 @@ export default function CompetitorTable({ competitors, onView, onEdit, onDelete 
                 {
                     key: 'domain',
                     label: 'Domain',
+                    cellClassName: 'cell-break',
                     render: (competitor) => <a className="table-muted" href={competitor.website_url} target="_blank" rel="noopener noreferrer">{competitor.competitor_domain}</a>,
                 },
                 { key: 'type', label: 'Type', render: (competitor) => (competitor.competitor_type ? optionLabel(options.competitor_types, competitor.competitor_type) : <span className="table-muted">—</span>) },

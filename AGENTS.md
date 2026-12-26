@@ -206,13 +206,13 @@ Portal API (session + CSRF, used by React):
 
     /{workspace}/api/...
 
-MCP (Sanctum bearer token):
+MCP (Sanctum bearer token with MCP ability, scoped to one workspace for regular accounts):
 
     /mcp/{workspace}
 
 The MCP path is deliberately `/mcp/{workspace}`; a test asserts that `/{workspace}/mcp` is not registered.
 
-Membership model: a user belongs to at most one workspace (`users.workspace_id`). Super Admins have no workspace. Client-level access within a workspace is `user_client_access`.
+A global account may have multiple memberships. Only `workspace_user` determines the role and status in a workspace. Resolve via `User::roleInWorkspace` and the URL workspace. Never authorize from legacy `users.workspace_id`, a regular `users.role`, or the last visited workspace. Super Admins retain `users.role = super_admin` and have no memberships. Apply `user_client_access` within the active membership. Use UserService for changes so account and workspace locks serialize concurrent edits. A workspace Admin is optional. An active Admin membership reaches every client in that workspace without grants; other roles need explicit `user_client_access` rows. Client scope never replaces the action permission.
 
 Never trust the workspace slug alone for authorization.
 
@@ -224,16 +224,13 @@ Cross-workspace data leakage is a critical security defect.
 
 # Roles
 
-Current conceptual roles include:
+Use User::hasPermission with the requested workspace and a registered key. PermissionRegistry supplies the approved role limits. Global role_permissions grants narrow those limits. Apply client, assignment, workflow and token constraints independently. Only active Super Admins manage /admin/roles. Never grant platform or Upwork actions via workspace permissions. See docs/global-permissions.md.
 
-- Super Admin
-- Admin
-- Team Leader
-- Employee
-- Writer
-- VA
+Role definitions are static in `App\Enums\UserRole`. Assignments are dynamic. Super Admin (`super_admin`) is platform only. The six workspace choices are Admin, Sales, Team Leader, Writer, VA and Client.
 
-Exact role names in the code/database are authoritative.
+Employee is retained for legacy reads and unchanged assignments only. Never infer a membership from a regular account's legacy role. Use `UserRole::workspaceRoles()` for assignment and `UserRole::internalRoles()` for internal access. A valid role or client grant alone does not authorize an operation.
+
+Every active membership in an active workspace is selectable at login and in the switcher, whatever its role, permissions, client grants or the presence of an Admin (`User::activeWorkspaces`). Never filter that list by role. Selecting a workspace grants no feature: Sales, and Client without directory permission, open an empty landing page only. Sales has no business features or MCP access pending approval. Client is limited to read-only names and websites of explicitly granted clients via `ClientService::directory`. Keep the route allowlist in `EnsureWorkspaceAccess` narrow. Never reuse full client resources, internal pages, document folders or editorial approval as a customer visibility rule. See `docs/permissions.md`.
 
 Do not invent new roles without checking the existing role implementation.
 
@@ -396,6 +393,8 @@ Examples:
 
 Reuse these before creating page-specific duplicates.
 
+Layout, tables, overlays, scrolling and motion conventions are in `docs/ui.md`.
+
 ---
 
 # Forms
@@ -524,12 +523,12 @@ Never blindly cascade-delete business history.
 
 Current rules:
 
-- Remove from Workspace clears `users.workspace_id` and client access; the account and owned records stay.
+- Remove from Workspace revokes only that membership, its client grants and its scoped tokens. Keep the account, other memberships and owned records.
 - Delete User is Super Admin only; tasks/documents keep their rows with a null owner; users with time entries cannot be deleted.
 - Clients with tasks or documents are archived (`status = archived`), not deleted.
 - Tasks with time entries cannot be deleted.
 - Workspaces are deactivated. Permanent deletion is only allowed for an inactive workspace with no clients, tasks or documents, and activity history is kept.
-- A workspace must always keep at least one active admin.
+- A workspace may be created, activated and kept active without an Admin or any members. Super Admins manage every workspace. Do not add Admin coverage checks, promote members automatically or deactivate a workspace because it has no Admin. The last active Super Admin stays protected.
 - Disconnecting an integration clears its credentials and keeps the record; Delete removes it.
 - Content pillars used by articles or calendar entries cannot be deleted; deactivate them instead.
 - Deleting an article removes its score history; a linked calendar entry is kept without its article.
@@ -960,7 +959,7 @@ Client integrations (`client_integrations`, Client → Integrations tab):
 - `App\Enums\IntegrationProvider` is the provider catalogue (label, auth method, whether it can be set up yet). OAuth providers are listed but not available until their consent flow is built; no provider API is called yet.
 - Per-client credentials are stored in `credentials` with the `encrypted:array` cast (APP_KEY) and are hidden from serialization. Read them only in backend provider code; never return them in resources, React props or activity details. Resources expose `credential_configured` only.
 - `ClientIntegrationService` owns create/update/disconnect/delete. One integration per provider per client (unique index).
-- Viewing status requires client access; managing integrations is workspace Admin only.
+- Viewing status requires internal client access. Managing integrations is workspace Admin only.
 
 ---
 
@@ -975,7 +974,7 @@ Content (Client → Content) is separate from Documents. Documents are files and
 
 `ContentPillarService`, `ContentCalendarService` and `ArticleService` (`App\Services\Content`) hold the business rules for Portal, API and future MCP tools. Related IDs (pillar, writer, article, calendar entry) are always checked against the owning client. Writers must be able to access the client (`User::assignableToClient`).
 
-Access: anyone with client access can view; Admins and Team Leaders manage; a writer may edit articles assigned to them; only Admins delete.
+Content requires the relevant permission and client access. Assigned contributors edit drafts and submit for review. Use ArticleWorkflow for protected fields and transitions. Only authorized Admins delete. Client directory access never grants content access.
 
 # Google Documents
 

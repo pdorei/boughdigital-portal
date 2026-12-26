@@ -32,6 +32,9 @@ class ContentCalendarService
 
     public function list(Client $client, User $user, array $filters = []): LengthAwarePaginator
     {
+        if (! empty($filters['pillar'])) {
+            abort_unless($user->hasPermission('delivery.pillars.view', $client->workspace_id), 403);
+        }
         $search = trim((string) ($filters['search'] ?? ''));
         $status = ContentCalendarStatus::tryFrom((string) ($filters['status'] ?? ''));
         $writer = ($filters['writer'] ?? null) === 'me' ? $user->id : ($filters['writer'] ?? null);
@@ -60,6 +63,7 @@ class ContentCalendarService
 
     public function create(Client $client, User $user, array $data, string $source = 'portal'): ContentCalendarEntry
     {
+        $this->authorizeReferences($client, $user, $data);
         $entry = $client->calendarEntries()->create([
             ...$this->prepare($client, $data),
             'workspace_id' => $client->workspace_id,
@@ -74,6 +78,7 @@ class ContentCalendarService
 
     public function update(ContentCalendarEntry $entry, User $user, array $data, string $source = 'portal'): ContentCalendarEntry
     {
+        $this->authorizeReferences($entry->client, $user, $data);
         $entry->fill($this->prepare($entry->client, $data, $entry));
         $changed = array_keys($entry->getDirty());
         $entry->save();
@@ -92,6 +97,15 @@ class ContentCalendarService
 
             $entry->delete();
         });
+    }
+
+    private function authorizeReferences(Client $client, User $user, array $data): void
+    {
+        foreach (['article_id' => 'delivery.articles.view', 'content_pillar_id' => 'delivery.pillars.view'] as $field => $permission) {
+            if (array_key_exists($field, $data)) {
+                abort_unless($user->hasPermission($permission, $client->workspace_id), 403);
+            }
+        }
     }
 
     private function prepare(Client $client, array $data, ?ContentCalendarEntry $entry = null): array

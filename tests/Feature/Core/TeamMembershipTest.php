@@ -36,7 +36,7 @@ class TeamMembershipTest extends TestCase
         $this->getJson("/bough/api/users/{$writer->id}")->assertNotFound();
     }
 
-    public function test_admins_cannot_remove_or_demote_themselves_and_the_last_admin_is_kept(): void
+    public function test_admins_cannot_remove_or_demote_themselves(): void
     {
         $workspace = $this->workspace();
         $admin = $this->member($workspace);
@@ -50,7 +50,7 @@ class TeamMembershipTest extends TestCase
             ->assertJsonValidationErrors('user');
 
         $secondAdmin = $this->member($workspace);
-        $this->patchJson("/bough/api/users/{$secondAdmin->id}", ['role' => 'employee'])->assertOk();
+        $this->patchJson("/bough/api/users/{$secondAdmin->id}", ['role' => 'va'])->assertOk();
         $this->assertDatabaseHas('activity_log', ['action' => 'workspace.member_role_changed', 'entity_id' => $secondAdmin->id]);
         $this->assertSame(UserRole::Admin, $admin->refresh()->role);
     }
@@ -73,7 +73,7 @@ class TeamMembershipTest extends TestCase
             ->assertJsonValidationErrors('password');
 
         $this->patchJson("/bough/api/users/{$peer->id}", ['name' => 'Peer Renamed', 'email' => 'peer@example.com'])->assertOk();
-        $this->patchJson("/bough/api/users/{$writer->id}", ['email' => 'writer-new@example.com'])->assertOk();
+        $this->patchJson("/bough/api/users/{$writer->id}", ['email' => 'writer-new@example.com'])->assertUnprocessable()->assertJsonValidationErrors('email');
     }
 
     public function test_members_of_another_workspace_cannot_be_manipulated(): void

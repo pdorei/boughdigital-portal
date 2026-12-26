@@ -1,6 +1,8 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useExitGhost } from '@/hooks/useMountTransition';
+import { useOverlay } from '@/hooks/useOverlay';
 import { MOTION } from '@/utils/motion';
 
 /**
@@ -16,28 +18,9 @@ export default function Drawer({ title, subtitle = null, onClose, busy = false, 
 
     useExitGhost(backdropRef, MOTION.base);
 
-    useEffect(() => {
-        const previouslyFocused = document.activeElement;
-        panelRef.current?.focus();
-        document.body.classList.add('drawer-open');
+    useOverlay(panelRef, onCloseRef);
 
-        function handleKeyDown(event) {
-            if (event.key === 'Escape' && !document.querySelector('.confirm-backdrop:not(.is-leaving)')) {
-                event.stopPropagation();
-                onCloseRef.current?.();
-            }
-        }
-
-        document.addEventListener('keydown', handleKeyDown);
-
-        return () => {
-            document.removeEventListener('keydown', handleKeyDown);
-            document.body.classList.remove('drawer-open');
-            previouslyFocused?.focus?.();
-        };
-    }, []);
-
-    return (
+    return createPortal(
         <div ref={backdropRef} className="drawer-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCloseRef.current?.()}>
             <aside ref={panelRef} className="drawer-panel" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
                 <header className="drawer-head">
@@ -52,6 +35,7 @@ export default function Drawer({ title, subtitle = null, onClose, busy = false, 
                 <div className="drawer-body">{children}</div>
                 {footer ? <footer className="drawer-foot">{footer}</footer> : null}
             </aside>
-        </div>
+        </div>,
+        document.body,
     );
 }

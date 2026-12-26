@@ -21,7 +21,7 @@ class ExpireUpworkItems implements ShouldBeUnique, ShouldQueue
 
     public function handle(UpworkJobService $jobs, UpworkApplyService $apply): void
     {
-        // A submission a crash left "submitting" goes back to Approved first.
+        // A send a crash left "submitting" becomes submission_unknown (never Approved).
         $apply->releaseStale();
         $jobs->expireStale();
     }

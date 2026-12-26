@@ -34,14 +34,14 @@ class UserController extends Controller
         $this->ensureMember($user);
         $this->authorize('view', $user);
 
-        return new UserResource($user->load(['workspace', 'clientAccess']));
+        return new UserResource($user);
     }
 
     public function update(UpdateUserRequest $request, string $workspace, User $user): UserResource
     {
         $this->ensureMember($user);
 
-        return new UserResource($this->users->update($user, $request->user(), $request->validated()));
+        return new UserResource($this->users->updateMember($this->tenant->workspace(), $user, $request->user(), $request->validated()));
     }
 
     public function activate(Request $request, string $workspace, User $user): UserResource
@@ -49,7 +49,7 @@ class UserController extends Controller
         $this->ensureMember($user);
         $this->authorize('update', $user);
 
-        return new UserResource($this->users->setActive($user, $request->user(), true));
+        return new UserResource($this->users->updateMember($this->tenant->workspace(), $user, $request->user(), ['is_active' => true]));
     }
 
     public function deactivate(Request $request, string $workspace, User $user): UserResource
@@ -57,7 +57,7 @@ class UserController extends Controller
         $this->ensureMember($user);
         $this->authorize('deactivate', $user);
 
-        return new UserResource($this->users->setActive($user, $request->user(), false));
+        return new UserResource($this->users->updateMember($this->tenant->workspace(), $user, $request->user(), ['is_active' => false]));
     }
 
     public function removeFromWorkspace(Request $request, string $workspace, User $user): UserResource
@@ -65,7 +65,7 @@ class UserController extends Controller
         $this->ensureMember($user);
         $this->authorize('removeFromWorkspace', $user);
 
-        return new UserResource($this->users->removeFromWorkspace($user, $request->user()));
+        return new UserResource($this->users->updateMember($this->tenant->workspace(), $user, $request->user(), null));
     }
 
     /**
@@ -73,6 +73,6 @@ class UserController extends Controller
      */
     private function ensureMember(User $user): void
     {
-        abort_unless((int) $user->workspace_id === (int) $this->tenant->workspace()->id, 404);
+        abort_unless($user->membershipFor($this->tenant->workspace()), 404);
     }
 }

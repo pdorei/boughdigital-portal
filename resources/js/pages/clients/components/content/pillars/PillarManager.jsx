@@ -56,7 +56,7 @@ export default function PillarManager({ client }) {
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <div className="between-row">
                 <p className="section-copy">The main topics and themes this client publishes about.</p>
                 {canCreate ? <Button icon={Plus} variant="accent" onClick={() => setModal({ pillar: null })}>Add pillar</Button> : null}

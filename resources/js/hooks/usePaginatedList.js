@@ -21,8 +21,12 @@ function writeUrlFilters(filters, page) {
 /**
  * Server-side filtered, paginated list. Filters (and the page) are mirrored in
  * the URL when syncUrl is set so a refresh or shared link keeps the view.
+ *
+ * `loading` is only true until the first answer. Later requests keep the rows
+ * on screen (Pagination dims them through `meta.refreshing`). Set keepRows to
+ * false when old rows would be misleading, e.g. lists split into status tabs.
  */
-export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, syncUrl = false } = {}) {
+export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, syncUrl = false, keepRows = true } = {}) {
     const fetcherRef = useRef(fetcher);
     fetcherRef.current = fetcher;
 
@@ -34,6 +38,8 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
     const [rows, setRows] = useState([]);
     const [meta, setMeta] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const loadedRef = useRef(false);
     const [error, setError] = useState(null);
     const [version, setVersion] = useState(0);
     const [highlightKey, highlight] = useRowHighlight();
@@ -42,7 +48,8 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
         let cancelled = false;
 
         const timeout = window.setTimeout(async () => {
-            setLoading(true);
+            if (keepRows && loadedRef.current) setRefreshing(true);
+            else setLoading(true);
             setError(null);
 
             if (syncUrl) writeUrlFilters(filters, page);
@@ -51,13 +58,17 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
                 const response = await fetcherRef.current({ ...filters, page, per_page: perPage });
 
                 if (!cancelled) {
+                    loadedRef.current = true;
                     setRows(response.data || []);
                     setMeta(response.meta || null);
                 }
             } catch (apiError) {
                 if (!cancelled) setError(apiError.message);
             } finally {
-                if (!cancelled) setLoading(false);
+                if (!cancelled) {
+                    setLoading(false);
+                    setRefreshing(false);
+                }
             }
         }, 200);
 
@@ -65,7 +76,7 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
             cancelled = true;
             window.clearTimeout(timeout);
         };
-    }, [filters, page, perPage, syncUrl, version]);
+    }, [filters, page, perPage, syncUrl, keepRows, version]);
 
     const setFilter = useCallback((name, value) => {
         setFilters((current) => ({ ...current, [name]: value }));
@@ -79,5 +90,5 @@ export function usePaginatedList(fetcher, { initialFilters = {}, perPage = 15, s
         highlight(updated.id);
     }, [highlight]);
 
-    return { rows, meta, loading, error, filters, setFilter, page, setPage, reload, replaceRow, highlightKey, highlight };
+    return { rows, meta: meta && { ...meta, refreshing }, loading, error, filters, setFilter, page, setPage, reload, replaceRow, highlightKey, highlight };
 }

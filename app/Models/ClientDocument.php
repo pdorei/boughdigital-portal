@@ -41,13 +41,20 @@ class ClientDocument extends Model
     }
 
     #[Scope]
-    protected function visibleTo(Builder $query, User $user): void
+    protected function visibleTo(Builder $query, User $user, Workspace $workspace): void
     {
-        if ($user->role->canAccessAllWorkspaceClients()) {
+        $query->whereBelongsTo($workspace);
+        $role = $user->roleInWorkspace($workspace);
+        if (! $user->hasPermission('operations.documents.view', $workspace)) {
+            $query->whereRaw('1=0');
+
+            return;
+        }
+        if ($role->canAccessAllWorkspaceClients()) {
             return;
         }
 
-        $query->whereIn('documents.client_id', $user->clientAccess()->select('clients.id'));
+        $query->whereIn('documents.client_id', $user->grantedClients($workspace->id)->select('clients.id'));
     }
 
     protected function casts(): array

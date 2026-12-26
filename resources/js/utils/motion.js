@@ -1,10 +1,11 @@
 /**
  * Motion timings in milliseconds. They mirror the CSS tokens in app.css
- * (--motion-fast / --motion-base / --motion-slow); keep the two in step.
+ * (--motion-fast / --motion-base / --motion-dialog / --motion-slow); keep the two in step.
  */
 export const MOTION = {
     fast: 120,
     base: 180,
+    dialog: 220,
     slow: 260,
 };
 

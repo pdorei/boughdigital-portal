@@ -13,6 +13,7 @@ export default function MigrationTable({ migrations, capabilities, busy, formatD
         {
             key: 'name',
             label: 'Migration',
+            cellClassName: 'cell-break',
             render: (migration) => (
                 <div className="db-migration-name">
                     <code>{migration.name}</code>

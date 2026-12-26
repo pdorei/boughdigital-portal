@@ -40,14 +40,21 @@ class Task extends Model
      * Restricted users see tasks for their clients plus anything assigned to or created by them.
      */
     #[Scope]
-    protected function visibleTo(Builder $query, User $user): void
+    protected function visibleTo(Builder $query, User $user, Workspace $workspace): void
     {
-        if ($user->role->canAccessAllWorkspaceClients()) {
+        $query->whereBelongsTo($workspace);
+        $role = $user->roleInWorkspace($workspace);
+        if (! $user->hasPermission('operations.tasks.view', $workspace)) {
+            $query->whereRaw('1=0');
+
+            return;
+        }
+        if ($role->canAccessAllWorkspaceClients()) {
             return;
         }
 
         $query->where(fn (Builder $query) => $query
-            ->whereIn('tasks.client_id', $user->clientAccess()->select('clients.id'))
+            ->whereIn('tasks.client_id', $user->grantedClients($workspace->id)->select('clients.id'))
             ->orWhere('tasks.assigned_to', $user->id)
             ->orWhere('tasks.created_by', $user->id));
     }

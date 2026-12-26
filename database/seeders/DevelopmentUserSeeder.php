@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class DevelopmentUserSeeder extends Seeder
 {
@@ -18,6 +19,11 @@ class DevelopmentUserSeeder extends Seeder
             return;
         }
 
+        DB::transaction(fn () => $this->createFixtures());
+    }
+
+    private function createFixtures(): void
+    {
         $workspace = Workspace::query()->firstOrCreate(
             ['slug' => 'bough'],
             [
@@ -29,7 +35,7 @@ class DevelopmentUserSeeder extends Seeder
             ],
         );
 
-        User::query()->updateOrCreate(
+        User::query()->firstOrCreate(
             ['email' => 'superadmin@example.com'],
             [
                 'name' => 'Platform Super Admin',
@@ -43,13 +49,14 @@ class DevelopmentUserSeeder extends Seeder
         $workspaceUsers = [
             ['Workspace Admin', 'admin@example.com', UserRole::Admin],
             ['Team Leader', 'teamleader@example.com', UserRole::TeamLeader],
-            ['Employee', 'employee@example.com', UserRole::Employee],
+            ['Sales', 'sales@example.com', UserRole::Sales],
+            ['Client', 'client@example.com', UserRole::Client],
             ['Writer', 'writer@example.com', UserRole::Writer],
             ['VA', 'va@example.com', UserRole::Va],
         ];
 
         foreach ($workspaceUsers as [$name, $email, $role]) {
-            User::query()->updateOrCreate(
+            $user = User::query()->firstOrCreate(
                 ['email' => $email],
                 [
                     'workspace_id' => $workspace->id,
@@ -59,6 +66,9 @@ class DevelopmentUserSeeder extends Seeder
                     'is_active' => true,
                 ],
             );
+            if ($user->wasRecentlyCreated) {
+                $user->memberships()->create(['workspace_id' => $workspace->id, 'role' => $role, 'is_active' => true]);
+            }
         }
     }
 }

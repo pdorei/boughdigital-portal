@@ -38,6 +38,7 @@ class StoreWorkspaceRequest extends FormRequest
             'accent_colour' => ['nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'settings' => ['nullable', 'array'],
             ...WorkspaceSettingsRequest::dateTimeRules('settings.'),
+            'initial_admin_id' => ['nullable', 'integer'],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

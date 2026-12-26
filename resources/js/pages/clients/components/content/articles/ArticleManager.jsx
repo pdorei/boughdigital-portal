@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions';
 import React, { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import FilterBar from '@/components/forms/FilterBar';
@@ -18,6 +19,7 @@ import ArticleTable from '@/pages/clients/components/content/articles/ArticleTab
  * Articles open on their own pages for writing and scoring.
  */
 export default function ArticleManager({ client, base, writers }) {
+    const { can: allowed } = usePermissions();
     const { options, workspaceSlug } = useWorkspace();
     const [pillars, setPillars] = useState([]);
     const [feedback, setFeedback] = useState({ message: null, tone: 'success' });
@@ -27,6 +29,7 @@ export default function ArticleManager({ client, base, writers }) {
     const articlesUrl = `${base}/clients/${client.slug}/articles`;
 
     useEffect(() => {
+        if (!allowed('delivery.pillars.view')) return;
         getPillars(workspaceSlug, client.id).then((response) => setPillars(response.data || [])).catch(() => setPillars([]));
     }, [workspaceSlug, client.id]);
 
@@ -42,7 +45,7 @@ export default function ArticleManager({ client, base, writers }) {
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search titles and keywords" />
                 <Select label="Status" value={list.filters.status} onChange={(event) => list.setFilter('status', event.target.value)} options={[{ value: '', label: 'Any status' }, ...(options.article_statuses || [])]} />

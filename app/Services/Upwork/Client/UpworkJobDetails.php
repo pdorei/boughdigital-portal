@@ -43,8 +43,10 @@ final readonly class UpworkJobDetails
             'client_rating' => $this->clientRating,
             'client_reviews_count' => $this->clientReviewsCount,
             'proposals_count' => $this->proposalsCount,
-            // Upwork's own contract type replaces the type inferred from search.
+            // Upwork's own contract type replaces the type inferred from search,
+            // and is kept separately as the only type Send to Upwork trusts.
             'job_type' => $this->jobType,
+            'contract_type' => $this->jobType?->value,
         ], fn ($value) => $value !== null);
     }
 }

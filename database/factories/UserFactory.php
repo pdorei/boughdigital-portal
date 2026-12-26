@@ -18,11 +18,16 @@ class UserFactory extends Factory
      */
     protected static ?string $password;
 
-    /**
-     * Define the model's default state.
-     *
-     * @return array<string, mixed>
-     */
+    // Translate single-workspace fixture inputs into real memberships at creation only.
+    public function configure(): static
+    {
+        return $this->afterCreating(function (User $user) {
+            if ($user->workspace_id && ! $user->isSuperAdmin()) {
+                $user->memberships()->create(['workspace_id' => $user->workspace_id, 'role' => $user->role, 'is_active' => true]);
+            }
+        });
+    }
+
     public function definition(): array
     {
         return [
@@ -30,7 +35,7 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            'role' => UserRole::Employee,
+            'role' => UserRole::Writer,
             'is_active' => true,
             'remember_token' => Str::random(10),
         ];

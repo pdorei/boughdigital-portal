@@ -26,7 +26,7 @@ export default function AdminClients() {
             columns={[
                 { key: 'name', label: 'Client', render: (client) => client.name },
                 { key: 'workspace', label: 'Workspace', render: (client) => client.workspace?.name || 'Platform' },
-                { key: 'website_url', label: 'Primary Contact', render: (client) => client.website_url || 'Not set' },
+                { key: 'website_url', label: 'Website', cellClassName: 'cell-break', render: (client) => client.website_url || 'Not set' },
                 { key: 'documents_count', label: 'Documents' },
                 { key: 'tasks_count', label: 'Tasks' },
                 { key: 'status', label: 'Status', render: (client) => <Badge status={client.status}>{client.status || 'active'}</Badge> },

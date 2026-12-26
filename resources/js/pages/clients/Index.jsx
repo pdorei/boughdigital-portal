@@ -40,11 +40,11 @@ export default function ClientsIndex({ base }) {
         <div className="page-stack">
             <PageHeader
                 eyebrow={workspaceName}
-                title="Clients"
+                title="Clients" count={list.meta?.total}
                 description="Client records, delivery status and the people who can work on them."
                 action={can('clients.create') ? <Button icon={Plus} variant="accent" href={`${base}/clients/create`}>Add client</Button> : null}
             />
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search by name or website" />
                 <Select

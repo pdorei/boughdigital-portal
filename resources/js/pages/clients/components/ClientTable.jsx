@@ -14,7 +14,7 @@ export default function ClientTable({ clients, base, highlightKey = null, onArch
         <Table
             columns={[
                 { key: 'name', label: 'Client', render: (client) => <a className="client-link" href={`${base}/clients/${client.slug}`}>{client.name}</a> },
-                { key: 'website_url', label: 'Website', render: (client) => <span className="table-muted">{client.website_url || 'Not set'}</span> },
+                { key: 'website_url', label: 'Website', cellClassName: 'cell-break', render: (client) => <span className="table-muted">{client.website_url || 'Not set'}</span> },
                 { key: 'status', label: 'Status', render: (client) => <Badge status={client.status}>{client.status}</Badge> },
                 { key: 'open_tasks_count', label: 'Open tasks' },
                 { key: 'documents_count', label: 'Documents' },

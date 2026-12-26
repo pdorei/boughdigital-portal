@@ -35,12 +35,11 @@ export default function AdminDocuments() {
             ]}
             columns={[
                 { key: 'title', label: 'Document', render: (document) => document.title },
-                { key: 'workspace', label: 'Workspace', render: (document) => document.workspace?.name || 'Platform' },
-                { key: 'client', label: 'Client', render: (document) => document.client?.name || 'No client' },
+                { key: 'client', label: 'Client', render: (document) => <>{document.client?.name || 'No client'}<span className="cell-sub">{document.workspace?.name || 'Platform'}</span></> },
                 { key: 'created_by', label: 'Created By', render: (document) => document.created_by?.name || 'Unknown' },
                 { key: 'storage', label: 'Storage', render: (document) => <Badge status={document.storage_disk || 'pending'}>{document.storage_disk || 'not tracked'}</Badge> },
-                { key: 'size', label: 'Size', render: (document) => formatBytes(document.size_bytes) },
-                { key: 'created_at', label: 'Created', render: (document) => formatDateTime(document.created_at, 'Recently') },
+                { key: 'size', label: 'Size', cellClassName: 'cell-nowrap', render: (document) => formatBytes(document.size_bytes) },
+                { key: 'created_at', label: 'Created', cellClassName: 'cell-nowrap', render: (document) => formatDateTime(document.created_at, 'Recently') },
                 {
                     key: 'actions',
                     label: 'Actions',

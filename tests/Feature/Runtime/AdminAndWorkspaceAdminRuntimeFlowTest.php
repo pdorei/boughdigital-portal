@@ -99,11 +99,11 @@ class AdminAndWorkspaceAdminRuntimeFlowTest extends TestCase
         $this->patchJson("/bough/api/users/{$userId}", [
             'name' => 'Runtime Workspace User',
             'email' => 'runtime.workspace@example.com',
-            'role' => UserRole::Employee->value,
+            'role' => UserRole::Va->value,
             'is_active' => true,
             'client_ids' => [$client->id],
         ])->assertOk()
-            ->assertJsonPath('data.role', UserRole::Employee->value);
+            ->assertJsonPath('data.role', UserRole::Va->value);
 
         $this->postJson("/bough/api/users/{$userId}/deactivate")
             ->assertOk()

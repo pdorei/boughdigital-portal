@@ -30,16 +30,21 @@
     --brand-border-strong: #d7ddcf;
     --brand-focus: rgba(143, 207, 0, 0.35);
     --brand-danger: #b42318;
-    --brand-warning: #b26a00;
+    --brand-warning: #8f5500;
     --brand-info: #2f6690;
     --brand-shadow: 0 16px 40px rgba(20, 35, 45, 0.08);
     --brand-shadow-soft: 0 8px 24px rgba(20, 35, 45, 0.06);
     --radius: 8px;
+    /* Green dark enough for small text on white (5:1); --brand-green-dark is for icons and fills. */
+    --brand-green-text: #4a7800;
+    --control-height: 40px;
+    --topbar-height: 60px;
 
     /* Motion. Nothing runs longer than 300ms; only transform and opacity move
        (plus colour and shadow on hover). Mirrored in resources/js/utils/motion.js. */
     --motion-fast: 120ms;
     --motion-base: 180ms;
+    --motion-dialog: 220ms;
     --motion-slow: 260ms;
     --motion-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
     --motion-ease-exit: cubic-bezier(0.55, 0, 1, 0.45);
@@ -48,6 +53,21 @@
     --motion-distance-small: 4px;
     --motion-scale: 0.98;
     --motion-drawer-offset: 100%;
+}
+
+/* A narrow container turns table rows into record cards (see "Tables"). */
+@custom-variant stacked {
+    @container table (width < 620px) {
+        .table-wrap:not(.is-wide) & {
+            @slot;
+        }
+    }
+
+    @container table (width < 800px) {
+        .table-wrap.is-wide & {
+            @slot;
+        }
+    }
 }
 
 * {
@@ -115,11 +135,15 @@ textarea {
 
 .guest-kicker,
 .eyebrow {
-    color: var(--brand-green);
+    color: var(--brand-green-text);
     font-size: 0.76rem;
     font-weight: 800;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+}
+
+.guest-kicker {
+    color: var(--brand-green);
 }
 
 .guest-copy h1 {
@@ -212,12 +236,33 @@ textarea {
     font-weight: 900;
 }
 
-.brand-mark img {
+/* Workspace logo or first-letter fallback. Size comes from WorkspaceAvatar. */
+.workspace-avatar {
+    display: inline-grid;
+    flex: 0 0 auto;
+    place-items: center;
+    overflow: hidden;
+    border-radius: var(--radius);
+    font-weight: 600;
+    line-height: 1;
+    user-select: none;
+}
+
+.workspace-avatar img {
+    display: block;
     width: 100%;
     height: 100%;
-    border-radius: var(--radius);
-    object-fit: cover;
+    min-width: 0;
+    min-height: 0;
+    object-fit: contain;
 }
+
+.workspace-avatar[data-tone="0"] { background: #e6f4c8; color: #3f6500; }
+.workspace-avatar[data-tone="1"] { background: #dfebf5; color: #24527a; }
+.workspace-avatar[data-tone="2"] { background: #fcecc9; color: #7d4a00; }
+.workspace-avatar[data-tone="3"] { background: #eae5f8; color: #533e96; }
+.workspace-avatar[data-tone="4"] { background: #d8f0ec; color: #125c54; }
+.workspace-avatar[data-tone="5"] { background: #fae3e0; color: #96271c; }
 
 .brand-name {
     overflow: hidden;
@@ -245,9 +290,14 @@ textarea {
 }
 
 .status-message {
-    margin-top: 16px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid rgba(143, 207, 0, 0.35);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
     background: var(--brand-green-soft);
-    color: var(--brand-green-dark);
+    color: var(--brand-green-text);
 }
 
 .field-error {
@@ -262,7 +312,16 @@ textarea {
     display: grid;
     gap: 16px;
     grid-template-columns: minmax(0, 1fr);
-    margin-top: 24px;
+}
+
+/* Buttons keep their own width; "full" buttons still fill the form. */
+.form-stack > .btn {
+    justify-self: start;
+}
+
+.card-pad > :not(.form-stack) + .form-stack,
+.auth-card-panel > * + .form-stack {
+    margin-top: 16px;
 }
 
 .form-row {
@@ -272,15 +331,13 @@ textarea {
 
 .form-section {
     display: grid;
-    gap: 16px;
-    border: 1px solid var(--brand-border);
-    border-radius: var(--radius);
-    background: var(--brand-bg);
-    padding: 18px;
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
 }
 
-.form-section + .form-section {
-    margin-top: 4px;
+.form-stack > * + .form-section {
+    border-top: 1px solid var(--brand-border);
+    padding-top: 18px;
 }
 
 .form-section h3 {
@@ -342,7 +399,7 @@ textarea {
     padding: 10px 12px;
 }
 
-.logo-preview img {
+.logo-preview > img {
     width: 72px;
     height: 52px;
     flex: 0 0 auto;
@@ -350,7 +407,7 @@ textarea {
     object-fit: contain;
 }
 
-.logo-preview span {
+.logo-preview > span:not(.workspace-avatar) {
     overflow: hidden;
     color: var(--brand-muted);
     font-size: 0.84rem;
@@ -425,11 +482,6 @@ textarea {
     cursor: pointer;
 }
 
-.system-preview {
-    display: grid;
-    gap: 14px;
-}
-
 .preview-row {
     display: flex;
     min-width: 0;
@@ -438,7 +490,7 @@ textarea {
     border: 1px solid var(--brand-border);
     border-radius: var(--radius);
     background: var(--brand-bg-soft);
-    padding: 14px;
+    padding: 10px 14px;
 }
 
 .preview-row svg {
@@ -447,22 +499,19 @@ textarea {
 }
 
 .preview-row div {
-    display: grid;
+    display: flex;
     min-width: 0;
-    gap: 4px;
-}
-
-.preview-row span {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
     color: var(--brand-muted);
-    font-size: 0.78rem;
-    font-weight: 800;
-    text-transform: uppercase;
+    font-size: 0.86rem;
 }
 
 .preview-row strong {
     overflow-wrap: anywhere;
     color: var(--brand-navy);
-    font-size: 1rem;
+    font-size: 0.92rem;
 }
 
 .field-label {
@@ -478,9 +527,12 @@ textarea {
 .field-shell {
     display: flex;
     min-width: 0;
-    height: 44px;
+    height: 42px;
     align-items: center;
     gap: 10px;
+    transition:
+        border-color var(--motion-fast) var(--motion-ease-move),
+        box-shadow var(--motion-fast) var(--motion-ease-move);
     border: 1px solid var(--brand-border-strong);
     border-radius: var(--radius);
     background: var(--brand-bg);
@@ -490,7 +542,11 @@ textarea {
 
 .field-shell:focus-within {
     border-color: var(--brand-green);
-    box-shadow: 0 0 0 4px var(--brand-focus);
+    box-shadow: 0 0 0 3px var(--brand-focus);
+}
+
+.field-shell:has(:disabled) {
+    background: var(--brand-bg-soft);
 }
 
 .field-shell.has-error {
@@ -534,29 +590,81 @@ textarea {
     resize: vertical;
 }
 
-/* Read-only values (DisplayField) sit in the same control box as editable fields. */
-.field-shell-readonly {
-    height: auto;
-    min-height: 44px;
-    background: var(--brand-bg-soft);
-    color: var(--brand-muted);
+/* Label/value rows: DetailList, DisplayField and .job-facts. The label sits
+   beside the value; long text goes under its label ("block"). */
+.detail-list,
+.job-facts {
+    display: grid;
+    gap: 10px 32px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    margin: 0;
 }
 
-/* Long values wrap rather than being cut off, since there is no control to scroll them. */
-.field-shell-readonly .field-value {
+.detail-list-single {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.detail-item,
+.job-facts > div {
+    display: grid;
     min-width: 0;
-    flex: 1;
-    overflow-wrap: anywhere;
-    padding: 6px 0;
-    color: var(--brand-charcoal);
-    line-height: 1.4;
+    align-items: baseline;
+    gap: 2px 14px;
+    grid-template-columns: minmax(84px, 124px) minmax(0, 1fr);
+    font-size: 0.9rem;
+    line-height: 1.45;
 }
 
-.field-shell-readonly.field-shell-textarea .field-value {
-    min-height: 120px;
-    padding: 10px 0;
-    line-height: 1.55;
+.detail-item-block {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.detail-label,
+.job-facts dt {
+    color: var(--brand-muted);
+    font-size: 0.86rem;
+}
+
+.detail-value,
+.job-facts dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--brand-navy);
+    font-weight: 600;
+}
+
+.detail-item-block .detail-value {
+    max-width: 78ch;
+    color: var(--brand-charcoal);
+    font-weight: 400;
+    line-height: 1.6;
     white-space: pre-line;
+}
+
+.detail-value .link,
+.job-facts .strong-link {
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+.detail-stack {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.detail-stack > .form-row {
+    gap: 10px 32px;
+}
+
+/* Many short options, e.g. the clients a member can access. */
+.check-grid {
+    display: grid;
+    gap: 8px 20px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    padding: 10px 0 2px;
 }
 
 .checkbox-row,
@@ -564,10 +672,11 @@ textarea {
 .between-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
 }
 
 .between-row {
+    flex-wrap: wrap;
     justify-content: space-between;
 }
 
@@ -598,14 +707,13 @@ textarea {
 }
 
 .link {
-    color: var(--brand-green-dark);
+    color: var(--brand-green-text);
     font-size: 0.9rem;
     font-weight: 800;
 }
 
 .btn,
-.icon-btn,
-.segmented button {
+.icon-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -620,11 +728,13 @@ textarea {
 }
 
 .btn {
-    min-height: 40px;
+    min-height: var(--control-height);
     gap: 8px;
     padding: 0 14px;
-    font-size: 0.9rem;
-    font-weight: 800;
+    font-size: 0.88rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
 }
 
 .btn-primary {
@@ -641,6 +751,10 @@ textarea {
     color: var(--brand-navy);
 }
 
+.btn-accent:hover {
+    background: #84c000;
+}
+
 .btn-secondary {
     border-color: var(--brand-border-strong);
     background: var(--brand-bg);
@@ -655,12 +769,32 @@ textarea {
 }
 
 .btn-danger {
+    border-color: rgba(180, 35, 24, 0.3);
+    background: var(--brand-bg);
     color: var(--brand-danger);
 }
 
-.btn:disabled {
+.btn-danger:hover {
+    border-color: rgba(180, 35, 24, 0.5);
+    background: #fff2f0;
+}
+
+.btn:disabled,
+.icon-btn:disabled,
+.btn[aria-disabled='true'] {
     cursor: not-allowed;
-    opacity: 0.65;
+    opacity: 0.55;
+}
+
+/* One visible focus ring for every interactive element. */
+:where(a, button, summary, select, input[type='checkbox'], input[type='radio'], [tabindex='0']):focus-visible {
+    outline: 2px solid var(--brand-green-dark);
+    outline-offset: 2px;
+}
+
+.field-shell :focus-visible,
+.search-box :focus-visible {
+    outline: 0;
 }
 
 .btn-full {
@@ -676,110 +810,8 @@ textarea {
     color: var(--brand-charcoal);
 }
 
-.action-group {
-    display: flex;
-    min-width: max-content;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-}
-
 .action-group-end {
     justify-content: flex-end;
-}
-
-.action-group-start {
-    justify-content: flex-start;
-}
-
-.action-group-inline {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-}
-
-.action-btn {
-    display: inline-flex;
-    min-height: 34px;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    border: 1px solid var(--brand-border-strong);
-    border-radius: var(--radius);
-    background: var(--brand-bg);
-    color: var(--brand-charcoal);
-    cursor: pointer;
-    font-size: 0.82rem;
-    font-weight: 850;
-    padding: 0 10px;
-    transition:
-        background-color var(--motion-fast) var(--motion-ease-move),
-        border-color var(--motion-fast) var(--motion-ease-move),
-        color var(--motion-fast) var(--motion-ease-move),
-        box-shadow var(--motion-fast) var(--motion-ease-move);
-}
-
-.action-btn:hover {
-    background: var(--brand-green-soft);
-    border-color: var(--brand-green);
-}
-
-.action-btn-danger {
-    border-color: rgba(180, 35, 24, 0.26);
-    color: var(--brand-danger);
-}
-
-.action-btn-danger:hover {
-    background: #fff2f0;
-    border-color: rgba(180, 35, 24, 0.46);
-}
-
-.action-btn-success {
-    border-color: rgba(143, 207, 0, 0.36);
-    color: var(--brand-green-dark);
-}
-
-.action-btn-success:hover {
-    background: var(--brand-green-soft);
-    border-color: var(--brand-green);
-}
-
-.action-menu {
-    display: none;
-    position: relative;
-}
-
-.action-menu summary {
-    display: inline-flex;
-    width: 34px;
-    height: 34px;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--brand-border-strong);
-    border-radius: var(--radius);
-    background: var(--brand-bg);
-    color: var(--brand-charcoal);
-    cursor: pointer;
-    list-style: none;
-}
-
-.action-menu summary::-webkit-details-marker {
-    display: none;
-}
-
-.action-menu-panel {
-    position: absolute;
-    right: 0;
-    z-index: 5;
-    display: grid;
-    min-width: 150px;
-    gap: 6px;
-    border: 1px solid var(--brand-border);
-    border-radius: var(--radius);
-    background: var(--brand-bg);
-    box-shadow: var(--brand-shadow-soft);
-    padding: 8px;
 }
 
 .row-actions {
@@ -789,8 +821,8 @@ textarea {
 
 .row-actions-trigger {
     display: inline-flex;
-    width: 34px;
-    height: 34px;
+    width: 36px;
+    height: 36px;
     align-items: center;
     justify-content: center;
     border: 1px solid var(--brand-border-strong);
@@ -806,11 +838,9 @@ textarea {
 }
 
 .row-actions-trigger:hover,
-.row-actions-trigger:focus-visible {
+.row-actions-trigger[aria-expanded='true'] {
     border-color: var(--brand-green);
     background: var(--brand-green-soft);
-    box-shadow: 0 0 0 4px var(--brand-focus);
-    outline: 0;
 }
 
 .row-actions-menu {
@@ -818,8 +848,8 @@ textarea {
     z-index: 80;
     display: grid;
     width: 210px;
-    max-height: 280px;
-    gap: 4px;
+    max-height: calc(100dvh - 24px);
+    gap: 2px;
     overflow-y: auto;
     border: 1px solid var(--brand-border);
     border-radius: var(--radius);
@@ -840,9 +870,10 @@ textarea {
     color: var(--brand-charcoal);
     cursor: pointer;
     font-size: 0.88rem;
-    font-weight: 750;
+    font-weight: 600;
     padding: 0 10px;
     text-align: left;
+    transition: background-color var(--motion-fast) var(--motion-ease-move);
 }
 
 .row-actions-item:hover,
@@ -885,19 +916,56 @@ textarea {
 
 .confirm-dialog {
     display: grid;
-    width: min(100%, 430px);
+    width: min(100%, 460px);
+    max-height: calc(100dvh - 36px);
+    align-content: start;
     gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--brand-border);
-    border-radius: var(--radius);
+    border-radius: 10px;
+    outline: 0;
     background: var(--brand-bg);
     box-shadow: var(--brand-shadow);
-    padding: 20px;
+    padding: 0 20px 20px;
+}
+
+/* Title and actions stay visible while a long form scrolls between them. */
+.modal-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    border-bottom: 1px solid var(--brand-border);
+    margin: 0 -20px;
+    background: var(--brand-bg);
+    padding: 12px 14px 12px 20px;
+}
+
+.confirm-dialog > .action-group-end,
+.confirm-dialog > .form-stack > .action-group-end,
+.confirm-dialog > .detail-stack > .action-group-end {
+    position: sticky;
+    /* Sticky offsets are measured inside the dialog's 20px padding. */
+    bottom: -20px;
+    z-index: 2;
+    margin: 0 -20px -20px;
+    border-top: 1px solid var(--brand-border);
+    background: var(--brand-bg);
+    padding: 12px 20px;
 }
 
 .confirm-dialog h2 {
+    min-width: 0;
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--brand-navy);
-    font-size: 1.12rem;
+    font-size: 1.05rem;
+    font-weight: 700;
 }
 
 .confirm-dialog p {
@@ -906,19 +974,16 @@ textarea {
     line-height: 1.55;
 }
 
-/* The dialog grid gap already separates the header from the form. */
-.confirm-dialog > .form-stack {
-    margin-top: 0;
-}
-
 .app-shell {
     display: grid;
     min-height: 100vh;
 }
 
 .sidebar {
+    position: sticky;
+    top: 0;
     display: flex;
-    height: 100%;
+    height: 100dvh;
     flex-direction: column;
     border-right: 1px solid var(--brand-border);
     background: var(--brand-bg);
@@ -926,22 +991,29 @@ textarea {
 
 .sidebar-head {
     display: flex;
-    min-height: 72px;
+    min-height: var(--topbar-height);
+    flex: none;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 12px;
     border-bottom: 1px solid var(--brand-border);
-    padding: 16px 20px;
+    padding: 8px 16px;
 }
 
 .nav-list {
+    position: relative;
     display: grid;
-    gap: 4px;
-    padding: 16px 12px;
+    min-height: 0;
+    flex: 1;
+    align-content: start;
+    gap: 2px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 12px;
 }
 
 .nav-section-label {
-    margin: 14px 8px 4px;
+    margin: 12px 10px 4px;
     color: var(--brand-muted);
     font-size: 0.68rem;
     font-weight: 900;
@@ -955,13 +1027,13 @@ textarea {
 
 .nav-link {
     display: flex;
-    min-height: 42px;
+    min-height: 38px;
     align-items: center;
     gap: 12px;
     border-radius: var(--radius);
     color: var(--brand-muted);
-    font-size: 0.92rem;
-    font-weight: 750;
+    font-size: 0.9rem;
+    font-weight: 600;
     padding: 0 12px;
 }
 
@@ -975,24 +1047,25 @@ textarea {
     box-shadow: inset 3px 0 0 var(--brand-green);
 }
 
-.sidebar-foot {
-    margin-top: auto;
-    border-top: 1px solid var(--brand-border);
-    padding: 16px 20px;
-    color: var(--brand-muted);
-    font-size: 0.82rem;
-    line-height: 1.45;
-}
-
 .mobile-sidebar {
     position: fixed;
     inset: 0;
     z-index: 50;
     display: grid;
-    grid-template-columns: minmax(0, 286px) 1fr;
+    grid-template-columns: minmax(0, 286px) minmax(48px, 1fr);
+    overflow: hidden;
+}
+
+.mobile-sidebar-panel {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    outline: 0;
 }
 
 .mobile-scrim {
+    position: absolute;
+    inset: 0;
     border: 0;
     background: rgba(20, 35, 45, 0.38);
 }
@@ -1006,92 +1079,144 @@ textarea {
     top: 0;
     z-index: 20;
     display: flex;
-    min-height: 72px;
+    min-height: var(--topbar-height);
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 12px;
     border-bottom: 1px solid var(--brand-border);
-    background: rgba(255, 255, 255, 0.92);
-    padding: 14px 18px;
-    backdrop-filter: blur(14px);
+    background: rgba(255, 255, 255, 0.97);
+    padding: 8px 16px;
 }
 
+.topbar-lead {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 12px;
+}
+
+/* One line: the workspace gives way first, then the page title truncates. */
 .crumbs {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
     color: var(--brand-muted);
-    font-size: 0.75rem;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    font-size: 0.88rem;
+    white-space: nowrap;
 }
 
-.top-title {
-    margin: 2px 0 0;
+.crumbs a,
+.crumbs strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.crumbs a {
+    max-width: 220px;
+    flex: 0 1 auto;
+}
+
+.crumbs a:hover {
     color: var(--brand-navy);
-    font-size: 1.15rem;
-    font-weight: 850;
-    letter-spacing: 0;
+}
+
+.crumbs strong {
+    min-width: 0;
+    flex: 0 1 auto;
+    color: var(--brand-navy);
+    font-weight: 700;
 }
 
 .top-actions {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 8px;
 }
 
 .content-wrap {
-    width: min(100%, 1240px);
+    width: min(100%, 1280px);
     margin: 0 auto;
-    padding: 22px 18px 42px;
+    padding: 18px 16px 40px;
 }
 
 .page-stack {
     display: grid;
-    gap: 22px;
+    gap: 18px;
     grid-template-columns: minmax(0, 1fr);
 }
 
 .page-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 18px;
+    gap: 12px 24px;
+}
+
+.page-header-text {
+    min-width: min(100%, 320px);
+    flex: 1 1 0;
+}
+
+.page-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.count-pill {
+    border-radius: 999px;
+    background: #edf0e8;
+    color: var(--brand-charcoal);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    padding: 2px 10px;
 }
 
 .page-header h1 {
-    margin: 5px 0 0;
+    min-width: 0;
+    margin: 2px 0;
+    overflow-wrap: anywhere;
     color: var(--brand-navy);
-    font-size: clamp(1.7rem, 3vw, 2.5rem);
-    font-weight: 900;
+    font-size: clamp(1.4rem, 2.4vw, 1.8rem);
+    font-weight: 800;
     letter-spacing: 0;
-    line-height: 1.08;
+    line-height: 1.2;
 }
 
 .page-header p,
 .section-copy {
-    max-width: 680px;
-    margin: 8px 0 0;
+    max-width: 78ch;
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
     color: var(--brand-muted);
-    line-height: 1.6;
+    font-size: 0.92rem;
+    line-height: 1.5;
 }
 
 .grid-stats {
     display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
 }
 
 /* A single shrinkable column until the breakpoints below add more, so wide
    content (tables) scrolls inside its card instead of widening the page. */
 .grid-two {
     display: grid;
+    align-items: start;
     gap: 18px;
     grid-template-columns: minmax(0, 1fr);
 }
 
-.grid-three {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: minmax(0, 1fr);
+/* One section only (the other is not allowed or empty): use the full width. */
+.grid-two > :only-child {
+    grid-column: 1 / -1;
 }
 
 /* min-width: 0 lets a card shrink inside grid layouts so wide content (the
@@ -1101,7 +1226,17 @@ textarea {
     border: 1px solid var(--brand-border);
     border-radius: var(--radius);
     background: var(--brand-surface);
-    box-shadow: var(--brand-shadow-soft);
+    box-shadow: 0 1px 3px rgba(20, 35, 45, 0.05);
+}
+
+/* A titled section inside a card, without a second frame. */
+.card-flat {
+    min-width: 0;
+}
+
+.card-flat > .card-head {
+    border-bottom: 0;
+    padding: 0 0 10px;
 }
 
 .card-pad {
@@ -1110,31 +1245,113 @@ textarea {
 
 .card-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 14px;
+    gap: 8px 14px;
     border-bottom: 1px solid var(--brand-border);
-    padding: 16px 18px;
+    padding: 12px 18px;
 }
 
 .card-title {
     margin: 0;
     color: var(--brand-navy);
-    font-size: 1rem;
-    font-weight: 850;
+    font-size: 0.98rem;
+    font-weight: 700;
+}
+
+/* Collapsible card (CollapsibleCard): one header line, content below. */
+.collapsible-list {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.collapsible-head {
+    display: grid;
+    align-items: center;
+    gap: 2px 14px;
+    grid-template-areas:
+        'icon title toggle'
+        'icon status toggle'
+        'text text text';
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 12px 18px;
+}
+
+.collapsible-icon {
+    display: grid;
+    width: 36px;
+    height: 36px;
+    grid-area: icon;
+    place-items: center;
+    border-radius: var(--radius);
+    background: var(--brand-green-soft);
+    color: var(--brand-green-text);
+}
+
+.collapsible-head .card-title {
+    grid-area: title;
+}
+
+.collapsible-description {
+    grid-area: text;
+    margin: 6px 0 0;
+    color: var(--brand-muted);
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.collapsible-status {
+    grid-area: status;
+    justify-self: start;
+}
+
+.collapsible-toggle {
+    min-width: 88px;
+    grid-area: toggle;
+}
+
+@media (min-width: 900px) {
+    .collapsible-head {
+        grid-template-areas: 'icon title text status toggle';
+        grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    }
+
+    .collapsible-description {
+        margin: 0;
+    }
+}
+
+.collapsible-content {
+    display: grid;
+    visibility: hidden;
+    grid-template-rows: 0fr;
+    opacity: 0;
+}
+
+.is-open > .collapsible-content {
+    visibility: visible;
+    grid-template-rows: 1fr;
+    opacity: 1;
+}
+
+.collapsible-clip {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.collapsible-body {
+    border-top: 1px solid var(--brand-border);
+    padding: 18px;
 }
 
 .stat-card {
     display: grid;
-    gap: 8px;
-    padding: 18px;
-}
-
-.stat-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    align-content: start;
+    gap: 2px;
+    padding: 14px 16px;
 }
 
 .stat-label,
@@ -1145,20 +1362,92 @@ textarea {
 
 .stat-label {
     font-size: 0.84rem;
-    font-weight: 800;
+    font-weight: 600;
 }
 
 .stat-value {
+    overflow-wrap: anywhere;
     color: var(--brand-navy);
-    font-size: 2rem;
-    font-weight: 900;
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.3;
     letter-spacing: 0;
 }
 
 .stat-note {
     color: var(--brand-muted);
-    font-size: 0.88rem;
+    font-size: 0.8rem;
 }
+
+/* Tinted stat tile. Each variant sets only its accent; the gradient, border,
+   icon and shape are mixed from it. */
+.stat-card-tinted {
+    position: relative;
+    isolation: isolate;
+    align-items: start;
+    column-gap: 12px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    overflow: hidden;
+    border-color: color-mix(in srgb, var(--stat-accent) 20%, var(--brand-border));
+    background: linear-gradient(135deg, var(--brand-surface) 10%, color-mix(in srgb, var(--stat-accent) 13%, var(--brand-surface)));
+    padding: 16px 18px;
+}
+
+.stat-card-tinted > .stat-label,
+.stat-card-tinted > .stat-value {
+    grid-column: 1;
+}
+
+.stat-card-tinted > .stat-note {
+    grid-column: 1 / -1;
+}
+
+.stat-card-tinted > .stat-label,
+.stat-card-tinted > .stat-note {
+    color: color-mix(in srgb, var(--brand-muted) 65%, var(--brand-navy));
+}
+
+.stat-card-tinted > .stat-value {
+    font-size: 1.75rem;
+}
+
+.stat-icon {
+    display: grid;
+    width: 40px;
+    height: 40px;
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    place-items: center;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--stat-accent) 15%, var(--brand-surface));
+    color: var(--stat-accent);
+}
+
+.stat-state {
+    color: var(--stat-accent);
+    font-weight: 700;
+}
+
+.stat-card-tinted::after {
+    position: absolute;
+    right: -28px;
+    bottom: -44px;
+    z-index: -1;
+    width: 112px;
+    height: 112px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--stat-accent) 8%, transparent);
+    content: '';
+}
+
+.stat-indigo { --stat-accent: #4549b8; }
+.stat-blue { --stat-accent: #1f62b5; }
+.stat-emerald { --stat-accent: #0b7350; }
+.stat-violet { --stat-accent: #7440b5; }
+.stat-orange { --stat-accent: #a94c08; }
+.stat-cyan { --stat-accent: #0c6c80; }
+.stat-success { --stat-accent: #3b6200; }
+.stat-danger { --stat-accent: var(--brand-danger); }
 
 .badge {
     display: inline-flex;
@@ -1170,15 +1459,17 @@ textarea {
     background: var(--brand-bg-soft);
     color: var(--brand-muted);
     font-size: 0.76rem;
-    font-weight: 850;
-    padding: 5px 9px;
+    font-weight: 600;
+    line-height: 1.3;
+    padding: 3px 9px;
     text-transform: capitalize;
+    white-space: nowrap;
 }
 
 .badge-success {
     border-color: rgba(143, 207, 0, 0.35);
     background: var(--brand-green-soft);
-    color: var(--brand-green-dark);
+    color: var(--brand-green-text);
 }
 
 .badge-warning {
@@ -1193,72 +1484,225 @@ textarea {
     color: var(--brand-info);
 }
 
+/* Tables. Columns share the width of their container; nothing forces a table
+   wider than its card. overflow-x stays as a safety net for a single value
+   that cannot wrap. */
 .table-wrap {
+    container: table / inline-size;
     width: 100%;
     overflow-x: auto;
 }
 
 .data-table {
     width: 100%;
-    min-width: 720px;
     border-collapse: collapse;
 }
 
 .data-table th,
 .data-table td {
     border-bottom: 1px solid var(--brand-border);
-    padding: 14px 16px;
+    padding: 10px 12px;
+    overflow-wrap: break-word;
     text-align: left;
     vertical-align: middle;
 }
 
+.data-table th:first-child,
+.data-table td:first-child {
+    padding-left: 18px;
+}
+
+.data-table td:first-child {
+    min-width: 170px;
+}
+
 .data-table th {
     color: var(--brand-muted);
-    font-size: 0.76rem;
-    font-weight: 900;
-    letter-spacing: 0.05em;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
 }
 
 .data-table td {
     color: var(--brand-charcoal);
-    font-size: 0.92rem;
+    font-size: 0.88rem;
     font-weight: 400;
+    line-height: 1.45;
 }
 
 .data-table .table-actions-heading,
 .data-table .table-actions-cell {
+    width: 1%;
+    padding-right: 18px;
     text-align: right;
     white-space: nowrap;
-    width: 1%;
 }
 
-.data-table .table-actions-cell {
-    overflow: visible;
-}
-
-.data-table .table-role-cell {
-    min-width: 132px;
+.data-table .cell-nowrap {
     white-space: nowrap;
 }
 
-.data-table .table-role-cell .badge {
-    white-space: nowrap;
+.data-table .cell-break {
+    min-width: 130px;
+    overflow-wrap: anywhere;
 }
 
 .data-table tr:last-child td {
     border-bottom: 0;
 }
 
+/* Workspace and role pairs in the platform user list. */
+.access-list {
+    display: grid;
+    gap: 4px;
+}
+
+.access-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+}
+
+/* The secondary line under a cell's main value. */
+.cell-sub {
+    display: block;
+    overflow-wrap: anywhere;
+    color: var(--brand-muted);
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+
+/* Narrow container: each row is a record card. */
+.data-table,
+.data-table tbody {
+    @variant stacked {
+        display: block;
+    }
+}
+
+.data-table thead {
+    @variant stacked {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+    }
+}
+
+.data-table tbody tr {
+    @variant stacked {
+        position: relative;
+        display: grid;
+        gap: 5px 24px;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+        border-bottom: 1px solid var(--brand-border);
+        padding: 12px 16px;
+    }
+}
+
+.data-table tbody tr:last-child {
+    @variant stacked {
+        border-bottom: 0;
+    }
+}
+
+.data-table tbody td {
+    @variant stacked {
+        display: grid;
+        min-width: 0;
+        align-items: baseline;
+        gap: 2px 12px;
+        grid-template-columns: 104px minmax(0, 1fr);
+        border: 0;
+        padding: 0;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+}
+
+/* ::before is nested inside the variant: the variant wraps its selector in
+   :is(), which cannot hold a pseudo-element. */
+.data-table tbody td[data-label] {
+    @variant stacked {
+        &::before {
+            color: var(--brand-muted);
+            font-size: 0.82rem;
+            font-weight: 500;
+            content: attr(data-label);
+        }
+    }
+}
+
+.data-table tbody td[data-label] > * {
+    @variant stacked {
+        grid-column: 2;
+    }
+}
+
+.data-table tbody td:first-child {
+    @variant stacked {
+        display: block;
+        min-width: 0;
+        /* Clears the actions button in the corner. */
+        min-height: 30px;
+        grid-column: 1 / -1;
+        padding: 0 48px 2px 0;
+        font-size: 0.94rem;
+        font-weight: 600;
+    }
+}
+
+.data-table tbody td:empty {
+    @variant stacked {
+        display: none;
+    }
+}
+
+.data-table tbody .table-actions-cell {
+    @variant stacked {
+        position: absolute;
+        top: 8px;
+        right: 12px;
+        display: block;
+        width: auto;
+        padding: 0;
+    }
+}
+
+/* Rows from the previous page or filter while the next ones load. The short
+   delay avoids a flicker when the answer is quick. */
+.data-table tbody,
+.list {
+    transition: opacity var(--motion-base) var(--motion-ease-move);
+}
+
+:has(> .pagination-row.is-refreshing) > .table-wrap tbody,
+:has(> .pagination-row.is-refreshing) > .list {
+    opacity: 0.5;
+    pointer-events: none;
+    transition-delay: 120ms;
+}
+
 .client-link,
 .strong-link {
     color: var(--brand-navy);
-    font-weight: 850;
+    font-weight: 700;
+}
+
+.client-link:hover,
+.strong-link:hover,
+.link:hover,
+.table-title-button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
 }
 
 .data-table .client-link,
 .data-table .strong-link {
-    font-weight: 400;
+    font-weight: 600;
 }
 
 .data-table .badge {
@@ -1269,30 +1713,41 @@ textarea {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: 12px;
+    gap: 10px;
+}
+
+/* The create button closes the toolbar on the right. */
+.filter-bar > .btn,
+.filter-bar > .inline-actions {
+    margin-left: auto;
 }
 
 .filter-bar .field-label {
-    flex: 0 1 190px;
-    min-width: 150px;
-    gap: 6px;
+    min-width: 130px;
+    flex: 1 1 140px;
+    gap: 4px;
     color: var(--brand-muted);
     font-size: 0.76rem;
     font-weight: 700;
 }
 
+/* A filter that wraps to its own line keeps its size instead of stretching. */
+@media (min-width: 640px) {
+    .filter-bar .field-label:not(.filter-search-label) {
+        max-width: 240px;
+    }
+}
+
 .filter-bar .filter-search-wrap,
 .filter-bar .filter-search-label {
-    flex: 1 1 320px;
-    min-width: min(100%, 260px);
+    flex: 3 1 240px;
+    min-width: min(100%, 220px);
 }
 
 .filter-bar .field-shell,
-.filter-bar .search-box,
-.filter-bar .segmented {
-    height: 44px;
-    border-radius: var(--radius);
-    font-size: 0.9rem;
+.filter-bar .search-box {
+    height: var(--control-height);
+    font-size: 0.88rem;
 }
 
 .pagination-row {
@@ -1301,7 +1756,7 @@ textarea {
     justify-content: space-between;
     gap: 12px;
     border-top: 1px solid var(--brand-border);
-    padding: 14px 16px;
+    padding: 10px 18px;
 }
 
 .pagination-actions {
@@ -1313,7 +1768,7 @@ textarea {
     display: flex;
     width: 100%;
     min-width: 0;
-    height: 44px;
+    height: 42px;
     align-items: center;
     gap: 9px;
     border: 1px solid var(--brand-border-strong);
@@ -1333,34 +1788,19 @@ textarea {
     font-size: 0.9rem;
 }
 
-.segmented {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid var(--brand-border-strong);
-    border-radius: var(--radius);
-    background: var(--brand-bg);
-    padding: 3px;
-}
-
-.segmented button {
-    min-height: 36px;
-    padding: 0 11px;
-    color: var(--brand-muted);
-    font-size: 0.84rem;
-    font-weight: 800;
-}
-
-.segmented button.is-active {
-    background: var(--brand-green-soft);
-    color: var(--brand-navy);
+.search-box:focus-within {
+    border-color: var(--brand-green);
+    box-shadow: 0 0 0 3px var(--brand-focus);
 }
 
 .tabs {
     display: flex;
     gap: 6px;
     overflow-x: auto;
+    overscroll-behavior-x: contain;
     border-bottom: 1px solid var(--brand-border);
-    padding: 0 18px;
+    padding: 0 12px;
+    scrollbar-width: none;
 }
 
 .tab {
@@ -1370,9 +1810,13 @@ textarea {
     color: var(--brand-muted);
     cursor: pointer;
     font-size: 0.86rem;
-    font-weight: 850;
-    padding: 14px 8px 11px;
+    font-weight: 600;
+    padding: 12px 8px 9px;
     white-space: nowrap;
+}
+
+.tab:hover {
+    color: var(--brand-navy);
 }
 
 .tab.is-active {
@@ -1384,44 +1828,49 @@ textarea {
     display: grid;
 }
 
+/* Main text on the left, details on the right; they wrap when space runs out. */
 .list-row {
-    display: grid;
-    gap: 8px;
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 20px;
     border-bottom: 1px solid var(--brand-border);
-    padding: 14px 18px;
+    padding: 10px 18px;
+    font-size: 0.9rem;
+}
+
+.list-row > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.list-row strong {
+    color: var(--brand-navy);
+    font-weight: 600;
+}
+
+.list-row > .muted {
+    font-size: 0.86rem;
+}
+
+/* Rows inside a padded card line up with its title. */
+.card-pad > .list > .list-row,
+.card-pad > .list-row,
+.card-flat .list-row {
+    padding-right: 0;
+    padding-left: 0;
 }
 
 .list-row:last-child {
     border-bottom: 0;
 }
 
-/* A selectable list row: keep the checkbox and its label on one line instead of the stacked grid. */
-.list-row.checkbox-row {
-    display: flex;
-    gap: 12px;
-    cursor: pointer;
-}
-
-.task-board {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-}
-
-.task-card {
-    display: grid;
-    min-height: 150px;
-    gap: 12px;
-    align-content: space-between;
-    border: 1px solid var(--brand-border);
-    border-radius: var(--radius);
-    background: var(--brand-bg);
-    padding: 16px;
-}
-
 .activity-dot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
+    flex: none;
     border-radius: 999px;
     background: var(--brand-green);
 }
@@ -1440,22 +1889,22 @@ textarea {
     border-radius: var(--radius);
     background: var(--brand-bg);
     box-shadow: var(--brand-shadow);
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(calc(var(--motion-distance-small) * -1)) scale(var(--motion-scale));
     transform-origin: top right;
-    transition:
-        opacity var(--motion-fast) var(--motion-ease-exit),
-        transform var(--motion-fast) var(--motion-ease-exit);
 }
 
-.user-menu:hover .user-menu-panel,
-.user-menu:focus-within .user-menu-panel {
-    opacity: 1;
-    pointer-events: auto;
-    transform: none;
-    transition-duration: var(--motion-base);
-    transition-timing-function: var(--motion-ease-enter);
+.user-menu-name {
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.user-menu-chevron {
+    transition: transform var(--motion-base) var(--motion-ease-move);
+}
+
+[aria-expanded='true'] > .btn-label .user-menu-chevron,
+[aria-expanded='true'] > .user-menu-chevron {
+    transform: rotate(180deg);
 }
 
 .user-card {
@@ -1474,13 +1923,18 @@ textarea {
     background: transparent;
     color: var(--brand-charcoal);
     cursor: pointer;
-    padding: 10px 12px;
+    padding: 9px 12px;
     text-align: left;
     font-size: 0.9rem;
+    transition: background-color var(--motion-fast) var(--motion-ease-move);
 }
 
 .menu-button {
     color: var(--brand-danger);
+}
+
+.menu-button:hover {
+    background: #fff2f0;
 }
 
 .avatar {
@@ -1504,25 +1958,60 @@ textarea {
 
 .empty {
     display: grid;
-    min-height: 180px;
     place-items: center;
-    padding: 28px;
+    padding: 32px 20px;
     text-align: center;
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
 }
 
-.empty svg {
-    margin: 0 auto 12px;
+.empty h3 {
+    margin: 0;
+    color: var(--brand-navy);
+    font-size: 0.98rem;
+    font-weight: 700;
+}
+
+.empty p {
+    max-width: 46ch;
+    margin: 4px auto 0;
+    color: var(--brand-muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.empty-icon {
+    display: inline-grid;
+    width: 44px;
+    height: 44px;
+    margin-bottom: 10px;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--brand-green-soft);
     color: var(--brand-green-dark);
 }
 
-.loading-spinner {
-    width: 30px;
-    height: 30px;
-    margin: 0 auto 12px;
-    border: 3px solid var(--brand-border);
-    border-top-color: var(--brand-green);
-    border-radius: 999px;
-    animation: spin 900ms linear infinite;
+.error-state {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    border: 1px solid #f3c7c2;
+    border-radius: var(--radius);
+    background: #fdf1f0;
+    color: var(--brand-danger);
+    font-size: 0.9rem;
+    line-height: 1.45;
+    padding: 12px 14px;
+    scroll-margin: calc(var(--topbar-height) + 12px);
+}
+
+.error-state svg {
+    flex: none;
+    margin-top: 1px;
+}
+
+.error-state p {
+    margin: 2px 0 0;
+    overflow-wrap: anywhere;
 }
 
 @keyframes spin {
@@ -1531,9 +2020,23 @@ textarea {
     }
 }
 
+/* Side-by-side sections of one card, split by a rule instead of frames. */
+.divided {
+    border-top: 1px solid var(--brand-border);
+    padding-top: 18px;
+}
+
+.section-summary {
+    cursor: pointer;
+    color: var(--brand-navy);
+    font-weight: 700;
+}
+
 .profile-grid {
     display: grid;
+    align-items: start;
     gap: 18px;
+    grid-template-columns: minmax(0, 1fr);
 }
 
 @media (min-width: 768px) {
@@ -1541,7 +2044,7 @@ textarea {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .grid-three {
+    .form-row-3 {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
@@ -1549,14 +2052,22 @@ textarea {
 @media (max-width: 720px) {
     .filter-bar {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .filter-bar .field-label,
-    .filter-bar .filter-search-wrap,
-    .filter-bar .filter-search-label {
-        width: 100%;
+    .filter-bar .field-label {
         min-width: 0;
+    }
+
+    .filter-bar > .btn,
+    .filter-bar > .inline-actions,
+    .filter-bar .filter-search-label {
+        grid-column: 1 / -1;
+        margin-left: 0;
+    }
+
+    .filter-bar > span:empty {
+        display: none;
     }
 }
 
@@ -1576,60 +2087,105 @@ textarea {
     }
 
     .app-shell {
-        grid-template-columns: 286px minmax(0, 1fr);
+        grid-template-columns: 256px minmax(0, 1fr);
     }
 
     .content-wrap {
-        padding: 28px 32px 56px;
+        padding: 22px 28px 48px;
     }
 
     .grid-two,
     .profile-grid {
-        grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
+        grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
     }
 }
 
 @media (max-width: 767px) {
-    .page-header,
-    .topbar,
-    .between-row {
-        align-items: flex-start;
-        flex-direction: column;
+    .card-pad {
+        padding: 16px;
     }
 
-    .top-actions {
-        width: 100%;
-        justify-content: space-between;
-    }
-
-    /* In the stacked layout the title block would size to its full text; capping
-       it lets a long page title truncate instead of widening the page. */
-    .topbar > :first-child {
-        max-width: 100%;
-    }
-
-    .top-actions .search-cta {
+    .user-menu-name {
         display: none;
     }
 
-    .card-head {
-        align-items: flex-start;
-        flex-direction: column;
+    /* Below 16px iOS zooms the page when a field gets focus. */
+    .field-shell input,
+    .field-shell select,
+    .field-shell textarea,
+    .search-box input,
+    .inline-select {
+        font-size: 16px;
     }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 520px) {
+    .crumbs a,
+    .crumbs > span {
+        display: none;
+    }
+}
+
+.status-message svg {
+    flex: none;
+    margin-top: 1px;
+}
+
+.auth-card-panel > .status-message,
+.card-pad > .status-message {
+    margin-top: 12px;
 }
 
 .status-message-error {
-    background: #fdecea;
+    border-color: #f3c7c2;
+    background: #fdf1f0;
     color: var(--brand-danger);
+}
+
+.status-message-warning {
+    border-color: #f4dfae;
+    background: #fff8e8;
+    color: var(--brand-warning);
+}
+
+.status-message-info {
+    border-color: #cfe6ef;
+    background: #eef7fb;
+    color: var(--brand-info);
+}
+
+/* Floating feedback, in reach wherever the page is scrolled. */
+#toast-region {
+    position: fixed;
+    top: calc(var(--topbar-height) + 12px);
+    right: 16px;
+    z-index: 100;
+    display: grid;
+    width: min(380px, calc(100vw - 32px));
+    gap: 8px;
+    pointer-events: none;
+}
+
+.status-message.is-floating {
+    box-shadow: var(--brand-shadow);
+    pointer-events: auto;
+}
+
+.status-message button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    border: 0;
+    border-radius: 4px;
+    margin: -2px -4px 0 auto;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    padding: 4px;
 }
 
 .confirm-dialog.modal-wide {
     width: min(100%, 720px);
-    max-height: calc(100vh - 36px);
-    overflow-y: auto;
 }
 
 .inline-select {
@@ -1641,12 +2197,11 @@ textarea {
     font-size: 0.86rem;
 }
 
-.inline-select:focus-visible,
-.link-button:focus-visible,
 .tab:focus-visible,
-.nav-link:focus-visible {
-    outline: 2px solid var(--brand-focus);
-    outline-offset: 2px;
+.nav-link:focus-visible,
+.menu-link:focus-visible,
+.menu-button:focus-visible {
+    outline-offset: -2px;
 }
 
 .link-button {
@@ -1658,7 +2213,6 @@ textarea {
     font: inherit;
 }
 
-
 .field-hint {
     color: var(--brand-muted);
     font-size: 0.82rem;
@@ -1669,7 +2223,7 @@ textarea {
 /* Chip list used by TagInput; chips wrap onto new lines inside the control. */
 .field-shell.tag-input {
     height: auto;
-    min-height: 44px;
+    min-height: 42px;
     flex-wrap: wrap;
     gap: 6px;
     padding: 6px 8px;
@@ -1693,9 +2247,9 @@ textarea {
     border: 1px solid var(--brand-border);
     border-radius: 6px;
     background: var(--brand-green-soft);
-    color: var(--brand-green-dark);
-    font-size: 0.84rem;
-    font-weight: 700;
+    color: var(--brand-green-text);
+    font-size: 0.82rem;
+    font-weight: 600;
 }
 
 .tag-chip-static {
@@ -1800,7 +2354,7 @@ textarea {
 
 .pillar-name {
     display: inline-flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
 }
 
@@ -1815,10 +2369,11 @@ textarea {
 .agenda-row {
     display: grid;
     align-items: center;
+    font-size: 0.9rem;
     gap: 6px 14px;
     grid-template-columns: 64px minmax(0, 1fr) auto auto;
     border-bottom: 1px solid var(--brand-border);
-    padding: 12px 4px;
+    padding: 9px 4px;
 }
 
 .agenda-row:last-child {
@@ -1864,7 +2419,7 @@ textarea {
     border: 1px solid var(--brand-border);
     border-radius: var(--radius);
     background: var(--brand-bg-soft);
-    padding: 14px;
+    padding: 10px 14px;
 }
 
 .score-tile span {
@@ -1876,19 +2431,20 @@ textarea {
 
 .score-tile strong {
     color: var(--brand-navy);
-    font-size: 1.8rem;
+    font-size: 1.5rem;
     line-height: 1.1;
 }
 
 .score-pair {
     display: inline-flex;
-    gap: 10px;
-    white-space: nowrap;
+    flex-wrap: wrap;
+    gap: 0 10px;
 }
 
 .score-row {
     border-bottom: 1px solid var(--brand-border);
-    padding: 8px 0;
+    padding: 6px 0;
+    font-size: 0.9rem;
 }
 
 .score-row:last-child {
@@ -1919,12 +2475,6 @@ textarea {
     gap: 14px;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
     align-items: start;
-}
-
-.search-grid {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 
 .checkbox-group {
@@ -1979,17 +2529,15 @@ textarea {
     padding: 12px 0;
 }
 
-/* Drawer: right-hand panel, full width on phones. */
-body.drawer-open {
-    overflow: hidden;
-}
-
+/* Drawer: right-hand panel, full width on phones. The backdrop clips the panel
+   while it slides, so the page never gets wider. */
 .drawer-backdrop {
     position: fixed;
     inset: 0;
     z-index: 60;
     display: flex;
     justify-content: flex-end;
+    overflow: hidden;
     background: rgba(20, 35, 45, 0.35);
 }
 
@@ -2009,11 +2557,13 @@ body.drawer-open {
     justify-content: space-between;
     gap: 12px;
     border-bottom: 1px solid var(--brand-border);
-    padding: 18px 20px;
+    padding: 14px 20px;
 }
 
 .drawer-title-block {
     display: grid;
+    min-width: 0;
+    overflow-wrap: anywhere;
     gap: 8px;
 }
 
@@ -2026,8 +2576,10 @@ body.drawer-open {
 }
 
 .drawer-body {
+    min-height: 0;
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 18px 20px;
 }
 
@@ -2064,28 +2616,6 @@ body.drawer-open {
     line-height: 1.55;
 }
 
-/* Job facts: label/value pairs that wrap into columns. */
-.job-facts {
-    display: grid;
-    gap: 10px 18px;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-    margin: 0;
-}
-
-.job-facts dt {
-    color: var(--brand-muted);
-    font-size: 0.74rem;
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-}
-
-.job-facts dd {
-    margin: 3px 0 0;
-    color: var(--brand-charcoal);
-    font-size: 0.9rem;
-}
-
 .inline-link {
     display: inline-flex;
     align-items: center;
@@ -2097,8 +2627,34 @@ body.drawer-open {
     gap: 4px;
     margin: 6px 0 0;
     padding-left: 18px;
+    list-style: disc;
     color: var(--brand-warning);
     font-size: 0.88rem;
+}
+
+.fieldset-card {
+    margin: 0;
+    padding: 14px 16px;
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius);
+}
+
+.fieldset-card legend {
+    padding: 0 6px;
+    font-weight: 600;
+    color: var(--brand-navy);
+}
+
+.confirm-text {
+    margin: 4px 0 12px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--brand-border);
+    border-radius: var(--radius);
+    background: var(--brand-bg-soft);
+    white-space: pre-wrap;
+    font-size: 0.9rem;
 }
 
 .plain-list {
@@ -2173,13 +2729,8 @@ body.drawer-open {
 .table-title-button {
     max-width: 380px;
     color: var(--brand-navy);
-    font-weight: 750;
+    font-weight: 600;
     text-align: left;
-}
-
-.run-errors-cell {
-    max-width: 320px;
-    white-space: normal;
 }
 
 .sr-only {
@@ -2298,6 +2849,14 @@ body.drawer-open {
     to { transform: translateX(var(--motion-drawer-offset)); }
 }
 
+@keyframes motion-slide-in-left {
+    from { transform: translateX(calc(var(--motion-drawer-offset) * -1)); }
+}
+
+@keyframes motion-slide-out-left {
+    to { transform: translateX(calc(var(--motion-drawer-offset) * -1)); }
+}
+
 @keyframes motion-bump {
     50% { transform: scale(1.18); }
 }
@@ -2313,7 +2872,7 @@ body.drawer-open {
 /* Page content: fade and rise once per page load. "backwards" leaves no
    transform behind, so fixed menus and dialogs inside are not affected. */
 .content-wrap {
-    animation: motion-rise-in var(--motion-slow) var(--motion-ease-enter) backwards;
+    animation: motion-rise-in var(--motion-dialog) var(--motion-ease-enter) backwards;
 }
 
 /* Sidebar: hover fades; the active marker appears without moving. */
@@ -2333,7 +2892,7 @@ body.drawer-open {
 }
 
 .confirm-backdrop > .confirm-dialog {
-    animation: motion-pop-in var(--motion-base) var(--motion-ease-enter) backwards;
+    animation: motion-pop-in var(--motion-dialog) var(--motion-ease-enter) backwards;
 }
 
 .confirm-backdrop.is-leaving {
@@ -2363,12 +2922,35 @@ body.drawer-open {
     animation: motion-slide-out-right var(--motion-base) var(--motion-ease-exit) forwards;
 }
 
+/* Mobile navigation: the panel slides in from the left over a fading scrim. */
+.mobile-sidebar[data-motion='enter'] > .mobile-scrim {
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+.mobile-sidebar[data-motion='enter'] > .mobile-sidebar-panel {
+    animation: motion-slide-in-left var(--motion-slow) var(--motion-ease-enter) backwards;
+}
+
+.mobile-sidebar[data-motion='exit'] {
+    pointer-events: none;
+}
+
+.mobile-sidebar[data-motion='exit'] > .mobile-scrim {
+    animation: motion-fade-out var(--motion-base) var(--motion-ease-exit) forwards;
+}
+
+.mobile-sidebar[data-motion='exit'] > .mobile-sidebar-panel {
+    animation: motion-slide-out-left var(--motion-base) var(--motion-ease-exit) forwards;
+}
+
 /* Row actions menu: grows from the trigger corner (origin set inline). */
-.row-actions-menu[data-motion='enter'] {
+.row-actions-menu[data-motion='enter'],
+.user-menu-panel[data-motion='enter'] {
     animation: motion-pop-in var(--motion-base) var(--motion-ease-enter) backwards;
 }
 
-.row-actions-menu[data-motion='exit'] {
+.row-actions-menu[data-motion='exit'],
+.user-menu-panel[data-motion='exit'] {
     pointer-events: none;
     animation: motion-pop-out var(--motion-fast) var(--motion-ease-exit) forwards;
 }
@@ -2418,6 +3000,28 @@ body.drawer-open {
     animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
 }
 
+/* Expandable sections: the revealed content fades and drops in. */
+details[open] > :not(summary) {
+    animation: motion-drop-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
+/* Collapsible card: the row grows to the content's own height, so nothing is
+   measured and nothing jumps. Hidden content leaves the tab order at the end. */
+.collapsible-content {
+    transition:
+        grid-template-rows var(--motion-dialog) var(--motion-ease-move),
+        opacity var(--motion-dialog) var(--motion-ease-move),
+        visibility var(--motion-dialog);
+}
+
+.collapsible-chevron {
+    transition: transform var(--motion-dialog) var(--motion-ease-move);
+}
+
+.is-open > .collapsible-head .collapsible-chevron {
+    transform: rotate(180deg);
+}
+
 /* Buttons: a slight press, and a spinner that keeps the label's width. */
 .btn {
     position: relative;
@@ -2431,6 +3035,19 @@ body.drawer-open {
 
 .btn:active:not(:disabled):not(.is-loading) {
     transform: scale(var(--motion-scale));
+}
+
+.icon-btn,
+.row-actions-trigger {
+    transition:
+        background-color var(--motion-fast) var(--motion-ease-move),
+        border-color var(--motion-fast) var(--motion-ease-move),
+        transform var(--motion-fast) var(--motion-ease-move);
+}
+
+.icon-btn:active:not(:disabled),
+.row-actions-trigger:active {
+    transform: scale(0.95);
 }
 
 .btn-label {
@@ -2463,7 +3080,13 @@ body.drawer-open {
         spin 700ms linear infinite;
 }
 
-/* Tables: row hover fades; a just-saved row is highlighted for ~1.2s. */
+/* Tables fade in once when they first appear; later pages and filters keep the
+   table mounted, so it does not replay. Row hover fades; a just-saved row is
+   highlighted for ~1.2s. */
+.data-table {
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+}
+
 .data-table tbody td {
     transition: background-color var(--motion-fast) var(--motion-ease-move);
 }
@@ -2503,10 +3126,31 @@ body.drawer-open {
 .grid-stats > .stat-card-intro:nth-child(4) { animation-delay: 120ms; }
 .grid-stats > .stat-card-intro:nth-child(n + 5) { animation-delay: 160ms; }
 
+.grid-stats-featured > .stat-card-intro:nth-child(2) { animation-delay: 40ms; }
+.grid-stats-featured > .stat-card-intro:nth-child(3) { animation-delay: 80ms; }
+.grid-stats-featured > .stat-card-intro:nth-child(4) { animation-delay: 120ms; }
+.grid-stats-featured > .stat-card-intro:nth-child(5) { animation-delay: 160ms; }
+.grid-stats-featured > .stat-card-intro:nth-child(6) { animation-delay: 200ms; }
+.grid-stats-featured > .stat-card-intro:nth-child(n + 7) { animation-delay: 240ms; }
+
+.stat-card-tinted {
+    transition:
+        transform var(--motion-base) var(--motion-ease-move),
+        box-shadow var(--motion-base) var(--motion-ease-move);
+}
+
+@media (hover: hover) {
+    .stat-card-tinted:hover {
+        box-shadow: var(--brand-shadow);
+        transform: translateY(-2px);
+    }
+}
+
 /* Skeleton loading. */
 .skeleton {
     min-height: 180px;
-    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) backwards;
+    /* Appears after a moment, so quick answers never flash a placeholder. */
+    animation: motion-fade-in var(--motion-base) var(--motion-ease-enter) 150ms backwards;
 }
 
 .skeleton-rows {
@@ -2593,13 +3237,36 @@ body.drawer-open {
         animation-name: motion-fade-out;
     }
 
+    .mobile-sidebar[data-motion='enter'] > .mobile-sidebar-panel {
+        animation-name: motion-fade-in;
+    }
+
+    .mobile-sidebar[data-motion='exit'] > .mobile-sidebar-panel {
+        animation-name: motion-fade-out;
+    }
+
+    .icon-btn:active:not(:disabled),
+    .row-actions-trigger:active {
+        transform: none;
+    }
+
     .skeleton-bar::after,
     .nav-badge.is-bumped,
     .stat-card-intro {
         animation: none;
     }
 
+    .stat-card-tinted:hover {
+        transform: none;
+    }
+
+    .collapsible-content {
+        transition-property: opacity, visibility;
+    }
+
     .tabs.is-ready .tab-indicator,
+    .user-menu-chevron,
+    .collapsible-chevron,
     .btn {
         transition-property: background-color, border-color, color, box-shadow;
     }

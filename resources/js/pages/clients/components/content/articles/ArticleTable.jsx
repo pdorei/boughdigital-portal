@@ -22,13 +22,12 @@ export default function ArticleTable({ articles, articleUrl, onDelete }) {
     return (
         <Table
             columns={[
-                { key: 'title', label: 'Title', render: (article) => <a className="client-link" href={articleUrl(article.id)}>{article.title}</a> },
-                { key: 'keyword', label: 'Primary keyword', render: (article) => article.primary_keyword || <span className="table-muted">—</span> },
+                { key: 'title', label: 'Title', render: (article) => <><a className="client-link" href={articleUrl(article.id)}>{article.title}</a>{article.primary_keyword ? <span className="cell-sub">{article.primary_keyword}</span> : null}</> },
                 { key: 'pillar', label: 'Pillar', render: (article) => <PillarName pillar={article.pillar} /> },
                 { key: 'writer', label: 'Writer', render: (article) => article.writer?.name || <span className="table-muted">Unassigned</span> },
                 { key: 'status', label: 'Status', render: (article) => <Badge status={article.status}>{optionLabel(options.article_statuses, article.status)}</Badge> },
                 { key: 'words', label: 'Words', render: (article) => (article.word_count ? formatNumber(article.word_count) : <span className="table-muted">—</span>) },
-                { key: 'published', label: 'Published', render: (article) => formatDate(article.published_at, '—') },
+                { key: 'published', label: 'Published', cellClassName: 'cell-nowrap', render: (article) => formatDate(article.published_at, '—') },
                 { key: 'score', label: 'Latest score', render: (article) => <LatestScores ai={article.latest_ai_score} human={article.latest_human_score} compact /> },
                 {
                     key: 'actions',

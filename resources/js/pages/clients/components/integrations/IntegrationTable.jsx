@@ -12,16 +12,16 @@ export default function IntegrationTable({ integrations, onEdit, onDisconnect, o
     const { options } = useWorkspace();
 
     return (
-        <Table
+        <Table wide
             columns={[
                 {
                     key: 'name',
                     label: 'Integration',
                     render: (integration) => (
-                        <span className="grid">
+                        <>
                             <strong>{integration.display_name}</strong>
-                            {integration.name ? <span className="table-muted">{integration.provider_label}</span> : null}
-                        </span>
+                            {integration.name ? <span className="cell-sub">{integration.provider_label}</span> : null}
+                        </>
                     ),
                 },
                 { key: 'auth', label: 'Authentication', render: (integration) => integration.auth_type_label },
@@ -37,7 +37,7 @@ export default function IntegrationTable({ integrations, onEdit, onDisconnect, o
                         ? `${integration.auth_type_label} configured`
                         : <span className="table-muted">Not configured</span>),
                 },
-                { key: 'connected_at', label: 'Connected', render: (integration) => formatDateTime(integration.connected_at, '—') },
+                { key: 'connected_at', label: 'Connected', cellClassName: 'cell-nowrap', render: (integration) => formatDateTime(integration.connected_at, '—') },
                 {
                     key: 'actions',
                     label: 'Actions',
@@ -46,7 +46,7 @@ export default function IntegrationTable({ integrations, onEdit, onDisconnect, o
                             label={`Open actions for ${integration.display_name}`}
                             actions={[
                                 integration.can?.update ? { label: 'Edit', icon: Pencil, onClick: () => onEdit(integration) } : null,
-                                integration.can?.update && integration.credential_configured ? {
+                                integration.can?.disconnect && integration.credential_configured ? {
                                     label: 'Disconnect',
                                     icon: Unplug,
                                     confirm: {

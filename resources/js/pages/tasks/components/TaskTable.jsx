@@ -17,7 +17,7 @@ export default function TaskTable({ tasks, base, showClient = true, emptyCopy = 
     }
 
     return (
-        <Table
+        <Table wide
             columns={[
                 { key: 'title', label: 'Task', render: (task) => <button type="button" className="client-link link-button" onClick={() => onView(task)}>{task.title}</button> },
                 ...(showClient ? [{
@@ -41,7 +41,7 @@ export default function TaskTable({ tasks, base, showClient = true, emptyCopy = 
                     ) : <Badge status={task.status}>{optionLabel(options.task_statuses, task.status)}</Badge>),
                 },
                 { key: 'priority', label: 'Priority', render: (task) => <Badge status={task.priority}>{optionLabel(options.task_priorities, task.priority)}</Badge> },
-                { key: 'due_date', label: 'Due', render: (task) => formatDate(task.due_date, 'No due date') },
+                { key: 'due_date', label: 'Due', cellClassName: 'cell-nowrap', render: (task) => formatDate(task.due_date, 'No due date') },
                 {
                     key: 'actions',
                     label: 'Actions',

@@ -54,6 +54,11 @@ export function markUpworkProposalSent(id, connectsSpent = null) {
     return request(`${BASE}/proposals/${id}/sent`, jsonBody('POST', { connects_spent: connectsSpent }));
 }
 
+// After an unknown send outcome: the person checked Upwork and records what happened.
+export function resolveUpworkSubmission(id, sent, connectsSpent = null) {
+    return request(`${BASE}/proposals/${id}/resolve-submission`, jsonBody('POST', { sent, connects_spent: sent ? connectsSpent : null }));
+}
+
 // Apply step 1: the server checks every gate and returns a single-use token; nothing is sent.
 export function requestUpworkApplyToken(id) {
     return request(`${BASE}/proposals/${id}/apply-token`, { method: 'POST' });
@@ -90,4 +95,40 @@ export function startUpworkCheck({ categoryId = null, compare = false } = {}) {
 
 export function getUpworkCheck(id) {
     return request(`${BASE}/checks/${id}`);
+}
+
+export function getUpworkProfile() {
+    return request(`${BASE}/profile`);
+}
+
+export function updateUpworkProfile(data) {
+    return request(`${BASE}/profile`, jsonBody('PATCH', data));
+}
+
+function sampleFormData(data, file) {
+    const body = new FormData();
+    ['title', 'format', 'url', 'result'].forEach((key) => body.append(key, data[key] ?? ''));
+    body.append('client_safe', data.client_safe ? '1' : '0');
+    // An empty value (sent as null) clears the tags; otherwise one entry per tag.
+    if ((data.tags || []).length) {
+        data.tags.forEach((tag) => body.append('tags[]', tag));
+    } else {
+        body.append('tags', '');
+    }
+    if (file) body.append('file', file);
+
+    return body;
+}
+
+export function createUpworkSample(data, file = null) {
+    return request(`${BASE}/samples`, { method: 'POST', body: sampleFormData(data, file) });
+}
+
+// POST (multipart) so a replacement file can be sent with the details.
+export function updateUpworkSample(id, data, file = null) {
+    return request(`${BASE}/samples/${id}`, { method: 'POST', body: sampleFormData(data, file) });
+}
+
+export function deleteUpworkSample(id) {
+    return request(`${BASE}/samples/${id}`, { method: 'DELETE' });
 }

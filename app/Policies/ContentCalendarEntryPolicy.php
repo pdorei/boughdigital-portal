@@ -13,26 +13,26 @@ class ContentCalendarEntryPolicy
 
     public function viewAny(User $user, Client $client): bool
     {
-        return $this->canViewClient($user, $client);
+        return $user->hasPermission('delivery.calendar.view', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function view(User $user, ContentCalendarEntry $entry): bool
     {
-        return $this->canViewClient($user, $entry->client);
+        return $user->hasPermission('delivery.calendar.view', $entry->client->workspace_id) && $user->canAccessClient($entry->client->id, $entry->client->workspace_id);
     }
 
     public function create(User $user, Client $client): bool
     {
-        return $this->canManageClient($user, $client);
+        return $user->hasPermission('delivery.calendar.create', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function update(User $user, ContentCalendarEntry $entry): bool
     {
-        return $this->canManageClient($user, $entry->client);
+        return $user->hasPermission('delivery.calendar.update', $entry->client->workspace_id) && $user->canAccessClient($entry->client->id, $entry->client->workspace_id);
     }
 
     public function delete(User $user, ContentCalendarEntry $entry): bool
     {
-        return $this->canDeleteFromClient($user, $entry->client);
+        return $user->hasPermission('delivery.calendar.delete', $entry->client->workspace_id) && $user->canAccessClient($entry->client->id, $entry->client->workspace_id);
     }
 }

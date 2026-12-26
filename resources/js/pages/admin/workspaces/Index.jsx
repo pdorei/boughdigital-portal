@@ -12,6 +12,7 @@ import SearchInput from '@/components/forms/SearchInput';
 import Select from '@/components/forms/Select';
 import PageHeader from '@/components/layout/PageHeader';
 import { activateWorkspace, deactivateWorkspace, getWorkspaces } from '@/api/workspaces';
+import { platformStats } from '@/pages/admin/components/platformStats';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import WorkspaceTable from '@/pages/admin/workspaces/components/WorkspaceTable';
@@ -41,12 +42,12 @@ export default function WorkspaceIndex() {
         <div className="page-stack">
             <PageHeader
                 eyebrow="Super Admin"
-                title="Workspaces"
+                title="Workspaces" count={list.meta?.total}
                 description="Create, review and activate workspace environments across the platform."
                 action={<Button icon={Plus} variant="accent" href="/admin/workspaces/create">Add workspace</Button>}
             />
-            <StatsGrid stats={pageData.stats || []} />
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <StatsGrid featured stats={platformStats(pageData.stats || [])} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search workspaces" />
                 <Select label="Status" value={list.filters.status} onChange={(event) => list.setFilter('status', event.target.value)} options={STATUS_OPTIONS} />

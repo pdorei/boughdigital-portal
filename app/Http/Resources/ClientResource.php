@@ -11,7 +11,7 @@ class ClientResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return [
+        $data = [
             'id' => $this->id,
             'workspace_id' => $this->workspace_id,
             'name' => $this->name,
@@ -29,5 +29,13 @@ class ClientResource extends JsonResource
                 'delete' => $request->user()->can('delete', $this->resource),
             ]),
         ];
+        if (! $request->user()?->hasPermission('operations.tasks.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['tasks_count'],$data['open_tasks_count']);
+        }
+        if (! $request->user()?->hasPermission('operations.documents.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['documents_count']);
+        }
+
+        return $data;
     }
 }

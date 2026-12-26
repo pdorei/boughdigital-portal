@@ -46,10 +46,12 @@ export default function ClientForm({ client = {}, base }) {
     return (
         <form className="form-stack" onSubmit={handleSubmit}>
             {formError ? <ErrorState title="Could not save client" copy={formError} /> : null}
-            <Input icon={User} name="name" label="Client name" defaultValue={client.name || ''} error={errors.name?.[0]} required />
-            <Input icon={Link2} name="slug" label="URL slug (optional)" defaultValue={client.slug || ''} error={errors.slug?.[0]} placeholder="Generated from the name" />
-            <Input icon={Globe2} name="website_url" type="url" label="Website URL" defaultValue={client.website_url || ''} error={errors.website_url?.[0]} />
-            <Select name="status" label="Status" defaultValue={client.status || 'active'} options={options.client_statuses || []} error={errors.status?.[0]} />
+            <div className="form-row">
+                <Input icon={User} name="name" label="Client name" defaultValue={client.name || ''} error={errors.name?.[0]} required />
+                <Input icon={Link2} name="slug" label="URL slug (optional)" defaultValue={client.slug || ''} error={errors.slug?.[0]} placeholder="Generated from the name" />
+                <Input icon={Globe2} name="website_url" type="url" label="Website URL" defaultValue={client.website_url || ''} error={errors.website_url?.[0]} />
+                <Select name="status" label="Status" defaultValue={client.status || 'active'} options={options.client_statuses || []} error={errors.status?.[0]} />
+            </div>
             <div className="inline-actions">
                 <Button icon={Save} type="submit" loading={submitting}>Save client</Button>
                 <Button icon={X} variant="secondary" href={isEditing ? `${base}/clients/${client.slug}` : `${base}/clients`}>Cancel</Button>

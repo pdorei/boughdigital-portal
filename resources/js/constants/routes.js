@@ -19,18 +19,19 @@ import {
     Tags,
     SlidersHorizontal,
     ShieldCheck,
+    UserRound,
     Users,
 } from 'lucide-react';
 
 // `ability` hides links the user cannot open; the routes are authorized server-side.
 export const WORKSPACE_NAV_ITEMS = [
     { slug: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { slug: 'clients', label: 'Clients', icon: BriefcaseBusiness, active: ['clients', 'client-detail', 'client-create', 'client-edit'] },
-    { slug: 'tasks', label: 'Tasks', icon: CheckCircle2 },
-    { slug: 'documents', label: 'Documents', icon: ClipboardList },
+    { slug: 'clients', ability: 'workspace.clients.view', label: 'Clients', icon: BriefcaseBusiness, active: ['clients', 'client-detail', 'client-create', 'client-edit'] },
+    { slug: 'tasks', ability: 'operations.tasks.view', label: 'Tasks', icon: CheckCircle2 },
+    { slug: 'documents', ability: 'operations.documents.view', label: 'Documents', icon: ClipboardList },
     { slug: 'team', label: 'Team', icon: Users, ability: 'team.manage', active: ['team', 'team-create', 'team-show', 'team-edit'] },
     { slug: 'activity', label: 'Activity', icon: Activity, ability: 'activity.view' },
-    { slug: 'settings', label: 'Settings', icon: Settings },
+    { slug: 'settings', ability: 'workspace.settings.view', label: 'Settings', icon: Settings },
     { type: 'section', label: 'Coming later' },
     { slug: 'content', label: 'Content', icon: FileText },
     { slug: 'seo', label: 'SEO', icon: ShieldCheck },
@@ -56,11 +57,13 @@ export const ADMIN_NAV_ITEMS = [
     { slug: 'upwork/proposals', label: 'Proposals', icon: Send, ability: 'upwork.manage', active: ['upwork-proposals'], badge: 'upwork-proposals' },
     { slug: 'upwork/jobs', label: 'Jobs', icon: ListChecks, ability: 'upwork.manage', active: ['upwork-jobs'] },
     { slug: 'upwork/categories', label: 'Categories', icon: Tags, ability: 'upwork.manage', active: ['upwork-categories'] },
+    { slug: 'upwork/profile', label: 'Profile', icon: UserRound, ability: 'upwork.manage', active: ['upwork-profile'] },
     { slug: 'upwork/automation', label: 'Search settings', icon: Settings2, ability: 'settings.manage', active: ['upwork-automation'] },
     { type: 'section', label: 'Monitoring' },
     { slug: 'activity', label: 'Activity', icon: Activity },
     { type: 'section', label: 'Configuration' },
     { slug: 'settings', label: 'Settings', icon: SlidersHorizontal, ability: 'settings.manage' },
     { slug: 'system', label: 'System', icon: Settings },
+    { slug: 'roles', label: 'Roles & Permissions', icon: ShieldCheck, ability: 'roles.manage' },
     { slug: 'database', label: 'Database', icon: DatabaseZap, ability: 'database.manage' },
 ];

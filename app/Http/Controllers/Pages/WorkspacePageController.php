@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Enums\TaskStatus;
-use App\Enums\UserRole;
 use App\Http\Resources\ArticleResource;
 use App\Http\Resources\ClientResource;
 use App\Http\Resources\UserResource;
@@ -15,6 +14,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Clients\ClientService;
 use App\Services\Content\ArticleService;
+use App\Services\Content\ArticleWorkflow;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -26,24 +26,41 @@ class WorkspacePageController extends PortalPageController
 
     public function __construct(private TenantContext $tenant, private ClientService $clients, private ArticleService $articles) {}
 
+    private function directory(Request $request, ?string $slug = null): View
+    {
+        return $this->page('client-directory', [
+            'clients' => $this->clients->directory($this->tenant->workspace(), $request->user(), slug: $slug),
+        ]);
+    }
+
     public function dashboard(Request $request): View
     {
+        if ($request->attributes->get('client_directory')) {
+            return $this->directory($request);
+        }
+        if ($request->attributes->get('workspace_landing')) {
+            return $this->page('workspace-landing');
+        }
         $workspace = $this->tenant->workspace();
         $user = $request->user();
 
         return $this->page('dashboard', [
             'stats' => [
-                'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user)->count(),
-                'open_tasks' => Task::query()->whereBelongsTo($workspace)->visibleTo($user)->where('status', '!=', TaskStatus::Completed)->count(),
-                'my_open_tasks' => Task::query()->whereBelongsTo($workspace)->where('assigned_to', $user->id)->where('status', '!=', TaskStatus::Completed)->count(),
-                'documents' => ClientDocument::query()->whereBelongsTo($workspace)->visibleTo($user)->count(),
+                'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->count(),
+                'open_tasks' => Task::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->where('status', '!=', TaskStatus::Completed)->count(),
+                'my_open_tasks' => Task::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->where('assigned_to', $user->id)->where('status', '!=', TaskStatus::Completed)->count(),
+                'documents' => ClientDocument::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->count(),
             ],
         ]);
     }
 
-    public function clients(): View
+    public function clients(Request $request): View
     {
-        return $this->page('clients');
+        if (! $request->attributes->get('client_directory')) {
+            $this->authorize('viewAny', [Client::class, $this->tenant->workspace()]);
+        }
+
+        return $request->attributes->get('client_directory') ? $this->directory($request) : $this->page('clients');
     }
 
     public function createClient(): View
@@ -55,6 +72,9 @@ class WorkspacePageController extends PortalPageController
 
     public function showClient(Request $request, string $workspace, string $client): View
     {
+        if ($request->attributes->get('client_directory')) {
+            return $this->directory($request, $client);
+        }
         $client = $this->clients->findBySlug($this->tenant->workspace(), $client);
         $this->authorize('view', $client);
 
@@ -66,8 +86,8 @@ class WorkspacePageController extends PortalPageController
 
         return $this->page('client-detail', [
             'client' => (new ClientResource($client))->resolve($request),
-            'team' => $client->members()->where('is_active', true)->where('role', '!=', UserRole::SuperAdmin)->orderBy('name')->get(['users.id', 'name', 'role'])
-                ->map(fn (User $member) => ['id' => $member->id, 'name' => $member->name, 'role' => $member->role->label()]),
+            'team' => $client->members()->wherePivot('workspace_id', $client->workspace_id)->activeIn($this->tenant->workspace())->orderBy('name')->get(['users.id', 'name'])
+                ->map(fn (User $member) => ['id' => $member->id, 'name' => $member->name, 'role' => $member->membershipFor($client->workspace_id)->role->label()]),
             'form_options' => $this->taskFormOptions($request->user()),
             'writers' => $this->writerOptions($client),
             'can' => ['create_article' => $request->user()->can('create', [Article::class, $client])],
@@ -80,7 +100,7 @@ class WorkspacePageController extends PortalPageController
         $this->authorize('create', [Article::class, $client]);
 
         // Starting from a calendar entry prefills the form and links the result to it.
-        $entry = $request->filled('calendar_entry')
+        $entry = $request->user()->hasPermission('delivery.calendar.update', $client->workspace_id) && $request->filled('calendar_entry')
             ? $client->calendarEntries()->whereNull('article_id')->find($request->integer('calendar_entry'))
             : null;
 
@@ -110,11 +130,15 @@ class WorkspacePageController extends PortalPageController
 
     public function tasks(Request $request): View
     {
+        abort_unless($request->user()->hasPermission('operations.tasks.view', $this->tenant->workspace()), 403);
+
         return $this->page('tasks', ['form_options' => $this->taskFormOptions($request->user())]);
     }
 
     public function documents(Request $request): View
     {
+        abort_unless($request->user()->hasPermission('operations.documents.view', $this->tenant->workspace()), 403);
+
         return $this->page('documents', ['form_options' => $this->taskFormOptions($request->user())]);
     }
 
@@ -152,6 +176,8 @@ class WorkspacePageController extends PortalPageController
 
     public function settings(): View
     {
+        abort_unless(request()->user()->hasPermission('workspace.settings.view', $this->tenant->workspace()), 403);
+
         return $this->page('settings');
     }
 
@@ -171,11 +197,11 @@ class WorkspacePageController extends PortalPageController
     {
         $workspace = $this->tenant->workspace();
 
-        abort_unless((int) $member->workspace_id === (int) $workspace->id, 404);
+        abort_unless($member->membershipFor($workspace), 404);
         $this->authorize($ability, $member);
 
         return $this->page($page, [
-            'selected_user' => (new UserResource($member->load(['workspace', 'clientAccess'])))->resolve($request),
+            'selected_user' => (new UserResource($member))->resolve($request),
             'form_clients' => $this->clientOptions($workspace),
         ]);
     }
@@ -197,7 +223,8 @@ class WorkspacePageController extends PortalPageController
         return [
             'client' => $client->only(['id', 'name', 'slug']),
             'writers' => $this->writerOptions($client),
-            'pillars' => $client->contentPillars()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'active'])
+            'article_status_choices' => ArticleWorkflow::statuses($request->user(), $client->workspace_id, null),
+            'pillars' => ! $request->user()->hasPermission('delivery.pillars.view', $client->workspace_id) ? [] : $client->contentPillars()->orderBy('sort_order')->orderBy('name')->get(['id', 'name', 'active'])
                 ->map(fn ($pillar) => ['value' => $pillar->id, 'label' => $pillar->name, 'active' => $pillar->active]),
         ];
     }
@@ -222,9 +249,9 @@ class WorkspacePageController extends PortalPageController
         $workspace = $this->tenant->workspace();
 
         return [
-            'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user)->orderBy('name')->get(['id', 'name'])
+            'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Client $client) => ['value' => $client->id, 'label' => $client->name]),
-            'assignees' => User::query()->whereBelongsTo($workspace)->where('is_active', true)->where('role', '!=', UserRole::SuperAdmin)
+            'assignees' => User::query()->activeIn($this->tenant->workspace())
                 ->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $member) => ['value' => $member->id, 'label' => $member->name]),
         ];

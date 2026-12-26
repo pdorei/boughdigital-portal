@@ -60,7 +60,7 @@ export default function CompetitorManager({ client }) {
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <div className="between-row">
                 <p className="section-copy">
                     {loading ? 'Loading competitors…' : `${competitors.length} of ${meta.limit} competitors`}

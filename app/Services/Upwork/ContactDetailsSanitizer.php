@@ -18,8 +18,10 @@ use Illuminate\Support\Str;
  *   even when they are also on the allowlist
  * - messaging handles ("Skype: rob.r", "WhatsApp +61 ...", "@handle")
  *
- * The result says what kinds of detail were removed so a flag can tell the
- * person reviewing the draft.
+ * The whole sentence around a removed detail is taken out, so no fragment
+ * such as "reach me on or at" is left behind. A paragraph that only held such
+ * sentences is removed. The result says what kinds of detail were removed so
+ * a flag can tell the person reviewing the draft.
  */
 class ContactDetailsSanitizer
 {
@@ -35,6 +37,9 @@ class ContactDetailsSanitizer
     private const HANDLE = '/(?<![\w@])@[A-Za-z0-9_]{3,}/';
 
     private const PHONE = '/(?<![\w])\+?\d[\d\s().-]{7,}\d(?![\w])/';
+
+    /** Stands in for a removed detail until its sentence is taken out (a private-use character). */
+    private const MARK = "\u{E000}";
 
     /**
      * @return array{text: string, removed: list<string>}
@@ -55,10 +60,14 @@ class ContactDetailsSanitizer
 
             $removed[] = 'phone number';
 
-            return '';
+            return self::MARK;
         }, $text) ?? $text;
 
-        return ['text' => $this->tidy($text), 'removed' => array_values(array_unique($removed))];
+        if ($removed === []) {
+            return ['text' => $text, 'removed' => []];
+        }
+
+        return ['text' => $this->tidy($this->dropMarkedSentences($text)), 'removed' => array_values(array_unique($removed))];
     }
 
     /**
@@ -68,7 +77,7 @@ class ContactDetailsSanitizer
      */
     public static function flag(string $where, array $removed): ?string
     {
-        return $removed === [] ? null : 'Removed from the '.$where.': '.implode(', ', $removed).'. Contact details are not allowed before a contract.';
+        return $removed === [] ? null : 'Removed from the '.$where.': '.implode(', ', $removed).' (the whole sentence was taken out). Contact details are not allowed before a contract; check the text still reads well.';
     }
 
     /**
@@ -79,7 +88,7 @@ class ContactDetailsSanitizer
         return preg_replace_callback($pattern, function () use ($label, &$removed): string {
             $removed[] = $label;
 
-            return '';
+            return self::MARK;
         }, $text) ?? $text;
     }
 
@@ -97,7 +106,8 @@ class ContactDetailsSanitizer
 
             $removed[] = $host !== null && $this->isOwn($host) ? 'our website' : 'link';
 
-            return '';
+            // Keep punctuation the link swallowed, so the sentence still ends where it did.
+            return self::MARK.substr($match[0], strlen(rtrim($match[0], '.,;:!?')));
         }, $text) ?? $text;
     }
 
@@ -133,6 +143,28 @@ class ContactDetailsSanitizer
         }
 
         return false;
+    }
+
+    /**
+     * Removes every sentence that held a removed detail. Lines (paragraph
+     * breaks) are kept; a line left empty is dropped.
+     */
+    private function dropMarkedSentences(string $text): string
+    {
+        $lines = array_map(function (string $line): ?string {
+            if (! str_contains($line, self::MARK)) {
+                return $line;
+            }
+
+            $sentences = preg_split('/(?<=[.!?])\s+(?=\S)/u', trim($line)) ?: [];
+            $kept = array_filter($sentences, fn (string $sentence) => ! str_contains($sentence, self::MARK));
+
+            return $kept === [] ? null : implode(' ', $kept);
+        }, preg_split('/\R/u', $text) ?: []);
+
+        $text = implode("\n", array_filter($lines, fn (?string $line) => $line !== null));
+
+        return preg_replace('/\n{3,}/', "\n\n", $text) ?? $text;
     }
 
     /**

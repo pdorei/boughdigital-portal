@@ -17,7 +17,7 @@ class ClientDocumentResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $downloadUrl = $this->isUpload()
+        $downloadUrl = $this->isUpload() && $request->user()?->can('download', $this->resource)
             ? route('workspace.api.documents.download', ['workspace' => $this->workspace->slug, 'document' => $this->id], absolute: false)
             : null;
 

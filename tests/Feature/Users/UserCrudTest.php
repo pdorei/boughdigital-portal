@@ -50,12 +50,6 @@ class UserCrudTest extends TestCase
             ->assertJsonPath('data.role', UserRole::Admin->value);
 
         $this->postJson("/admin/api/users/{$userId}/deactivate")
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('user');
-
-        User::factory()->create(['workspace_id' => $workspaceB->id, 'role' => UserRole::Admin]);
-
-        $this->postJson("/admin/api/users/{$userId}/deactivate")
             ->assertOk()
             ->assertJsonPath('data.is_active', false);
 
@@ -103,7 +97,7 @@ class UserCrudTest extends TestCase
             ->assertJsonFragment(['email' => $multiWorkspaceUser->email])
             ->assertJsonMissing(['email' => $writerB->email]);
 
-        // Membership is a single workspace_id; stray client-access rows in
+        // Membership requires a workspace_user row. Stray client-access rows in
         // another workspace do not make a user a member of it.
         $this->getJson("/admin/api/users?workspace_id={$workspaceB->id}")
             ->assertOk()

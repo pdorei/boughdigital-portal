@@ -1,8 +1,9 @@
 import React from 'react';
 
-export default function Card({ title, action = null, children, padded = false }) {
+/** `flat` is a titled section without its own frame, for use inside another card. */
+export default function Card({ title, action = null, children, padded = false, flat = false }) {
     return (
-        <section className="card">
+        <section className={flat ? 'card-flat' : 'card'}>
             {title || action ? (
                 <div className="card-head">
                     {title ? <h2 className="card-title">{title}</h2> : <span />}

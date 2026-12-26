@@ -93,6 +93,20 @@ class UpworkSettingsService
     }
 
     /**
+     * Replaces one stored section as a whole (no merge, no activity entry:
+     * the caller logs its own event). Other sections are kept.
+     *
+     * @param  array<string, mixed>  $value
+     */
+    public function replaceSection(string $section, array $value): void
+    {
+        $stored = $this->stored();
+        $stored[$section] = $value;
+
+        $this->write($stored);
+    }
+
+    /**
      * Updates the manually entered Connects balance (e.g. after a proposal is sent).
      */
     public function adjustConnectsBalance(int $spent): void
@@ -133,8 +147,9 @@ class UpworkSettingsService
                 // jobs always go to review (never auto-accepted).
                 'focus_any_budget' => true,
             ],
+            // The hourly floor is search.min_hourly_rate (or the category's
+            // own): one value for the search filter, hard rules and bids.
             'fit' => [
-                'min_hourly_rate' => 20,
                 'min_fixed_budget' => 1000,
                 'max_proposals' => 50,
                 'max_job_age_minutes' => 90,
@@ -155,6 +170,12 @@ class UpworkSettingsService
                 'send_delay_min_minutes' => 30,
                 'send_delay_max_minutes' => 90,
                 'proposal_expiry_minutes' => 180,
+            ],
+            // Upwork > Profile: what the proposal prompts know about me.
+            // won_proposals: up to 5 of {title, category (slug or null), text}.
+            'profile' => [
+                'summary' => '',
+                'won_proposals' => [],
             ],
             'prompts' => [
                 'fit_check' => $this->defaultFitPrompt(),
@@ -247,6 +268,16 @@ Category: {{category}}
 Guidance for this category: {{guidance}}
 My bid: {{bid}}
 Fit notes: {{fit_reason}}
+
+About me:
+{{profile}}
+
+Proposals of mine that won work (match their tone and structure, do not copy their wording):
+{{won_proposals}}
+
+Work samples I can mention by title (no links):
+{{samples}}
+
 Job:
 {{job}}
 TXT;
@@ -256,6 +287,15 @@ TXT;
     {
         return <<<'TXT'
 Answer the client's screening questions as me, Robert Reeve, an independent Australian freelancer (Expert Vetted, 99% Job Success). Write in the first person singular ("I", never "we" or "our team"). Keep each answer to 2 to 4 sentences, specific to the job, honest, with no contact details, no links, no em dashes and no promises of rankings or guaranteed results. If a question asks for something you cannot know (such as a portfolio link), say it can be shared in the Upwork chat.
+
+About me:
+{{profile}}
+
+Proposals of mine that won work (for tone only):
+{{won_proposals}}
+
+Work samples I can mention by title (no links):
+{{samples}}
 
 Job:
 {{job}}

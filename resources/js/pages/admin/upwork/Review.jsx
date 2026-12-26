@@ -14,7 +14,7 @@ import { usePaginatedList } from '@/hooks/usePaginatedList';
 import JobFacts from '@/pages/admin/upwork/components/JobFacts';
 
 export default function UpworkReview() {
-    const list = usePaginatedList(getUpworkJobs, { initialFilters: { status: 'review' }, perPage: 20 });
+    const list = usePaginatedList(getUpworkJobs, { initialFilters: { status: 'review' }, perPage: 20, keepRows: false });
     const [busy, setBusy] = useState(null);
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
@@ -40,7 +40,7 @@ export default function UpworkReview() {
         <div className="page-stack">
             <PageHeader
                 eyebrow="Upwork"
-                title="Review"
+                title="Review" count={list.meta?.total}
                 description="Borderline jobs, oldest first. Yes drafts a proposal for approval; No rejects the job (it stays in the history)."
             />
             <Toast message={message} />

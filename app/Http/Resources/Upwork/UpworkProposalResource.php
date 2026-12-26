@@ -16,12 +16,14 @@ class UpworkProposalResource extends JsonResource
     public function toArray(Request $request): array
     {
         $open = in_array($this->status, [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved], true);
+        $apply = app(UpworkApplyService::class);
+        $applyEnabled = $apply->enabled();
 
         return [
             'id' => $this->id,
             'status' => $this->status->value,
             'bid_type' => $this->bid_type->value,
-            // Upwork's job type (hourly or fixed); null when job details were not fetched.
+            // The job type Upwork confirmed in the job details (hourly or fixed); null when not confirmed.
             'proposal_type' => $this->proposal_type,
             // The public Upwork job link (used in the drawer and the Apply confirm modal).
             'client_url' => $this->relationLoaded('job') ? $this->job?->url : null,
@@ -39,15 +41,24 @@ class UpworkProposalResource extends JsonResource
             'rejection_reason' => $this->rejection_reason,
             'upwork_proposal_id' => $this->upwork_proposal_id,
             'submission_error' => $this->submission_error,
+            'submission_checked_at' => $this->submission_checked_at?->toISOString(),
+            'submission_checked_by' => $this->whenLoaded('checker', fn () => $this->checker?->only(['id', 'name'])),
+            // Why Send to Upwork is not possible for this proposal (status, bid,
+            // job type, changed since approval); null when it can be tried.
+            'apply_blocked_reason' => $applyEnabled && $this->status === UpworkProposalStatus::Approved ? $apply->proposalBlockedReason($this->resource) : null,
+            // Client-safe samples offered to Claude for this draft, to attach in Upwork.
+            'samples' => $this->whenLoaded('samples', fn () => UpworkSampleResource::collection($this->samples)),
             'created_at' => $this->created_at?->toISOString(),
             'job' => $this->whenLoaded('job', fn () => new UpworkJobResource($this->job)),
             'can' => [
                 'edit' => $open,
-                'approve' => $this->status === UpworkProposalStatus::Pending,
+                'approve' => $this->status === UpworkProposalStatus::Pending || $this->resource->needsReapproval(),
                 'reject' => $open,
                 'send' => $this->status === UpworkProposalStatus::Approved,
                 // A hint for showing the Apply button; the server checks every gate again.
-                'apply' => $this->status === UpworkProposalStatus::Approved && app(UpworkApplyService::class)->enabled(),
+                'apply' => $this->status === UpworkProposalStatus::Approved && $applyEnabled,
+                // "It was sent" / "It wasn't sent" after an unknown outcome.
+                'resolve' => $this->status === UpworkProposalStatus::SubmissionUnknown,
             ],
         ];
     }

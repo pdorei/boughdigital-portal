@@ -11,7 +11,7 @@ class ContentCalendarEntryResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return [
+        $data = [
             'id' => $this->id,
             'client_id' => $this->client_id,
             'title' => $this->title,
@@ -40,5 +40,13 @@ class ContentCalendarEntryResource extends JsonResource
                 'delete' => $request->user()->can('delete', $this->resource),
             ]),
         ];
+        if (! $request->user()?->hasPermission('delivery.articles.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['article'],$data['article_id']);
+        }
+        if (! $request->user()?->hasPermission('delivery.pillars.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['pillar'],$data['content_pillar_id']);
+        }
+
+        return $data;
     }
 }

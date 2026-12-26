@@ -1,20 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
+import WorkspaceAvatar from '@/components/ui/WorkspaceAvatar';
 
-export function BrandMark({ src = null }) {
-    const [failed, setFailed] = useState(false);
-    const imageSrc = failed ? null : src;
-
-    return (
-        <span className="brand-mark" aria-hidden="true">
-            {imageSrc ? <img src={imageSrc} alt="" onError={() => setFailed(true)} /> : 'B'}
-        </span>
-    );
+/** The Bough Digital product mark. Workspaces use WorkspaceAvatar. */
+export function BrandMark() {
+    return <span className="brand-mark" aria-hidden="true">B</span>;
 }
 
 export function BrandLockup({ workspace, section }) {
     return (
         <div className="brand-lockup">
-            <BrandMark src={workspace?.logo_url} />
+            {workspace && section !== 'admin'
+                ? <WorkspaceAvatar id={workspace.id} name={workspace.name} logoUrl={workspace.logo_url} size={42} />
+                : <BrandMark />}
             <div className="min-w-0">
                 <div className="brand-name">{section === 'admin' ? 'Bough Digital' : workspace?.name || 'Bough Digital'}</div>
                 <div className="brand-subtitle">{section === 'admin' ? 'Platform admin' : 'Workspace portal'}</div>

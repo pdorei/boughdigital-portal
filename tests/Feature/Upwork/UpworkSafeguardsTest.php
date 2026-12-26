@@ -40,7 +40,7 @@ class UpworkSafeguardsTest extends TestCase
     {
         return UpworkJob::query()->create([
             'upwork_job_id' => '~01san', 'title' => 'SEO writer', 'description' => 'Long-form articles.', 'url' => 'https://www.upwork.com/jobs/~01san',
-            'track' => 'content', 'job_type' => 'hourly', 'hourly_min' => 30, 'hourly_max' => 50, 'proposals_count' => 5,
+            'track' => 'content', 'job_type' => 'hourly', 'contract_type' => 'hourly', 'hourly_min' => 30, 'hourly_max' => 50, 'proposals_count' => 5,
             'client_payment_verified' => true, 'details_fetched_at' => now(), 'posted_at' => now()->subMinutes(10), 'first_seen_at' => now(),
             'status' => UpworkJobStatus::Accepted,
         ]);

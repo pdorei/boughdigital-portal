@@ -256,7 +256,8 @@ class UpworkCategoriesTest extends TestCase
         $result = app(UpworkHardRules::class)->evaluate($this->job(['hourly_min' => 10, 'hourly_max' => 18, 'client_country' => 'Australia']), $settings['fit'], $settings['search']);
 
         $this->assertTrue($result->skips());
-        $this->assertStringContainsString('$20', $result->skipReason);
+        // One hourly floor: the search minimum ($25 by default).
+        $this->assertStringContainsString('$25', $result->skipReason);
     }
 
     public function test_the_client_rating_rule_needs_a_low_rating_and_enough_reviews(): void

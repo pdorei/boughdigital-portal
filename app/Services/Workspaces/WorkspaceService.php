@@ -11,6 +11,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class WorkspaceService
@@ -49,6 +50,14 @@ class WorkspaceService
                 'is_active' => $data['is_active'] ?? true,
             ]);
 
+            if (! empty($data['initial_admin_id'])) {
+                $admin = User::lockForUpdate()->find($data['initial_admin_id']);
+                if (! $admin?->is_active || $admin->isSuperAdmin()) {
+                    throw ValidationException::withMessages(['initial_admin_id' => 'Select an active non-platform account.']);
+                }
+                $admin->memberships()->create(['workspace_id' => $workspace->id, 'role' => 'admin', 'is_active' => true]);
+                $this->activity->log(ActivityEvent::WorkspaceMemberAdded, $workspace, $user, $admin, ['to' => 'admin', 'active_after' => true], $source);
+            }
             $this->activity->log(ActivityEvent::WorkspaceCreated, $workspace, $user, $workspace, $workspace->only(self::AUDITED_FIELDS), $source);
 
             if (($data['logo'] ?? null) instanceof UploadedFile) {
@@ -60,6 +69,19 @@ class WorkspaceService
     }
 
     public function update(Workspace $workspace, User $user, array $data, string $source = 'portal'): Workspace
+    {
+        if (array_key_exists('is_active', $data)) {
+            return DB::transaction(function () use ($workspace, $user, $data, $source) {
+                $locked = Workspace::lockForUpdate()->findOrFail($workspace->id);
+
+                return $this->applyUpdate($locked, $user, $data, $source);
+            });
+        }
+
+        return $this->applyUpdate($workspace, $user, $data, $source);
+    }
+
+    private function applyUpdate(Workspace $workspace, User $user, array $data, string $source): Workspace
     {
         $before = $workspace->only(self::AUDITED_FIELDS);
 

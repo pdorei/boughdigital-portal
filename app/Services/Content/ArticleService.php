@@ -43,6 +43,9 @@ class ArticleService
      */
     public function list(Client $client, User $user, array $filters = []): LengthAwarePaginator
     {
+        if (! empty($filters['pillar'])) {
+            abort_unless($user->hasPermission('delivery.pillars.view', $client->workspace_id), 403);
+        }
         $search = trim((string) ($filters['search'] ?? ''));
         $status = ArticleStatus::tryFrom((string) ($filters['status'] ?? ''));
         $writer = ($filters['writer'] ?? null) === 'me' ? $user->id : ($filters['writer'] ?? null);
@@ -72,6 +75,8 @@ class ArticleService
 
     public function create(Client $client, User $user, array $data, string $source = 'portal'): Article
     {
+        abort_unless($user->can('create', [Article::class, $client]), 403);
+        ArticleWorkflow::authorize($user, $client->workspace_id, $data);
         $attributes = $this->prepare($client, $data);
         $entryId = $this->calendarEntryId($client, $data['calendar_entry_id'] ?? null);
 
@@ -96,16 +101,21 @@ class ArticleService
 
     public function update(Article $article, User $user, array $data, string $source = 'portal'): Article
     {
-        $article->fill($this->prepare($article->client, $data, $article));
-        $changed = array_keys($article->getDirty());
-        $article->save();
+        return DB::transaction(function () use ($article, $user, $data, $source) {
+            $article = Article::where('client_id', $article->client_id)->lockForUpdate()->findOrFail($article->id);
+            abort_unless($user->can('update', $article), 403);
+            ArticleWorkflow::authorize($user, $article->workspace_id, $data, $article);
+            $article->fill($this->prepare($article->client, $data, $article));
+            $changed = array_keys($article->getDirty());
+            $article->save();
 
-        if ($changed !== []) {
-            // Field names only: article text is not copied into the audit trail.
-            $this->log(ActivityEvent::ArticleUpdated, $article, $user, $source, ['fields' => $changed]);
-        }
+            if ($changed !== []) {
+                // Field names only: article text is not copied into the audit trail.
+                $this->log(ActivityEvent::ArticleUpdated, $article, $user, $source, ['fields' => $changed]);
+            }
 
-        return $this->findForClient($article->client, $article->id);
+            return $this->findForClient($article->client, $article->id);
+        });
     }
 
     /**
@@ -133,6 +143,7 @@ class ArticleService
 
     public function addScore(Article $article, User $user, array $data, string $source = 'portal'): ArticleScore
     {
+        abort_unless($user->can('score', $article), 403);
         $categories = collect(ArticleScoreCategory::cases())
             ->mapWithKeys(fn (ArticleScoreCategory $category) => [$category->value => $data['category_scores'][$category->value] ?? null])
             ->filter(fn ($score) => $score !== null)
@@ -187,7 +198,7 @@ class ArticleService
         $status = $attributes['status'] ?? $article?->status?->value;
         $publishedAt = array_key_exists('published_at', $attributes) ? $attributes['published_at'] : $article?->published_at;
 
-        if ($status === ArticleStatus::Published->value && blank($publishedAt)) {
+        if ($status === ArticleStatus::Published->value && blank($publishedAt) && ($article?->status !== ArticleStatus::Published || array_key_exists('published_at', $attributes))) {
             $attributes['published_at'] = now();
         }
 

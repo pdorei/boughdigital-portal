@@ -5,6 +5,7 @@ import Button from '@/components/ui/Button';
 /**
  * Logo/image picker with a preview. Submits the file as `name` and a
  * `removeName` flag ("1") when the current image should be removed.
+ * `renderPreview(url)` replaces the preview, including its empty state.
  */
 export default function ImageUpload({
     name = 'logo',
@@ -12,6 +13,7 @@ export default function ImageUpload({
     currentUrl = null,
     currentLabel = 'Current logo',
     emptyLabel = 'No logo uploaded',
+    renderPreview = null,
     error,
 }) {
     const [preview, setPreview] = useState(currentUrl);
@@ -45,7 +47,9 @@ export default function ImageUpload({
     return (
         <div className="logo-upload">
             <div className="logo-preview">
-                {preview ? <img src={preview} alt="" /> : <span className="logo-placeholder"><Image size={18} /></span>}
+                {renderPreview ? renderPreview(preview) : preview
+                    ? <img src={preview} alt="" />
+                    : <span className="logo-placeholder"><Image size={18} /></span>}
                 <span>{label}</span>
             </div>
             <div className="inline-actions">

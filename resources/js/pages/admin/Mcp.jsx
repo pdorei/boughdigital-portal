@@ -26,10 +26,18 @@ export default function AdminMcp() {
             ]}
             columns={[
                 { key: 'workspace', label: 'Workspace', render: (row) => row.workspace?.name || 'Workspace' },
-                { key: 'status', label: 'MCP Status', render: (row) => <Badge status={row.status}>{row.status}</Badge> },
-                { key: 'tools', label: 'Available Tools', render: (row) => row.tools.length },
-                { key: 'tool_names', label: 'Enabled Tools', render: (row) => row.tools.join(', ') },
-                { key: 'last_activity', label: 'Last Activity', render: (row) => formatDateTime(row.last_activity, 'No activity') },
+                { key: 'status', label: 'MCP status', render: (row) => <Badge status={row.status}>{row.status}</Badge> },
+                {
+                    key: 'tools',
+                    label: 'Available tools',
+                    render: (row) => (row.tools.length ? (
+                        <details>
+                            <summary>{row.tools.length} tools</summary>
+                            <span className="cell-sub">{row.tools.join(', ')}</span>
+                        </details>
+                    ) : 'None'),
+                },
+                { key: 'last_activity', label: 'Last activity', cellClassName: 'cell-nowrap', render: (row) => formatDateTime(row.last_activity, 'No activity') },
                 { key: 'errors_count', label: 'Errors', render: (row) => row.errors_count || 0 },
             ]}
         />

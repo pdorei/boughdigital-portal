@@ -1,9 +1,10 @@
 import React from 'react';
-import { CalendarDays, Clock3, Save } from 'lucide-react';
+import { Save } from 'lucide-react';
 import Select from '@/components/forms/Select';
 import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
+import DetailList from '@/components/ui/DetailList';
 import Toast from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -67,22 +68,11 @@ export default function SettingsIndex({ base }) {
                     </form>
                 </Card>
                 <Card title="Effective Workspace Time" padded>
-                    <div className="system-preview">
-                        <div className="preview-row">
-                            <Clock3 size={19} />
-                            <div>
-                                <span>Timezone</span>
-                                <strong>{workspaceBusinessDatePreferences.timezone || 'Australia/Sydney'}</strong>
-                            </div>
-                        </div>
-                        <div className="preview-row">
-                            <CalendarDays size={19} />
-                            <div>
-                                <span>Formats</span>
-                                <strong>{workspaceBusinessDatePreferences.date_format || 'd/m/Y'} / {workspaceBusinessDatePreferences.datetime_format || 'd/m/Y H:i'}</strong>
-                            </div>
-                        </div>
-                    </div>
+                    <DetailList single items={[
+                        { label: 'Timezone', value: workspaceBusinessDatePreferences.timezone || 'Australia/Sydney' },
+                        { label: 'Date', value: workspaceBusinessDatePreferences.date_format || 'd/m/Y' },
+                        { label: 'Date and time', value: workspaceBusinessDatePreferences.datetime_format || 'd/m/Y H:i' },
+                    ]} />
                 </Card>
             </div>
         </div>

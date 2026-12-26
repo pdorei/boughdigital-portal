@@ -45,12 +45,12 @@ export default function AdminUsersIndex() {
 
     return (
         <div className="page-stack">
-            <PageHeader eyebrow="Super Admin" title="Users" description="Platform and workspace accounts across every workspace." action={<Button icon={Plus} variant="accent" href="/admin/users/create">Add user</Button>} />
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <PageHeader eyebrow="Super Admin" title="Users" count={list.meta?.total} description="Platform and workspace accounts across every workspace." action={<Button icon={Plus} variant="accent" href="/admin/users/create">Add user</Button>} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search by name or email" />
                 <Select label="Workspace" value={list.filters.workspace_id} onChange={(event) => list.setFilter('workspace_id', event.target.value)} options={workspaceOptions} />
-                <Select label="Role" value={list.filters.role} onChange={(event) => list.setFilter('role', event.target.value)} options={[{ value: '', label: 'All roles' }, ...(options.roles || [])]} />
+                <Select label="Role" value={list.filters.role} onChange={(event) => list.setFilter('role', event.target.value)} options={[{ value: '', label: 'All roles' }, ...(options.role_filters || [])]} />
                 <Select label="Status" value={list.filters.status} onChange={(event) => list.setFilter('status', event.target.value)} options={STATUS_OPTIONS} />
             </FilterBar>
             {list.error ? <ErrorState title="Could not load users" copy={list.error} /> : null}

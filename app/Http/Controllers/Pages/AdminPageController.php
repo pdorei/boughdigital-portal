@@ -53,7 +53,7 @@ class AdminPageController extends PortalPageController
 
     public function createWorkspace(): View
     {
-        return $this->render('workspace-create', 'admin');
+        return $this->render('workspace-create', 'admin', ['initial_admins' => User::where('is_active', true)->where('role', '!=', 'super_admin')->orderBy('name')->get(['id', 'name', 'email'])->map(fn ($u) => ['value' => $u->id, 'label' => "$u->name ($u->email)"])]);
     }
 
     public function showWorkspace(Request $request, Workspace $workspace): View
@@ -154,7 +154,7 @@ class AdminPageController extends PortalPageController
             ...(new WorkspaceResource($workspace))->resolve($request),
             'documents_count' => $workspace->documents_count,
             'tasks_count' => $workspace->tasks_count,
-            'users' => $workspace->users->map(fn (User $user) => [...$user->only(['id', 'name', 'email', 'is_active']), 'role' => $user->role->value])->all(),
+            'users' => $workspace->users->map(fn (User $user) => [...$user->only(['id', 'name', 'email', 'is_active']), 'role' => $user->pivot->role, 'is_active' => $user->is_active && $user->pivot->is_active])->all(),
             'clients' => $workspace->clients->map(fn (Client $client) => [...$client->only(['id', 'name', 'slug']), 'status' => $client->status->value])->all(),
         ];
     }
@@ -162,8 +162,8 @@ class AdminPageController extends PortalPageController
     private function userFormData(?Request $request = null, ?User $user = null): array
     {
         return [
-            'selected_user' => $user ? (new UserResource($user->load(['workspace', 'clientAccess.workspace'])))->resolve($request) : null,
-            'form_workspaces' => Workspace::query()->orderBy('name')->get(['id', 'name', 'slug'])->toArray(),
+            'selected_user' => $user ? (new UserResource($user))->resolve($request) : null,
+            'form_workspaces' => Workspace::query()->orderBy('name')->get(['id', 'name', 'slug', 'is_active'])->toArray(),
             'form_clients' => Client::query()->orderBy('name')->get(['id', 'workspace_id', 'name', 'slug'])->toArray(),
         ];
     }

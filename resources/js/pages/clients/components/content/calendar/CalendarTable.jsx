@@ -44,13 +44,13 @@ export default function CalendarTable({ entries, actions, onView }) {
                     key: 'title',
                     label: 'Title',
                     render: (entry) => (
-                        <span className="grid">
+                        <>
                             <button type="button" className="client-link link-button" onClick={() => onView(entry)}>{entry.title}</button>
-                            {entry.target_keyword ? <span className="table-muted">{entry.target_keyword}</span> : null}
-                        </span>
+                            {entry.target_keyword ? <span className="cell-sub">{entry.target_keyword}</span> : null}
+                        </>
                     ),
                 },
-                { key: 'publish_date', label: 'Publish', render: (entry) => formatDate(entry.publish_date, 'Not scheduled') },
+                { key: 'publish_date', label: 'Publish', cellClassName: 'cell-nowrap', render: (entry) => formatDate(entry.publish_date, 'Not scheduled') },
                 { key: 'pillar', label: 'Pillar', render: (entry) => <PillarName pillar={entry.pillar} /> },
                 { key: 'writer', label: 'Writer', render: (entry) => entry.writer?.name || <span className="table-muted">Unassigned</span> },
                 { key: 'status', label: 'Status', render: (entry) => <Badge status={entry.status}>{optionLabel(options.content_calendar_statuses, entry.status)}</Badge> },

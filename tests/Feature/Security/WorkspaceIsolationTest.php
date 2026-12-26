@@ -9,7 +9,6 @@ use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class WorkspaceIsolationTest extends TestCase
@@ -89,7 +88,7 @@ class WorkspaceIsolationTest extends TestCase
         ]);
         $writer->clientAccess()->attach($clientA1->id, ['workspace_id' => $workspaceA->id]);
 
-        Sanctum::actingAs($writer);
+        $this->withToken($writer->createToken('mcp')->plainTextToken);
 
         $response = $this->postJson("/mcp/{$workspaceA->slug}", [
             'jsonrpc' => '2.0',
@@ -109,9 +108,8 @@ class WorkspaceIsolationTest extends TestCase
     public function test_mcp_rejects_missing_or_inactive_workspaces(): void
     {
         [$workspaceA, , $adminA] = $this->fixture();
+        $this->withToken($adminA->createToken('mcp')->plainTextToken);
         $workspaceA->forceFill(['is_active' => false])->save();
-
-        Sanctum::actingAs($adminA);
 
         $this->postJson("/mcp/{$workspaceA->slug}", [
             'jsonrpc' => '2.0',
@@ -130,7 +128,7 @@ class WorkspaceIsolationTest extends TestCase
     {
         [$workspaceA, , $adminA] = $this->fixture();
 
-        Sanctum::actingAs($adminA);
+        $this->withToken($adminA->createToken('mcp')->plainTextToken);
 
         $this->postJson("/{$workspaceA->slug}/mcp", [
             'jsonrpc' => '2.0',

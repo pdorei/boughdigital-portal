@@ -54,6 +54,7 @@ export default function UpworkOverview() {
         automation.claude_connected && automation.claude_budget_remaining_usd !== null && automation.claude_budget_remaining_usd <= 0 ? { tone: 'warning', text: 'The monthly Claude cap has been reached. Fit checks and drafts are paused.' } : null,
         automation.connects_blocked ? { tone: 'warning', text: `${automation.connects_blocked} New proposals are not being drafted.` } : null,
         automation.enabled_categories === 0 ? { tone: 'warning', text: 'No category is enabled, so there is nothing to search for.', href: '/admin/upwork/categories', link: 'Open Categories' } : null,
+        stats.unknown_proposals ? { tone: 'warning', text: `${stats.unknown_proposals} sent proposal(s) could not be confirmed by Upwork. Check them on Upwork and record whether they were sent.`, href: '/admin/upwork/proposals?tab=outcome-unknown', link: 'Open proposals' } : null,
     ].filter(Boolean);
 
     return (
@@ -89,7 +90,7 @@ export default function UpworkOverview() {
                         rowKey={(run) => run.id}
                         rows={data.recent_runs}
                         columns={[
-                            { key: 'started_at', label: 'Started', render: (run) => formatDateTime(run.started_at) },
+                            { key: 'started_at', label: 'Started', cellClassName: 'cell-nowrap', render: (run) => formatDateTime(run.started_at) },
                             { key: 'status', label: 'Status', render: (run) => <Badge status={run.status}>{statusLabel(options, 'upwork_run_statuses', run.status)}</Badge> },
                             { key: 'scope', label: 'Checked', render: (run) => run.scope || (run.trigger === 'manual' ? 'Manual' : 'Schedule') },
                             {
@@ -104,7 +105,6 @@ export default function UpworkOverview() {
                             {
                                 key: 'errors',
                                 label: 'Errors',
-                                cellClassName: 'run-errors-cell',
                                 render: (run) => (run.errors.length ? <span title={run.errors.map((item) => item.message).join('\n')}>{run.errors[0].message}{run.errors.length > 1 ? ` (+${run.errors.length - 1})` : ''}</span> : <span className="muted">None</span>),
                             },
                         ]}

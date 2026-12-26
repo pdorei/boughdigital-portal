@@ -82,6 +82,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-upwork', [UpworkPolicy::class, 'manage']);
         Gate::define('manage-platform-settings', [UpworkPolicy::class, 'manageSettings']);
         // Admin › Database: running migrations, rollbacks and seeders.
+        Gate::define('manage-roles', fn (User $user): bool => $user->is_active && $user->isSuperAdmin());
         Gate::define('manage-database', fn (User $user): bool => $user->isSuperAdmin() && $user->is_active);
     }
 }

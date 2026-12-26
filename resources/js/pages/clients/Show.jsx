@@ -1,5 +1,6 @@
 import React from 'react';
 import { ExternalLink, Pencil } from 'lucide-react';
+import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import PageHeader from '@/components/layout/PageHeader';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -14,7 +15,8 @@ export default function ClientShow({ base }) {
             <PageHeader
                 eyebrow="Client"
                 title={client.name}
-                description={client.status === 'archived' ? 'This client is archived. Its history is kept for reference.' : client.website_url}
+                description={client.status === 'archived' ? 'This client is archived. Its history is kept for reference.' : null}
+                status={<Badge status={client.status}>{client.status}</Badge>}
                 action={(
                     <div className="inline-actions">
                         {client.can?.update ? <Button icon={Pencil} variant="secondary" href={`${base}/clients/${client.slug}/edit`}>Edit</Button> : null}

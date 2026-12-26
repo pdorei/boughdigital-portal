@@ -73,13 +73,20 @@ class Client extends Model
      * clients they were explicitly given access to.
      */
     #[Scope]
-    protected function visibleTo(Builder $query, User $user): void
+    protected function visibleTo(Builder $query, User $user, Workspace $workspace): void
     {
-        if ($user->role->canAccessAllWorkspaceClients()) {
+        $query->whereBelongsTo($workspace);
+        $role = $user->roleInWorkspace($workspace);
+        if (! $user->hasPermission('workspace.clients.view', $workspace)) {
+            $query->whereRaw('1=0');
+
+            return;
+        }
+        if ($role->canAccessAllWorkspaceClients()) {
             return;
         }
 
-        $query->whereIn('clients.id', $user->clientAccess()->select('clients.id'));
+        $query->whereIn('clients.id', $user->grantedClients($workspace->id)->select('clients.id'));
     }
 
     protected function casts(): array

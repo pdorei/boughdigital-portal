@@ -1,5 +1,5 @@
 import React from 'react';
-import { Briefcase, Building2, Globe, Mail, MapPin, Pencil, Phone, User } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import DisplayField from '@/components/forms/DisplayField';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -14,11 +14,11 @@ export default function CompetitorDetailsModal({ competitor, onClose, onEdit }) 
 
     return (
         <Modal title="View competitor" onClose={onClose} wide>
-            <div className="form-stack">
+            <div className="detail-stack">
                 {competitor.logo_url ? <img className="competitor-logo-large" src={competitor.logo_url} alt={`${competitor.competitor_name} logo`} /> : null}
                 <div className="form-row">
-                    <DisplayField icon={Building2} label="Competitor name">{competitor.competitor_name}</DisplayField>
-                    <DisplayField icon={Globe} label="Website / domain">
+                    <DisplayField label="Competitor name">{competitor.competitor_name}</DisplayField>
+                    <DisplayField label="Website / domain">
                         <a className="link" href={competitor.website_url} target="_blank" rel="noopener noreferrer">{competitor.competitor_domain}</a>
                     </DisplayField>
                 </div>
@@ -29,19 +29,19 @@ export default function CompetitorDetailsModal({ competitor, onClose, onEdit }) 
                     </DisplayField>
                 </div>
                 <div className="form-row">
-                    <DisplayField icon={Briefcase} label="Industry">{competitor.industry || 'Not set'}</DisplayField>
-                    <DisplayField icon={MapPin} label="Location">{competitor.location || 'Not set'}</DisplayField>
+                    <DisplayField label="Industry">{competitor.industry || 'Not set'}</DisplayField>
+                    <DisplayField label="Location">{competitor.location || 'Not set'}</DisplayField>
                 </div>
                 <DisplayField label="Description" multiline>{competitor.description || 'No description provided.'}</DisplayField>
                 <DisplayField label="Notes" multiline>{competitor.notes || 'No notes.'}</DisplayField>
                 <div className="form-row">
-                    <DisplayField icon={User} label="Contact name">{competitor.contact?.name || 'Not set'}</DisplayField>
-                    <DisplayField icon={Mail} label="Contact email">
+                    <DisplayField label="Contact name">{competitor.contact?.name || 'Not set'}</DisplayField>
+                    <DisplayField label="Contact email">
                         {competitor.contact?.email ? <a className="link" href={`mailto:${competitor.contact.email}`}>{competitor.contact.email}</a> : 'Not set'}
                     </DisplayField>
                 </div>
                 <div className="form-row">
-                    <DisplayField icon={Phone} label="Contact phone">{competitor.contact?.phone || 'Not set'}</DisplayField>
+                    <DisplayField label="Contact phone">{competitor.contact?.phone || 'Not set'}</DisplayField>
                 </div>
                 <DisplayField label="Social media">
                     {socialLinks.length ? (

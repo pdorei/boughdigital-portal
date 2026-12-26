@@ -23,7 +23,7 @@ class WorkspacePolicy
 
     public function view(User $user, Workspace $workspace): bool
     {
-        return $user->belongsToWorkspace($workspace);
+        return $user->hasInternalAccess($workspace);
     }
 
     public function create(User $user): bool
@@ -43,11 +43,11 @@ class WorkspacePolicy
 
     public function updateSettings(User $user, Workspace $workspace): bool
     {
-        return $user->belongsToWorkspace($workspace) && $user->role->canManageWorkspace();
+        return $user->hasPermission('workspace.settings.update', $workspace);
     }
 
     public function viewActivity(User $user, Workspace $workspace): bool
     {
-        return $this->updateSettings($user, $workspace);
+        return $user->hasPermission('workspace.activity.view', $workspace);
     }
 }

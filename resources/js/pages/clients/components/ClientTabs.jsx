@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions';
 import React, { useState } from 'react';
 import Card from '@/components/ui/Card';
 import Tabs, { TabPanel } from '@/components/ui/Tabs';
@@ -15,13 +16,18 @@ import { tabFromUrl, writeTabToUrl } from '@/utils/tabs';
 const TABS = ['Overview', 'Integrations', 'Documents', 'Tasks', 'Content', 'Competitors', 'AI Configuration', 'Activity'];
 
 export default function ClientTabs({ client, team, base, formOptions, writers, can = {} }) {
-    const [activeTab, setActiveTab] = useState(() => tabFromUrl('tab', TABS, 'Overview'));
+    const { can: allowed } = usePermissions();
+    const access = { Integrations: 'operations.integrations.view', Documents: 'operations.documents.view', Tasks: 'operations.tasks.view', Competitors: 'operations.competitors.view', 'AI Configuration': 'operations.ai_config.view', Activity: 'operations.client_activity.view' };
+    const tabs = TABS.filter(tab => tab === 'Overview' || (tab === 'Content'
+        ? ['delivery.articles.view','delivery.calendar.view','delivery.pillars.view'].some(allowed)
+        : allowed(access[tab])));
+    const [activeTab, setActiveTab] = useState(() => tabFromUrl('tab', tabs, 'Overview'));
     const clientOption = [{ value: client.id, label: client.name }];
 
     return (
         <Card>
             <Tabs
-                tabs={TABS}
+                tabs={tabs}
                 activeTab={activeTab}
                 onChange={(tab) => {
                     setActiveTab(tab);

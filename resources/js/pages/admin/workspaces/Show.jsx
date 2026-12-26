@@ -4,14 +4,22 @@ import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DetailList from '@/components/ui/DetailList';
 import ErrorState from '@/components/ui/ErrorState';
 import StatsGrid from '@/components/ui/StatsGrid';
+import WorkspaceAvatar from '@/components/ui/WorkspaceAvatar';
 import PageHeader from '@/components/layout/PageHeader';
 import { deleteWorkspace } from '@/api/workspaces';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { flash } from '@/utils/flash';
 import { optionLabel } from '@/utils/options';
+
+function Colour({ value }) {
+    return value
+        ? <span className="pillar-name"><span className="pillar-swatch" style={{ background: value }} aria-hidden="true" />{value}</span>
+        : 'Not set';
+}
 
 function SimpleList({ items, empty, describe }) {
     if (!items.length) {
@@ -70,6 +78,7 @@ export default function WorkspaceShow() {
                 eyebrow="Workspace"
                 title={workspace.name}
                 description={`/${workspace.slug} · created ${formatDateTime(workspace.created_at)}`}
+                status={<Badge status={workspace.is_active ? 'active' : 'on_hold'}>{workspace.is_active ? 'Active' : 'Inactive'}</Badge>}
                 action={<Button icon={Edit} variant="secondary" href={`/admin/workspaces/${workspace.id}/edit`}>Edit workspace</Button>}
             />
             <StatsGrid stats={[
@@ -80,15 +89,11 @@ export default function WorkspaceShow() {
             ]} />
             <div className="grid-two">
                 <Card title="Branding" padded>
-                    <div className="list">
-                        <div className="logo-preview">
-                            {workspace.logo_url ? <img src={workspace.logo_url} alt={`${workspace.name} logo`} /> : <span className="logo-placeholder">No logo</span>}
-                            <span>{workspace.logo_url ? 'Current workspace logo' : 'No logo uploaded'}</span>
-                        </div>
-                        <div className="list-row"><strong>Primary colour</strong><span className="muted">{workspace.primary_colour || 'Not set'}</span></div>
-                        <div className="list-row"><strong>Accent colour</strong><span className="muted">{workspace.accent_colour || 'Not set'}</span></div>
-                        <div className="list-row"><strong>Status</strong><Badge status={workspace.is_active ? 'active' : 'on_hold'}>{workspace.is_active ? 'Active' : 'Inactive'}</Badge></div>
-                    </div>
+                    <DetailList single items={[
+                        { label: 'Logo', value: <span className="inline-actions"><WorkspaceAvatar id={workspace.id} name={workspace.name} logoUrl={workspace.logo_url} size={52} width={72} label={`${workspace.name} logo`} />{workspace.logo_url ? null : 'No logo uploaded'}</span> },
+                        { label: 'Primary colour', value: <Colour value={workspace.primary_colour} /> },
+                        { label: 'Accent colour', value: <Colour value={workspace.accent_colour} /> },
+                    ]} />
                 </Card>
                 <Card title="Members">
                     <SimpleList items={workspace.users} empty="No members yet." describe={(user) => `${user.email} · ${optionLabel(options.roles, user.role)}`} />

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, Clock3, Pencil, Type } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import DisplayField from '@/components/forms/DisplayField';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -15,8 +15,8 @@ export default function TaskDetailsModal({ task, onClose, onEdit }) {
 
     return (
         <Modal title="View task" onClose={onClose} wide>
-            <div className="form-stack">
-                <DisplayField icon={Type} label="Title">{task.title}</DisplayField>
+            <div className="detail-stack">
+                <DisplayField label="Title">{task.title}</DisplayField>
                 <div className="form-row">
                     <DisplayField label="Client">{task.client?.name || 'No client (workspace task)'}</DisplayField>
                     <DisplayField label="Assignee">{task.assignee?.name || 'Unassigned'}</DisplayField>
@@ -28,8 +28,8 @@ export default function TaskDetailsModal({ task, onClose, onEdit }) {
                     <DisplayField label="Priority">{optionLabel(options.task_priorities, task.priority)}</DisplayField>
                 </div>
                 <div className="form-row">
-                    <DisplayField icon={CalendarDays} label="Due date">{formatDate(task.due_date, 'No due date')}</DisplayField>
-                    <DisplayField icon={Clock3} label="Estimated hours">{task.estimated_hours ?? 'Not estimated'}</DisplayField>
+                    <DisplayField label="Due date">{formatDate(task.due_date, 'No due date')}</DisplayField>
+                    <DisplayField label="Estimated hours">{task.estimated_hours ?? 'Not estimated'}</DisplayField>
                 </div>
                 <div className="form-row">
                     <DisplayField label="Created">{formatDateTime(task.created_at)}</DisplayField>

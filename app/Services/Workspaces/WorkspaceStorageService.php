@@ -20,6 +20,9 @@ use Symfony\Component\HttpFoundation\Response;
  * slug rename never moves files. Logos live on a publicly readable disk;
  * client documents live on a private disk and are only served through an
  * authorized download endpoint.
+ *
+ * Platform files that belong to no workspace (Upwork work samples) live under
+ * platform/..., also on the private disk.
  */
 class WorkspaceStorageService
 {
@@ -45,6 +48,11 @@ class WorkspaceStorageService
     public function clientCompetitorsDirectory(Client $client): string
     {
         return $this->root($client->workspace_id)."/clients/{$client->id}/competitors";
+    }
+
+    public function upworkSamplesDirectory(): string
+    {
+        return 'platform/upwork/samples';
     }
 
     public function publicDisk(): string
@@ -92,6 +100,16 @@ class WorkspaceStorageService
         return $this->store($this->privateDisk(), $this->clientCompetitorsDirectory($competitor->client), $file, $name);
     }
 
+    /**
+     * @return array{disk: string, path: string}
+     */
+    public function storeUpworkSample(UploadedFile $file): array
+    {
+        $name = Str::uuid()->toString().'.'.$this->extensionFor($file);
+
+        return $this->store($this->privateDisk(), $this->upworkSamplesDirectory(), $file, $name);
+    }
+
     public function logoUrl(Workspace $workspace): ?string
     {
         if (blank($workspace->logo_path)) {
@@ -103,19 +121,26 @@ class WorkspaceStorageService
 
     public function download(ClientDocument $document): Response
     {
-        $disk = $this->disk($document->storage_disk);
+        return $this->downloadFile($document->storage_disk, $document->storage_path, $document->original_name ?: basename($document->storage_path), 'The file for this document is missing.');
+    }
 
-        abort_unless($disk->exists($document->storage_path), 404, 'The file for this document is missing.');
+    /**
+     * Streams a private file as a download, or redirects to a short-lived
+     * signed URL on S3. Callers authorize first.
+     */
+    public function downloadFile(string $diskName, string $path, string $filename, string $missing = 'The file is missing.'): Response
+    {
+        $disk = $this->disk($diskName);
 
-        $filename = $document->original_name ?: basename($document->storage_path);
+        abort_unless($disk->exists($path), 404, $missing);
 
-        if ($document->storage_disk === 's3') {
-            return redirect()->away($disk->temporaryUrl($document->storage_path, now()->addMinutes(5), [
+        if ($diskName === 's3') {
+            return redirect()->away($disk->temporaryUrl($path, now()->addMinutes(5), [
                 'ResponseContentDisposition' => 'attachment; filename="'.addcslashes($filename, '"\\').'"',
             ]));
         }
 
-        return $disk->download($document->storage_path, $filename);
+        return $disk->download($path, $filename);
     }
 
     /**

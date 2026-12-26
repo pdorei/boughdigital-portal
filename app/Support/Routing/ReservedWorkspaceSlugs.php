@@ -17,6 +17,7 @@ class ReservedWorkspaceSlugs
             'admin',
             'api',
             'build',
+            'choose-workspace',
             'clients',
             'content',
             'dashboard',

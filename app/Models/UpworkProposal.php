@@ -14,15 +14,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * it, then pastes it into Upwork and marks it as sent, or confirms Apply
  * (UpworkApplyService), which sends it through createJobProposal.
  *
- * proposal_type is the job type Upwork reported (hourly or fixed), null when
- * the job details were not fetched. Apply uses submit_token_* (hashed
- * single-use token), submission_started_at, submission_error and
- * upwork_proposal_id. Columns kept unused from the retired Claude-task flow
- * (claude_session_*, preview_*, submission_checked_*, call_log) are listed in
- * docs/database.md.
+ * proposal_type is the job type Upwork confirmed in the job details (hourly
+ * or fixed), null when it was not confirmed. approved_content_hash is
+ * contentHash() at approval: Apply only sends that exact content. Apply uses
+ * submit_token_* (single-use token, hashed together with the content),
+ * submission_started_at, submission_error and upwork_proposal_id;
+ * submission_checked_* record who checked Upwork after an unknown outcome.
+ * sample_ids are the work samples offered to Claude for this draft. Columns
+ * kept unused from the retired Claude-task flow (claude_session_*, preview_*,
+ * call_log) are listed in docs/database.md.
  */
-#[Fillable(['upwork_job_id', 'bid_type', 'proposal_type', 'bid_amount', 'cover_letter', 'screening_answers', 'quality_flags', 'target_send_at', 'expires_at', 'status', 'approved_by', 'approved_at', 'sent_at', 'connects_spent', 'edited', 'rejection_reason'])]
-#[Hidden(['submit_token_hash'])]
+#[Fillable(['upwork_job_id', 'bid_type', 'proposal_type', 'bid_amount', 'cover_letter', 'screening_answers', 'sample_ids', 'quality_flags', 'target_send_at', 'expires_at', 'status', 'approved_by', 'approved_at', 'sent_at', 'connects_spent', 'edited', 'rejection_reason'])]
+#[Hidden(['submit_token_hash', 'approved_content_hash'])]
 class UpworkProposal extends Model
 {
     public function job(): BelongsTo
@@ -35,6 +38,34 @@ class UpworkProposal extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
+    public function checker(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submission_checked_by');
+    }
+
+    /**
+     * A hash of what would be sent: bid, cover letter and answers. Answers
+     * are reduced to [question, answer] pairs in order, because jsonb does
+     * not keep object key order.
+     */
+    /**
+     * Approved before the approved text was recorded: approving it again binds
+     * Send to Upwork to the current text.
+     */
+    public function needsReapproval(): bool
+    {
+        return $this->status === UpworkProposalStatus::Approved && $this->approved_content_hash === null;
+    }
+
+    public function contentHash(): string
+    {
+        return hash('sha256', json_encode([
+            $this->bid_amount === null ? null : number_format((float) $this->bid_amount, 2, '.', ''),
+            (string) $this->cover_letter,
+            array_map(fn ($item) => [(string) ($item['question'] ?? ''), (string) ($item['answer'] ?? '')], array_values($this->screening_answers ?? [])),
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+    }
+
     protected function casts(): array
     {
         return [
@@ -42,6 +73,7 @@ class UpworkProposal extends Model
             'status' => UpworkProposalStatus::class,
             'bid_amount' => 'decimal:2',
             'screening_answers' => 'array',
+            'sample_ids' => 'array',
             'quality_flags' => 'array',
             'target_send_at' => 'datetime',
             'expires_at' => 'datetime',
@@ -50,6 +82,7 @@ class UpworkProposal extends Model
             'submit_token_expires_at' => 'datetime',
             'submit_token_used_at' => 'datetime',
             'submission_started_at' => 'datetime',
+            'submission_checked_at' => 'datetime',
             'edited' => 'boolean',
         ];
     }

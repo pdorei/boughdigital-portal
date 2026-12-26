@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Article;
+use App\Services\Content\ArticleWorkflow;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -11,12 +12,13 @@ class ArticleResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return [
+        $data = [
             'id' => $this->id,
             'client_id' => $this->client_id,
             'title' => $this->title,
             'slug' => $this->slug,
             'status' => $this->status->value,
+            'status_choices' => $request->user()?->can('update', $this->resource) ? ArticleWorkflow::statuses($request->user(), $this->workspace_id, $this->resource) : [],
             'primary_keyword' => $this->primary_keyword,
             'secondary_keywords' => $this->secondary_keywords ?? [],
             'search_intent' => $this->search_intent?->value,
@@ -48,5 +50,16 @@ class ArticleResource extends JsonResource
                 'score' => $request->user()->can('score', $this->resource),
             ]),
         ];
+        if (! $request->user()?->hasPermission('delivery.scores.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['latest_ai_score'],$data['latest_human_score']);
+        }
+        if (! $request->user()?->hasPermission('delivery.calendar.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['calendar_entry']);
+        }
+        if (! $request->user()?->hasPermission('delivery.pillars.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['pillar'],$data['content_pillar_id']);
+        }
+
+        return $data;
     }
 }

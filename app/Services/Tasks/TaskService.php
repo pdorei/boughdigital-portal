@@ -5,7 +5,6 @@ namespace App\Services\Tasks;
 use App\Enums\ActivityEvent;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
-use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\Task;
 use App\Models\User;
@@ -33,7 +32,7 @@ class TaskService
         $query = Task::query()
             ->with(['client:id,name,slug', 'assignee:id,name'])
             ->whereBelongsTo($workspace)
-            ->visibleTo($user)
+            ->visibleTo($user, $workspace)
             ->when($search !== '', fn ($query) => $query->whereLike('title', "%{$search}%"))
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when(! $status && filter_var($filters['open'] ?? false, FILTER_VALIDATE_BOOL), fn ($query) => $query->where('status', '!=', TaskStatus::Completed))
@@ -53,6 +52,10 @@ class TaskService
 
     public function create(Workspace $workspace, User $user, array $data, string $source = 'portal'): Task
     {
+        abort_unless($user->can('create', [Task::class, $workspace]), 403);
+        if (isset($data['status']) && $data['status'] !== TaskStatus::Backlog->value) {
+            abort_unless($user->hasPermission('operations.tasks.change_status', $workspace), 403);
+        }
         $this->ensureRelationsBelongTo($workspace, $user, $data);
 
         $task = Task::query()->create([
@@ -75,6 +78,12 @@ class TaskService
 
     public function update(Task $task, User $user, array $data, string $source = 'portal'): Task
     {
+        if (array_keys($data) !== ['status']) {
+            abort_unless($user->can('update', $task), 403);
+        }
+        if (isset($data['status']) && (array_keys($data) === ['status'] || $data['status'] !== $task->status->value)) {
+            abort_unless($user->can('changeStatus', $task), 403);
+        }
         $this->ensureRelationsBelongTo($task->workspace, $user, $data);
 
         $task->fill(Arr::only($data, self::EDITABLE_FIELDS));
@@ -94,6 +103,7 @@ class TaskService
 
     public function delete(Task $task, User $user, string $source = 'portal'): void
     {
+        abort_unless($user->can('delete', $task), 403);
         if (DB::table('time_entries')->where('task_id', $task->id)->exists()) {
             throw ValidationException::withMessages([
                 'task' => 'This task has logged time and cannot be deleted. Mark it completed instead.',
@@ -116,7 +126,7 @@ class TaskService
         if (filled($data['client_id'] ?? null)) {
             $clientVisible = Client::query()
                 ->whereBelongsTo($workspace)
-                ->visibleTo($user)
+                ->visibleTo($user, $workspace)
                 ->whereKey($data['client_id'])
                 ->exists();
 
@@ -127,9 +137,7 @@ class TaskService
 
         if (filled($data['assigned_to'] ?? null)) {
             $assignable = User::query()
-                ->whereBelongsTo($workspace)
-                ->where('is_active', true)
-                ->where('role', '!=', UserRole::SuperAdmin)
+                ->activeIn($workspace)
                 ->whereKey($data['assigned_to'])
                 ->exists();
 

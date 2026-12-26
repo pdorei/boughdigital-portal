@@ -9,7 +9,6 @@ use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class McpToolsTest extends TestCase
@@ -34,7 +33,7 @@ class McpToolsTest extends TestCase
             'source' => 'manual',
         ]);
 
-        Sanctum::actingAs($admin);
+        $this->withToken($admin->createToken('mcp')->plainTextToken);
 
         $toolNames = collect($this->mcp($workspace, 'tools/list')['result']['tools'])->pluck('name')->all();
 

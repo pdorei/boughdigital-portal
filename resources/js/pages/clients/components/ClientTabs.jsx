@@ -1,6 +1,7 @@
+import { usePermissions } from '@/hooks/usePermissions';
 import React, { useState } from 'react';
 import Card from '@/components/ui/Card';
-import Tabs from '@/components/ui/Tabs';
+import Tabs, { TabPanel } from '@/components/ui/Tabs';
 import ActivityFeed from '@/pages/activity/components/ActivityFeed';
 import ClientAiConfigPanel from '@/pages/clients/components/ai-config/ClientAiConfigPanel';
 import ClientOverview from '@/pages/clients/components/ClientOverview';
@@ -15,51 +16,58 @@ import { tabFromUrl, writeTabToUrl } from '@/utils/tabs';
 const TABS = ['Overview', 'Integrations', 'Documents', 'Tasks', 'Content', 'Competitors', 'AI Configuration', 'Activity'];
 
 export default function ClientTabs({ client, team, base, formOptions, writers, can = {} }) {
-    const [activeTab, setActiveTab] = useState(() => tabFromUrl('tab', TABS, 'Overview'));
+    const { can: allowed } = usePermissions();
+    const access = { Integrations: 'operations.integrations.view', Documents: 'operations.documents.view', Tasks: 'operations.tasks.view', Competitors: 'operations.competitors.view', 'AI Configuration': 'operations.ai_config.view', Activity: 'operations.client_activity.view' };
+    const tabs = TABS.filter(tab => tab === 'Overview' || (tab === 'Content'
+        ? ['delivery.articles.view','delivery.calendar.view','delivery.pillars.view'].some(allowed)
+        : allowed(access[tab])));
+    const [activeTab, setActiveTab] = useState(() => tabFromUrl('tab', tabs, 'Overview'));
     const clientOption = [{ value: client.id, label: client.name }];
 
     return (
         <Card>
             <Tabs
-                tabs={TABS}
+                tabs={tabs}
                 activeTab={activeTab}
                 onChange={(tab) => {
                     setActiveTab(tab);
                     writeTabToUrl('tab', tab);
                 }}
             />
-            {activeTab === 'Overview' ? <ClientOverview client={client} team={team} base={base} formOptions={formOptions} /> : null}
-            {activeTab === 'Integrations' ? (
-                <div className="card-pad">
-                    <IntegrationManager client={client} />
-                </div>
-            ) : null}
-            {activeTab === 'Tasks' ? (
-                <div className="card-pad">
-                    <TaskManager base={base} formOptions={{ ...formOptions, clients: clientOption }} fixedFilters={{ client_id: client.id }} showClient={false} />
-                </div>
-            ) : null}
-            {activeTab === 'Documents' ? (
-                <div className="card-pad">
-                    <DocumentManager base={base} clients={clientOption} clientId={client.id} />
-                </div>
-            ) : null}
-            {activeTab === 'Content' ? (
-                <div className="card-pad">
-                    <ContentSection client={client} base={base} writers={writers} canCreateArticle={Boolean(can.create_article)} />
-                </div>
-            ) : null}
-            {activeTab === 'Competitors' ? (
-                <div className="card-pad">
-                    <CompetitorManager client={client} />
-                </div>
-            ) : null}
-            {activeTab === 'AI Configuration' ? (
-                <div className="card-pad">
-                    <ClientAiConfigPanel client={client} />
-                </div>
-            ) : null}
-            {activeTab === 'Activity' ? <ActivityFeed base={base} clientId={client.id} /> : null}
+            <TabPanel tab={activeTab}>
+                {activeTab === 'Overview' ? <ClientOverview client={client} team={team} base={base} formOptions={formOptions} /> : null}
+                {activeTab === 'Integrations' ? (
+                    <div className="card-pad">
+                        <IntegrationManager client={client} />
+                    </div>
+                ) : null}
+                {activeTab === 'Tasks' ? (
+                    <div className="card-pad">
+                        <TaskManager base={base} formOptions={{ ...formOptions, clients: clientOption }} fixedFilters={{ client_id: client.id }} showClient={false} />
+                    </div>
+                ) : null}
+                {activeTab === 'Documents' ? (
+                    <div className="card-pad">
+                        <DocumentManager base={base} clients={clientOption} clientId={client.id} />
+                    </div>
+                ) : null}
+                {activeTab === 'Content' ? (
+                    <div className="card-pad">
+                        <ContentSection client={client} base={base} writers={writers} canCreateArticle={Boolean(can.create_article)} />
+                    </div>
+                ) : null}
+                {activeTab === 'Competitors' ? (
+                    <div className="card-pad">
+                        <CompetitorManager client={client} />
+                    </div>
+                ) : null}
+                {activeTab === 'AI Configuration' ? (
+                    <div className="card-pad">
+                        <ClientAiConfigPanel client={client} />
+                    </div>
+                ) : null}
+                {activeTab === 'Activity' ? <ActivityFeed base={base} clientId={client.id} /> : null}
+            </TabPanel>
         </Card>
     );
 }

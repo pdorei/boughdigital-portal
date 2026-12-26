@@ -1,12 +1,38 @@
 import React from 'react';
 
-export default function LoadingState({ label = 'Loading' }) {
+const ROWS = { table: 5, lines: 6 };
+
+/**
+ * Skeleton placeholder while data loads. The label is announced to screen
+ * readers; the shapes reserve roughly the space of what replaces them.
+ *
+ * variant: "table" (rows, the default), "cards" (a stats row) or "lines"
+ * (drawer and form content).
+ */
+export default function LoadingState({ label = 'Loading', variant = 'table' }) {
     return (
-        <div className="empty">
-            <div>
-                <div className="loading-spinner" aria-hidden="true" />
-                <h3 className="font-bold">{label}</h3>
-            </div>
+        <div className={`skeleton skeleton-${variant}`} role="status" aria-live="polite">
+            <span className="sr-only">{label}</span>
+            {variant === 'cards' ? (
+                <div className="grid-stats" aria-hidden="true">
+                    {[0, 1, 2, 3].map((index) => (
+                        <div key={index} className="card stat-card skeleton-card">
+                            <span className="skeleton-bar skeleton-bar-short" />
+                            <span className="skeleton-bar skeleton-bar-value" />
+                            <span className="skeleton-bar" />
+                        </div>
+                    ))}
+                </div>
+            ) : (
+                <div className="skeleton-rows" aria-hidden="true">
+                    {Array.from({ length: ROWS[variant] || ROWS.table }, (_, index) => (
+                        <div key={index} className="skeleton-row">
+                            <span className="skeleton-bar" />
+                            {variant === 'table' ? <span className="skeleton-bar skeleton-bar-short" /> : null}
+                        </div>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }

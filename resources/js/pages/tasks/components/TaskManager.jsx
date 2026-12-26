@@ -59,11 +59,12 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
         setModal(null);
         report(message);
         list.reload();
+        if (task?.id) list.highlight(task.id);
     }
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             {showFilters || can('tasks.create') ? (
                 <FilterBar>
                     {showFilters ? (
@@ -83,6 +84,7 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
                 <>
                     <TaskTable
                         tasks={list.rows}
+                        highlightKey={list.highlightKey}
                         base={base}
                         showClient={showClient}
                         emptyCopy={emptyCopy}

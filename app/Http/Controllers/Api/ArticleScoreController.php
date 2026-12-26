@@ -37,6 +37,7 @@ class ArticleScoreController extends Controller
     {
         $article = $this->articles->findForClient($this->workspaceClient($clientId), $id);
         $this->authorize($ability, $article);
+        abort_unless(request()->user()->hasPermission('delivery.scores.view', $article->workspace_id), 403);
 
         return $article;
     }

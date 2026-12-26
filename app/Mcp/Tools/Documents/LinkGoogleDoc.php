@@ -35,7 +35,7 @@ class LinkGoogleDoc extends Tool
         ])->validate();
 
         $client = $clients->findInWorkspace($tenant->workspace(), (int) $data['client_id']);
-        Gate::authorize('create', [ClientDocument::class, $client]);
+        Gate::authorize('link', [ClientDocument::class, $client]);
 
         $document = $documents->link($client, $request->user(), [
             'title' => $data['title'],

@@ -43,14 +43,14 @@ export default function TeamIndex({ base }) {
         <div className="page-stack">
             <PageHeader
                 eyebrow={workspaceName}
-                title="Team"
+                title="Team" count={list.meta?.total}
                 description="Members of this workspace, their roles and the clients they can access."
                 action={<Button icon={Plus} variant="accent" href={`${base}/create`}>Add member</Button>}
             />
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search by name or email" />
-                <Select label="Role" value={list.filters.role} onChange={(event) => list.setFilter('role', event.target.value)} options={[{ value: '', label: 'All roles' }, ...(options.workspace_roles || [])]} />
+                <Select label="Role" value={list.filters.role} onChange={(event) => list.setFilter('role', event.target.value)} options={[{ value: '', label: 'All roles' }, ...(options.workspace_role_filters || [])]} />
                 <Select label="Status" value={list.filters.status} onChange={(event) => list.setFilter('status', event.target.value)} options={STATUS_OPTIONS} />
             </FilterBar>
             {list.error ? <ErrorState title="Could not load team" copy={list.error} /> : null}
@@ -58,6 +58,7 @@ export default function TeamIndex({ base }) {
                 <Card>
                     <UserTable
                         users={list.rows}
+                        highlightKey={list.highlightKey}
                         base={base}
                         onToggle={(user) => run(
                             () => (user.is_active ? deactivateWorkspaceUser(workspaceSlug, user.id) : activateWorkspaceUser(workspaceSlug, user.id)),

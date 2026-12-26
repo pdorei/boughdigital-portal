@@ -14,14 +14,14 @@ export default function ClientAccessSelector({ clients = [], selected = [], onCh
     }
 
     return (
-        <div className="list">
+        <div className="check-grid">
             {clients.map((client) => (
-                <label className="list-row checkbox-row" key={client.id}>
+                <label className="checkbox-row" key={client.id}>
                     <input type="checkbox" checked={selectedSet.has(client.id)} onChange={() => toggle(client.id)} />
                     <span>{client.name}</span>
                 </label>
             ))}
-            {!clients.length ? <div className="card-pad muted">No clients available for assignment.</div> : null}
+            {!clients.length ? <div className="muted text-sm">No clients available for assignment.</div> : null}
         </div>
     );
 }

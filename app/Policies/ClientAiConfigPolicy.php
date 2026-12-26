@@ -18,16 +18,16 @@ class ClientAiConfigPolicy
 
     public function view(User $user, Client $client): bool
     {
-        return $user->belongsToWorkspace($client->workspace_id) && $user->canAccessClient($client->id);
+        return $user->hasPermission('operations.ai_config.view', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function update(User $user, Client $client): bool
     {
-        return $user->role->canManageTasks() && $this->view($user, $client);
+        return $user->hasPermission('operations.ai_config.update', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function delete(User $user, Client $client): bool
     {
-        return $user->belongsToWorkspace($client->workspace_id) && $user->role->canManageWorkspace();
+        return $user->hasPermission('operations.ai_config.delete', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 }

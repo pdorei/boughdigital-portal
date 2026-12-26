@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions';
 import React, { useState } from 'react';
 import { CalendarDays, FileText, Link2, Save, Search, Type, X } from 'lucide-react';
 import Input from '@/components/forms/Input';
@@ -27,7 +28,8 @@ function Section({ title, description, children }) {
  * new article is written for; saving links the two.
  */
 export default function ArticleForm({ client, article = null, prefill = null, pillars, writers, cancelUrl, articlesUrl }) {
-    const { options, workspaceSlug } = useWorkspace();
+    const { can: allowed } = usePermissions();
+    const { options, workspaceSlug, pageData } = useWorkspace();
     const source = article || prefill || {};
     const [keywords, setKeywords] = useState(source.secondary_keywords || []);
     const [tags, setTags] = useState(article?.tags || []);
@@ -66,6 +68,12 @@ export default function ArticleForm({ client, article = null, prefill = null, pi
             ...(isEditing ? {} : { calendar_entry_id: prefill?.id || null }),
         };
 
+        if (!allowed('delivery.articles.assign')) delete payload.assigned_writer_id;
+        if (!allowed('delivery.pillars.view')) delete payload.content_pillar_id;
+        if (!allowed('delivery.articles.publish')) {
+            delete payload.published_at;
+            delete payload.published_url;
+        }
         try {
             const response = isEditing
                 ? await updateArticle(workspaceSlug, client.id, article.id, payload)
@@ -85,7 +93,7 @@ export default function ArticleForm({ client, article = null, prefill = null, pi
             {prefill ? <p className="status-message">This article will be linked to the calendar entry “{prefill.title}”.</p> : null}
             <Section title="Basic information">
                 <Input icon={Type} name="title" label="Title *" defaultValue={source.title || ''} error={error('title')} required />
-                <div className="form-row">
+                <div className="form-row form-row-3">
                     <Select
                         name="content_pillar_id"
                         label="Content pillar"
@@ -93,10 +101,8 @@ export default function ArticleForm({ client, article = null, prefill = null, pi
                         options={[{ value: '', label: 'No pillar' }, ...pillarOptions]}
                         error={error('content_pillar_id')}
                     />
-                    <Select name="assigned_writer_id" label="Writer" defaultValue={source.assigned_writer_id ?? ''} options={[{ value: '', label: 'Unassigned' }, ...writers]} error={error('assigned_writer_id')} />
-                </div>
-                <div className="form-row">
-                    <Select name="status" label="Status" defaultValue={article?.status || 'draft'} options={options.article_statuses || []} error={error('status')} />
+                    {allowed('delivery.articles.assign') && <Select name="assigned_writer_id" label="Writer" defaultValue={source.assigned_writer_id ?? ''} options={[{ value: '', label: 'Unassigned' }, ...writers]} error={error('assigned_writer_id')} />}
+                    <Select name="status" label="Status" defaultValue={article?.status || 'draft'} options={(options.article_statuses || []).filter(o => (article?.status_choices || pageData.article_status_choices).includes(o.value))} error={error('status')} />
                 </div>
             </Section>
             <Section title="SEO">
@@ -116,18 +122,18 @@ export default function ArticleForm({ client, article = null, prefill = null, pi
                 <Textarea name="content_body" label="Article body" rows={18} defaultValue={article?.content_body || ''} error={error('content_body')} />
                 <Textarea name="excerpt" label="Excerpt" rows={3} defaultValue={article?.excerpt || ''} error={error('excerpt')} />
             </Section>
-            <Section title="Publishing">
+            {allowed('delivery.articles.publish') && <Section title="Publishing">
                 <div className="form-row">
                     <Input icon={Link2} name="published_url" type="url" label="Published URL" defaultValue={article?.published_url || ''} error={error('published_url')} />
                     <Input icon={CalendarDays} name="published_at" type="date" label="Published date" defaultValue={article?.published_at?.slice(0, 10) || ''} error={error('published_at')} />
                 </div>
-            </Section>
+            </Section>}
             <Section title="Tags">
                 <TagInput label="Tags" values={tags} onChange={setTags} max={30} error={error('tags')} />
             </Section>
             <div className="inline-actions action-group-end">
                 <Button icon={X} variant="secondary" href={cancelUrl}>Cancel</Button>
-                <Button icon={isEditing ? Save : FileText} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save article'}</Button>
+                <Button icon={isEditing ? Save : FileText} type="submit" loading={submitting}>Save article</Button>
             </div>
         </form>
     );

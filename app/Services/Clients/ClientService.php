@@ -14,6 +14,7 @@ use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -23,6 +24,33 @@ class ClientService
 
     public function __construct(private ActivityLogger $activity, private WorkspaceStorageService $storage) {}
 
+    /**
+     * A grant permits a name and website only. Never load internal metadata,
+     * counts or related resources for the external directory.
+     *
+     * @return list<array{name: string, website_url: ?string}>
+     */
+    public function directory(Workspace $workspace, User $user, ?int $id = null, ?string $slug = null): array
+    {
+        Gate::forUser($user)->authorize('viewDirectory', [Client::class, $workspace]);
+        $clients = Client::query()->whereBelongsTo($workspace)
+            ->whereIn('clients.id', $user->grantedClients($workspace->id)->select('clients.id'))
+            ->when($id !== null, fn ($query) => $query->whereKey($id))
+            ->when($slug !== null, fn ($query) => $query->where('slug', $slug))
+            ->orderBy('name')->get(['name', 'website_url']);
+
+        abort_if(($id !== null || $slug !== null) && $clients->isEmpty(), 404);
+
+        return $clients->map(function (Client $client) {
+            // Do not forward embedded credentials, fragments or query parameters.
+            $url = preg_split('/[?#]/', (string) $client->website_url, 2)[0];
+            $safe = filter_var($url, FILTER_VALIDATE_URL) && in_array(parse_url($url, PHP_URL_SCHEME), ['https', 'http'], true)
+                && parse_url($url, PHP_URL_USER) === null;
+
+            return ['name' => $client->name, 'website_url' => $safe ? $url : null];
+        })->all();
+    }
+
     public function list(Workspace $workspace, User $user, array $filters = []): LengthAwarePaginator
     {
         $search = trim((string) ($filters['search'] ?? ''));
@@ -30,7 +58,7 @@ class ClientService
 
         $query = Client::query()
             ->whereBelongsTo($workspace)
-            ->visibleTo($user)
+            ->visibleTo($user, $workspace)
             ->withCount([
                 'documents',
                 'tasks',
@@ -57,6 +85,7 @@ class ClientService
 
     public function create(Workspace $workspace, User $user, array $data, string $source = 'portal'): Client
     {
+        abort_unless($user->can('create', [Client::class, $workspace]), 403);
         $client = Client::query()->create([
             'workspace_id' => $workspace->id,
             'name' => $data['name'],
@@ -73,6 +102,7 @@ class ClientService
 
     public function update(Client $client, User $user, array $data, string $source = 'portal'): Client
     {
+        abort_unless($user->can('update', $client), 403);
         $before = $this->auditSnapshot($client);
 
         if (filled($data['slug'] ?? null)) {
@@ -100,6 +130,7 @@ class ClientService
      */
     public function delete(Client $client, User $user, string $source = 'portal'): void
     {
+        abort_unless($user->can('delete', $client), 403);
         if ($client->tasks()->exists() || $client->documents()->exists()) {
             throw ValidationException::withMessages([
                 'client' => 'This client has tasks or documents. Archive it instead so its history is kept.',

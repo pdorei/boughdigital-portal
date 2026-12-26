@@ -10,6 +10,7 @@ import RowActions from '@/components/ui/RowActions';
 import Table from '@/components/ui/Table';
 import Toast from '@/components/ui/Toast';
 import PageHeader from '@/components/layout/PageHeader';
+import { useRowHighlight } from '@/hooks/useRowHighlight';
 import { deleteUpworkCategory, getUpworkCategories, updateUpworkCategory } from '@/api/upwork';
 import CategoryForm from '@/pages/admin/upwork/components/CategoryForm';
 
@@ -20,6 +21,7 @@ export default function UpworkCategories() {
     const [error, setError] = useState(null);
     // null = closed, 'new' = add, otherwise the category being edited.
     const [editing, setEditing] = useState(null);
+    const [highlightKey, highlight] = useRowHighlight();
 
     const load = useCallback(() => {
         getUpworkCategories()
@@ -36,15 +38,17 @@ export default function UpworkCategories() {
             const response = await action();
             setMessage(response?.message || 'Category updated.');
             load();
+            if (response?.data?.id) highlight(response.data.id);
         } catch (apiError) {
             setError(Object.values(apiError.errors || {})[0]?.[0] || apiError.message);
         }
     }
 
-    function saved(text) {
+    function saved(text, category) {
         setEditing(null);
         setMessage(text);
         load();
+        if (category?.id) highlight(category.id);
     }
 
     const enabledCount = (categories || []).filter((category) => category.enabled).length;
@@ -69,6 +73,7 @@ export default function UpworkCategories() {
                     <Card>
                         <Table
                             rowKey={(category) => category.id}
+                            highlightKey={highlightKey}
                             rows={categories}
                             columns={[
                                 {

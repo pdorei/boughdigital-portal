@@ -25,11 +25,12 @@ export default function ClientsIndex({ base }) {
         syncUrl: true,
     });
 
-    async function run(action, successMessage) {
+    async function run(action, successMessage, changedId = null) {
         try {
             await action();
             setFeedback({ message: successMessage, tone: 'success' });
             list.reload();
+            if (changedId) list.highlight(changedId);
         } catch (error) {
             setFeedback({ message: error.message, tone: 'error' });
         }
@@ -39,11 +40,11 @@ export default function ClientsIndex({ base }) {
         <div className="page-stack">
             <PageHeader
                 eyebrow={workspaceName}
-                title="Clients"
+                title="Clients" count={list.meta?.total}
                 description="Client records, delivery status and the people who can work on them."
                 action={can('clients.create') ? <Button icon={Plus} variant="accent" href={`${base}/clients/create`}>Add client</Button> : null}
             />
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search by name or website" />
                 <Select
@@ -58,9 +59,10 @@ export default function ClientsIndex({ base }) {
                 <Card>
                     <ClientTable
                         clients={list.rows}
+                        highlightKey={list.highlightKey}
                         base={base}
-                        onArchive={(client) => run(() => updateClient(workspaceSlug, client.id, { status: 'archived' }), `${client.name} archived.`)}
-                        onRestore={(client) => run(() => updateClient(workspaceSlug, client.id, { status: 'active' }), `${client.name} restored.`)}
+                        onArchive={(client) => run(() => updateClient(workspaceSlug, client.id, { status: 'archived' }), `${client.name} archived.`, client.id)}
+                        onRestore={(client) => run(() => updateClient(workspaceSlug, client.id, { status: 'active' }), `${client.name} restored.`, client.id)}
                         onDelete={(client) => run(() => deleteClient(workspaceSlug, client.id), `${client.name} deleted.`)}
                     />
                     <Pagination meta={list.meta} onPageChange={list.setPage} />

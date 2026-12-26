@@ -44,3 +44,14 @@ Production currently has file access only (FTP, no shell, no Redis, no supervise
 - **After deploy**: Connections → Upwork → **Check schema**. Job search and sending stay locked until the live schema confirms the fields the portal uses.
 
 The Horizon/Redis setup above is the target for a host with a shell.
+
+## Multi-workspace cutover
+
+1. Back up PostgreSQL and the current release. Pause web writes, cron and workers during the cutover. Keep the Super Admin maintenance path available.
+2. Deploy PHP and matching built assets together. Run pending migrations via **/admin/database** or `php artisan migrate` on shell hosts. The migration locks legacy assignment, grant and token tables. If validation fails, review the reported IDs with the data owner and retry after correction.
+3. Before reopening writes, compare every assigned user ID, workspace ID and role with workspace_user, verify client grant counts and token scopes, and try a platform and a workspace login. Restart long-lived workers. Verify outbound password recovery mail.
+4. If the migration failed transactionally, restore the previous code and assets before reopening. After a successful migration keep the new tables. Repair forward if memberships have changed. The old code cannot enforce new revocations or multiple roles. For disaster recovery reconcile newer writes with the backup before restoring a consistent release and database. The migration deliberately refuses destructive rollback.
+
+## Global permission release
+
+Follow the [controlled cutover and rollback plan](global-permissions.md) after the membership release. Keep the additive table and configured revocations. Deploying the older static policies after revocations can restore withdrawn access.

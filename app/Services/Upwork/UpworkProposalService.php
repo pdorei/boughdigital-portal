@@ -9,6 +9,7 @@ use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkProposalStatus;
 use App\Models\UpworkJob;
 use App\Models\UpworkProposal;
+use App\Models\UpworkSample;
 use App\Models\User;
 use App\Services\Anthropic\ClaudeClient;
 use App\Services\Anthropic\ClaudeException;
@@ -30,6 +31,12 @@ use Illuminate\Validation\ValidationException;
  *
  * Every draft and every edit passes through ContactDetailsSanitizer before it
  * is saved: contact details are removed, and a flag says what was removed.
+ *
+ * Drafts use the freelancer profile (UpworkProfileService::context): the
+ * summary, up to 2 won proposals and up to 3 client-safe samples.
+ *
+ * Approval is bound to the content: approve() stores contentHash(), and any
+ * edit of the bid, letter or answers returns the proposal to Pending.
  */
 class UpworkProposalService
 {
@@ -65,6 +72,7 @@ class UpworkProposalService
         private UpworkPromptBuilder $prompts,
         private ActivityLogger $activity,
         private ContactDetailsSanitizer $sanitizer,
+        private UpworkProfileService $profile,
         private iterable $enrichers = [],
     ) {}
 
@@ -77,10 +85,10 @@ class UpworkProposalService
 
         $query = UpworkProposal::query()
             ->with(['job.latestDecision', 'job.category:id,name,slug', 'approver:id,name'])
-            ->when($status === 'open', fn (Builder $q) => $q->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved]))
+            ->when($status === 'open', fn (Builder $q) => $q->whereIn('status', UpworkProposalStatus::open()))
             ->when($status !== 'open' && $status !== 'all', fn (Builder $q) => $q->where('status', $status));
 
-        in_array($status, ['open', UpworkProposalStatus::Pending->value, UpworkProposalStatus::Approved->value], true)
+        in_array($status, ['open', UpworkProposalStatus::Pending->value, UpworkProposalStatus::Approved->value, UpworkProposalStatus::SubmissionUnknown->value], true)
             ? $query->orderBy('target_send_at')->orderBy('id')
             : $query->orderByDesc('updated_at')->orderByDesc('id');
 
@@ -89,7 +97,13 @@ class UpworkProposalService
 
     public function find(int $id): UpworkProposal
     {
-        return UpworkProposal::query()->with(['job.latestDecision', 'job.decisions', 'job.category:id,name,slug', 'approver:id,name'])->findOrFail($id);
+        $proposal = UpworkProposal::query()->with(['job.latestDecision', 'job.decisions', 'job.category:id,name,slug', 'approver:id,name', 'checker:id,name'])->findOrFail($id);
+
+        // The samples offered to Claude, to attach in Upwork (deleted ones are left out).
+        $ids = array_map('intval', $proposal->sample_ids ?? []);
+        $proposal->setRelation('samples', $ids === [] ? collect() : UpworkSample::query()->whereIn('id', $ids)->get()->sortBy(fn (UpworkSample $sample) => array_search($sample->id, $ids, true))->values());
+
+        return $proposal;
     }
 
     /**
@@ -110,12 +124,9 @@ class UpworkProposalService
         }
 
         $settings = $this->settings->settings();
-        $focusBelowMinimum = UpworkSearchFilters::focusBelowMinimum(
-            $job,
-            UpworkSearchFilters::effective($settings, $job->category),
-            (float) $settings['fit']['min_fixed_budget'],
-        );
-        $rate = UpworkRateRules::fromSettings($settings)->decide(
+        $filters = UpworkSearchFilters::effective($settings, $job->category);
+        $focusBelowMinimum = UpworkSearchFilters::focusBelowMinimum($job, $filters, (float) $settings['fit']['min_fixed_budget']);
+        $rate = UpworkRateRules::fromSettings($settings, $filters)->decide(
             $job->job_type,
             $job->hourly_min !== null ? (float) $job->hourly_min : null,
             $job->hourly_max !== null ? (float) $job->hourly_max : null,
@@ -134,15 +145,18 @@ class UpworkProposalService
         $amount = $rate->amount;
 
         if ($rate->action === RateDecision::SKIP) {
-            // A person said yes despite the rate: bid the standard rate and flag it.
-            $amount = (float) $settings['bidding']['hourly_bid_standard'];
-            $flags[] = 'Approved by a person although the rate rules would skip it: '.$rate->reason;
+            // A person said yes despite the rate: no bid is guessed (never a
+            // default hourly rate on a fixed job). It must be set before Approve.
+            $amount = null;
+            $flags[] = 'Approved by a person although the rate rules would skip it ('.$rate->reason.') Set the bid before approving.';
         } elseif ($rate->action === RateDecision::REVIEW) {
             $flags[] = $focusBelowMinimum ? $rate->reason : 'No client budget: set the bid before approving.';
         }
 
         if ($job->details_fetched_at === null) {
-            $flags[] = 'Job details were not fetched, so screening questions may be missing and Upwork\'s job type is not confirmed. Check the job on Upwork.';
+            $flags[] = 'Job details were not fetched, so screening questions may be missing and Upwork\'s job type is not confirmed. Send to Upwork is blocked; use Copy all and open in Upwork.';
+        } elseif ($job->contract_type === null) {
+            $flags[] = 'Upwork did not confirm the job type, so Send to Upwork is blocked. Use Copy all and open in Upwork.';
         }
 
         if ($blocked = $this->connectsBlockedReason($settings['bidding'])) {
@@ -153,32 +167,44 @@ class UpworkProposalService
 
         $tokens = 0;
         $fitReason = (string) $job->decisions()->where('stage', UpworkDecisionStage::Fit)->value('reason');
+        $context = $this->profile->context($job);
+        $profileVariables = ['profile' => $context['profile'], 'won_proposals' => $context['won_proposals'], 'samples' => $context['samples']];
 
         try {
             $letter = $this->claude->message(
                 model: $this->claude->proposalModel(),
                 system: self::SYSTEM,
-                prompt: $this->prompts->render($settings['prompts']['cover_letter'], [
+                prompt: $this->prompts->renderWithContext($settings['prompts']['cover_letter'], [
                     'track' => $job->category?->name ?? (string) $job->track,
                     'category' => $job->category?->name ?? (string) $job->track,
                     'guidance' => $job->category?->proposal_guidance ?: 'none',
                     'bid' => $amount === null ? 'to be set' : '$'.number_format($amount, 2).($rate->bidType->value === 'hourly' ? ' per hour' : ' fixed'),
                     'fit_reason' => $fitReason ?: 'none',
+                    ...$profileVariables,
                     'job' => $this->prompts->jobSummary($job),
                 ]),
                 maxTokens: 8000,
                 purpose: 'upwork.cover_letter',
             );
             $tokens += $letter->totalTokens();
+        } catch (ClaudeException $exception) {
+            $this->decide($job, UpworkDecisionStage::System, UpworkDecisionOutcome::Accept, 'Proposal could not be drafted: '.$exception->getMessage(), UpworkJobStatus::Accepted);
 
-            $answers = [];
-            $questions = array_values(array_filter($job->screening_questions ?? []));
+            return ['proposal' => null, 'tokens' => $tokens];
+        }
 
-            if ($questions !== []) {
+        $answers = [];
+        $questions = array_values(array_filter($job->screening_questions ?? []));
+
+        if ($questions !== []) {
+            // A failed answers call keeps the cover letter: the answers are left
+            // blank and flagged, to be written before approving.
+            try {
                 $response = $this->claude->message(
                     model: $this->claude->proposalModel(),
                     system: self::SYSTEM,
-                    prompt: $this->prompts->render($settings['prompts']['screening_answers'], [
+                    prompt: $this->prompts->renderWithContext($settings['prompts']['screening_answers'], [
+                        ...$profileVariables,
                         'job' => $this->prompts->jobSummary($job),
                         'questions' => collect($questions)->map(fn ($question, $index) => ($index + 1).'. '.$question)->implode("\n"),
                     ]),
@@ -188,16 +214,16 @@ class UpworkProposalService
                 );
                 $tokens += $response->totalTokens();
                 $answers = $this->answers($response->json(), $questions);
-
-                if ($answers === null) {
-                    $answers = array_map(fn ($question) => ['question' => $question, 'answer' => ''], $questions);
-                    $flags[] = 'Screening answers could not be generated; write them before approving.';
-                }
+                $failure = $answers === null ? 'Screening answers could not be generated; write them before approving.' : null;
+            } catch (ClaudeException $exception) {
+                $answers = null;
+                $failure = 'Screening answers could not be generated ('.$exception->getMessage().'); write them before approving.';
             }
-        } catch (ClaudeException $exception) {
-            $this->decide($job, UpworkDecisionStage::System, UpworkDecisionOutcome::Accept, 'Proposal could not be drafted: '.$exception->getMessage(), UpworkJobStatus::Accepted);
 
-            return ['proposal' => null, 'tokens' => $tokens];
+            if ($answers === null) {
+                $answers = array_map(fn ($question) => ['question' => $question, 'answer' => ''], $questions);
+                $flags[] = $failure;
+            }
         }
 
         $draft = ['cover_letter' => $this->clean($letter->text), 'screening_answers' => $answers, 'flags' => $flags];
@@ -213,11 +239,12 @@ class UpworkProposalService
 
         $proposal = $job->proposal()->create([
             'bid_type' => $rate->bidType,
-            // Upwork's own contract type, known once job details were fetched.
-            'proposal_type' => $job->details_fetched_at !== null ? $job->job_type?->value : null,
+            // Only the contract type Upwork confirmed in the job details; never the search guess.
+            'proposal_type' => $job->details_fetched_at !== null ? $job->contract_type : null,
             'bid_amount' => $amount,
             'cover_letter' => $coverLetter,
             'screening_answers' => $draft['screening_answers'] ?: null,
+            'sample_ids' => $context['sample_ids'] ?: null,
             'quality_flags' => [...$draft['flags'], ...$this->qualityFlags($coverLetter)] ?: null,
             'target_send_at' => $this->targetSendAt($postedAt, $settings['bidding']),
             'expires_at' => $postedAt->copy()->addMinutes((int) $settings['bidding']['proposal_expiry_minutes']),
@@ -236,7 +263,10 @@ class UpworkProposalService
         DB::transaction(function () use ($proposal, $user): void {
             $locked = UpworkProposal::query()->lockForUpdate()->findOrFail($proposal->id);
 
-            $this->ensureStatus($locked, [UpworkProposalStatus::Pending], 'Only a pending proposal can be approved.');
+            // An approval from before sends were tied to the approved text can be repeated.
+            if (! $locked->needsReapproval()) {
+                $this->ensureStatus($locked, [UpworkProposalStatus::Pending], 'Only a pending proposal can be approved.');
+            }
 
             if ($locked->bid_amount === null || (float) $locked->bid_amount <= 0) {
                 throw ValidationException::withMessages(['bid_amount' => 'Set the bid amount before approving.']);
@@ -250,7 +280,13 @@ class UpworkProposalService
                 throw ValidationException::withMessages(['screening_answers' => 'Answer every screening question before approving.']);
             }
 
-            $locked->forceFill(['status' => UpworkProposalStatus::Approved, 'approved_by' => $user->id, 'approved_at' => now()])->save();
+            $locked->forceFill([
+                'status' => UpworkProposalStatus::Approved,
+                'approved_by' => $user->id,
+                'approved_at' => now(),
+                // Send to Upwork only uses exactly this content.
+                'approved_content_hash' => $locked->contentHash(),
+            ])->save();
         });
 
         $proposal->refresh();
@@ -260,67 +296,100 @@ class UpworkProposalService
     }
 
     /**
+     * Saves edits. The row is locked while it changes. Editing the bid, cover
+     * letter or answers of an approved proposal returns it to Pending: it has
+     * to be approved again, and any Send to Upwork confirmation is void.
+     *
      * @param  array{bid_amount?: ?float, cover_letter?: ?string, screening_answers?: list<array{question: string, answer: ?string}>, target_send_at?: ?string}  $data
      */
     public function update(UpworkProposal $proposal, array $data, User $user): UpworkProposal
     {
-        $this->ensureStatus($proposal, [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved], 'This proposal can no longer be edited.');
+        $result = DB::transaction(function () use ($proposal, $data): ?array {
+            $locked = UpworkProposal::query()->lockForUpdate()->findOrFail($proposal->id);
 
-        // jsonb reorders object keys, so compare answers loosely (==) rather than as stored JSON.
-        if (array_key_exists('screening_answers', $data) && $data['screening_answers'] == ($proposal->screening_answers ?? [])) {
-            unset($data['screening_answers']);
+            $this->ensureStatus($locked, [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved], 'This proposal can no longer be edited.');
+
+            // jsonb reorders object keys, so compare answers loosely (==) rather than as stored JSON.
+            if (array_key_exists('screening_answers', $data) && $data['screening_answers'] == ($locked->screening_answers ?? [])) {
+                unset($data['screening_answers']);
+            }
+
+            if (array_key_exists('bid_amount', $data) && $data['bid_amount'] !== null && $locked->bid_amount !== null
+                && (float) $data['bid_amount'] === (float) $locked->bid_amount) {
+                unset($data['bid_amount']);
+            }
+
+            // Edits are sanitized too: contact details typed in by a person are removed.
+            $sanitizerFlags = [];
+            if (array_key_exists('cover_letter', $data) && $data['cover_letter'] !== null) {
+                $clean = $this->sanitizer->sanitize((string) $data['cover_letter']);
+                $data['cover_letter'] = $clean['text'];
+                $sanitizerFlags[] = ContactDetailsSanitizer::flag('cover letter', $clean['removed']);
+            }
+            if (array_key_exists('screening_answers', $data)) {
+                $removed = [];
+                $data['screening_answers'] = array_map(function (array $item) use (&$removed): array {
+                    $clean = $this->sanitizer->sanitize((string) ($item['answer'] ?? ''));
+                    array_push($removed, ...$clean['removed']);
+
+                    return [...$item, 'answer' => $clean['text']];
+                }, $data['screening_answers'] ?? []);
+                $sanitizerFlags[] = ContactDetailsSanitizer::flag('screening answers', array_values(array_unique($removed)));
+            }
+
+            $locked->fill(collect($data)->only(['bid_amount', 'cover_letter', 'screening_answers', 'target_send_at'])->all());
+            $changed = array_keys($locked->getDirty());
+
+            if ($changed === []) {
+                return null;
+            }
+
+            if (array_intersect($changed, ['cover_letter', 'screening_answers'])) {
+                $locked->edited = true;
+                $locked->quality_flags = [...array_filter($sanitizerFlags), ...$this->qualityFlags((string) $locked->cover_letter)] ?: null;
+            }
+
+            $reopened = $locked->status === UpworkProposalStatus::Approved
+                && array_intersect($changed, ['bid_amount', 'cover_letter', 'screening_answers']) !== [];
+
+            if ($reopened) {
+                $locked->forceFill([
+                    'status' => UpworkProposalStatus::Pending,
+                    'approved_by' => null,
+                    'approved_at' => null,
+                    'approved_content_hash' => null,
+                    'submit_token_hash' => null,
+                    'submit_token_expires_at' => null,
+                ]);
+            }
+
+            $locked->save();
+
+            return ['changed' => $changed, 'reopened' => $reopened];
+        });
+
+        $proposal->refresh();
+
+        if ($result !== null) {
+            $this->log(ActivityEvent::UpworkProposalEdited, $proposal, $user, ['fields' => $result['changed'], 'approval_cleared' => $result['reopened']]);
         }
-
-        if (array_key_exists('bid_amount', $data) && $data['bid_amount'] !== null && $proposal->bid_amount !== null
-            && (float) $data['bid_amount'] === (float) $proposal->bid_amount) {
-            unset($data['bid_amount']);
-        }
-
-        // Edits are sanitized too: contact details typed in by a person are removed.
-        $sanitizerFlags = [];
-        if (array_key_exists('cover_letter', $data) && $data['cover_letter'] !== null) {
-            $clean = $this->sanitizer->sanitize((string) $data['cover_letter']);
-            $data['cover_letter'] = $clean['text'];
-            $sanitizerFlags[] = ContactDetailsSanitizer::flag('cover letter', $clean['removed']);
-        }
-        if (array_key_exists('screening_answers', $data)) {
-            $removed = [];
-            $data['screening_answers'] = array_map(function (array $item) use (&$removed): array {
-                $clean = $this->sanitizer->sanitize((string) ($item['answer'] ?? ''));
-                array_push($removed, ...$clean['removed']);
-
-                return [...$item, 'answer' => $clean['text']];
-            }, $data['screening_answers'] ?? []);
-            $sanitizerFlags[] = ContactDetailsSanitizer::flag('screening answers', array_values(array_unique($removed)));
-        }
-
-        $proposal->fill(collect($data)->only(['bid_amount', 'cover_letter', 'screening_answers', 'target_send_at'])->all());
-        $changed = array_keys($proposal->getDirty());
-
-        if ($changed === []) {
-            return $proposal;
-        }
-
-        if (array_intersect($changed, ['cover_letter', 'screening_answers'])) {
-            $proposal->edited = true;
-            $proposal->quality_flags = [...array_filter($sanitizerFlags), ...$this->qualityFlags((string) $proposal->cover_letter)] ?: null;
-        }
-
-        $proposal->save();
-        $this->log(ActivityEvent::UpworkProposalEdited, $proposal, $user, ['fields' => $changed]);
 
         return $proposal;
     }
 
     public function reject(UpworkProposal $proposal, User $user, ?string $reason = null): UpworkProposal
     {
-        $this->ensureStatus($proposal, [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved], 'This proposal can no longer be rejected.');
-
+        // Locked so a reject cannot race an approval, an edit or a send.
         DB::transaction(function () use ($proposal, $reason): void {
-            $proposal->forceFill(['status' => UpworkProposalStatus::Rejected, 'rejection_reason' => $reason])->save();
-            $proposal->job->forceFill(['status' => UpworkJobStatus::Rejected])->save();
+            $locked = UpworkProposal::query()->lockForUpdate()->findOrFail($proposal->id);
+
+            $this->ensureStatus($locked, [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved], 'This proposal can no longer be rejected.');
+
+            $locked->forceFill(['status' => UpworkProposalStatus::Rejected, 'rejection_reason' => $reason])->save();
+            $locked->job->forceFill(['status' => UpworkJobStatus::Rejected])->save();
         });
 
+        $proposal->refresh();
         $this->log(ActivityEvent::UpworkProposalRejected, $proposal, $user, ['has_reason' => filled($reason)]);
 
         return $proposal;
@@ -337,12 +406,7 @@ class UpworkProposalService
 
             $this->ensureStatus($locked, [UpworkProposalStatus::Approved], 'Approve the proposal before marking it as sent.');
 
-            $locked->forceFill(['status' => UpworkProposalStatus::Sent, 'sent_at' => now(), 'connects_spent' => $connectsSpent])->save();
-            $locked->job->forceFill(['status' => UpworkJobStatus::ProposalSent])->save();
-
-            if ($connectsSpent) {
-                $this->settings->adjustConnectsBalance($connectsSpent);
-            }
+            $this->recordSent($locked, $connectsSpent);
         });
 
         $proposal->refresh();
@@ -350,6 +414,52 @@ class UpworkProposalService
         $this->log(ActivityEvent::UpworkProposalSent, $proposal, $user, ['connects_spent' => $connectsSpent]);
 
         return $proposal;
+    }
+
+    /**
+     * After an unknown outcome (submission_unknown) a person checked Upwork:
+     * "It was sent" marks it Sent (with optional Connects), "It wasn't sent"
+     * puts it back to Approved so it can be sent again.
+     */
+    public function resolveSubmission(UpworkProposal $proposal, User $user, bool $sent, ?int $connectsSpent = null): UpworkProposal
+    {
+        DB::transaction(function () use ($proposal, $user, $sent, $connectsSpent): void {
+            $locked = UpworkProposal::query()->lockForUpdate()->findOrFail($proposal->id);
+
+            $this->ensureStatus($locked, [UpworkProposalStatus::SubmissionUnknown], 'Only a proposal whose send could not be confirmed can be resolved here.');
+
+            $locked->forceFill(['submission_checked_at' => now(), 'submission_checked_by' => $user->id]);
+
+            if ($sent) {
+                $this->recordSent($locked, $connectsSpent);
+
+                return;
+            }
+
+            $locked->forceFill([
+                'status' => UpworkProposalStatus::Approved,
+                'submission_error' => 'Checked in Upwork: it was not sent.',
+            ])->save();
+        });
+
+        $proposal->refresh();
+
+        $this->log(ActivityEvent::UpworkProposalSubmissionResolved, $proposal, $user, [
+            'outcome' => $sent ? 'sent' : 'not_sent',
+            'connects_spent' => $sent ? $connectsSpent : null,
+        ]);
+
+        return $proposal;
+    }
+
+    private function recordSent(UpworkProposal $locked, ?int $connectsSpent): void
+    {
+        $locked->forceFill(['status' => UpworkProposalStatus::Sent, 'sent_at' => now(), 'connects_spent' => $connectsSpent])->save();
+        $locked->job->forceFill(['status' => UpworkJobStatus::ProposalSent])->save();
+
+        if ($connectsSpent) {
+            $this->settings->adjustConnectsBalance($connectsSpent);
+        }
     }
 
     /**

@@ -32,8 +32,8 @@ export default function DocumentTable({ documents, base, showClient = true, onEd
                 ...(showClient ? [{ key: 'client', label: 'Client', render: (document) => <a className="table-muted" href={`${base}/clients/${document.client?.slug}`}>{document.client?.name}</a> }] : []),
                 { key: 'folder', label: 'Folder', render: (document) => optionLabel(options.document_folders, document.folder) },
                 { key: 'source', label: 'Source', render: (document) => <Badge status={document.source === 'upload' ? 'ready' : 'default'}>{optionLabel(options.document_sources, document.source)}</Badge> },
-                { key: 'size', label: 'Size', render: (document) => (document.download_url ? formatBytes(document.size_bytes) : '—') },
-                { key: 'created_at', label: 'Added', render: (document) => formatDate(document.created_at) },
+                { key: 'size', label: 'Size', cellClassName: 'cell-nowrap', render: (document) => (document.download_url ? formatBytes(document.size_bytes) : '—') },
+                { key: 'created_at', label: 'Added', cellClassName: 'cell-nowrap', render: (document) => formatDate(document.created_at) },
                 {
                     key: 'actions',
                     label: 'Actions',

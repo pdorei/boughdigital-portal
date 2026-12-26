@@ -73,7 +73,7 @@ export default function UpworkJobs() {
         <div className="page-stack">
             <PageHeader
                 eyebrow="Upwork"
-                title="Jobs"
+                title="Jobs" count={list.meta?.total}
                 description="Every job found, with the decision behind it. Nothing is deleted, so the history can be used to tune the rules."
                 action={<CheckForJobs onFinished={list.reload} />}
             />
@@ -115,7 +115,7 @@ export default function UpworkJobs() {
                                 },
                                 { key: 'category', label: 'Category', render: (job) => (job.category ? <Badge>{job.category.name}</Badge> : <span className="muted">None</span>) },
                                 { key: 'country', label: 'Country', render: (job) => job.client?.country || '—' },
-                                { key: 'budget', label: 'Budget', render: budgetLabel },
+                                { key: 'budget', label: 'Budget', cellClassName: 'cell-nowrap', render: budgetLabel },
                                 { key: 'posted_at', label: 'Posted', render: (job) => formatDateTime(job.posted_at, '—') },
                                 { key: 'fit_score', label: 'Score', render: (job) => job.fit_score ?? '—' },
                                 { key: 'status', label: 'Status', render: (job) => <Badge status={job.status}>{statusLabel(options, 'upwork_job_statuses', job.status)}</Badge> },

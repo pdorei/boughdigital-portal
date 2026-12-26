@@ -3,6 +3,7 @@ import { Activity } from 'lucide-react';
 import AdminListPage from '@/pages/admin/components/AdminListPage';
 import { getAdminActivity } from '@/api/adminPlatform';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
+import { labelize } from '@/utils/text';
 
 function workspaceOptions(pageData) {
     return [{ value: '', label: 'All Workspaces' }, ...(pageData.filter_workspaces || []).map((workspace) => ({ value: workspace.id, label: workspace.name }))];
@@ -29,14 +30,12 @@ export default function AdminActivity() {
                 { name: 'user_id', label: 'User', options: userOptions },
             ]}
             columns={[
-                { key: 'created_at', label: 'Timestamp', render: (activity) => formatDateTime(activity.created_at, 'Recently') },
-                { key: 'workspace', label: 'Workspace', render: (activity) => activity.workspace?.name || 'Platform' },
+                { key: 'action', label: 'Action', render: (activity) => labelize(activity.action.replace('.', ' ')) },
                 { key: 'user', label: 'User', render: (activity) => activity.user?.name || 'System' },
-                { key: 'action', label: 'Action' },
-                { key: 'entity_type', label: 'Resource Type', render: (activity) => activity.entity_type || 'Not set' },
-                { key: 'entity_id', label: 'Resource', render: (activity) => activity.entity_id || 'Not set' },
-                { key: 'source', label: 'Status', render: (activity) => activity.source || 'portal' },
-                { key: 'ip_address', label: 'IP', render: (activity) => activity.ip_address || 'Not recorded' },
+                { key: 'workspace', label: 'Workspace', render: (activity) => activity.workspace?.name || 'Platform' },
+                { key: 'resource', label: 'Resource', render: (activity) => (activity.entity_type ? `${labelize(activity.entity_type.split('\\').pop())}${activity.entity_id ? ` #${activity.entity_id}` : ''}` : '—') },
+                { key: 'source', label: 'Source', render: (activity) => <>{activity.source || 'portal'}<span className="cell-sub">{activity.ip_address || 'No IP recorded'}</span></> },
+                { key: 'created_at', label: 'Time', cellClassName: 'cell-nowrap', render: (activity) => formatDateTime(activity.created_at, 'Recently') },
             ]}
         />
     );

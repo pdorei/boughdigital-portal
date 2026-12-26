@@ -34,6 +34,7 @@ class ClientIntegrationResource extends JsonResource
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'can' => $this->when($request->user() !== null, fn () => [
+                'disconnect' => $request->user()->can('disconnect', $this->resource),
                 'update' => $request->user()->can('update', $this->resource),
                 'delete' => $request->user()->can('delete', $this->resource),
             ]),

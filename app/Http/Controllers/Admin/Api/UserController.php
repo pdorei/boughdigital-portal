@@ -25,14 +25,14 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): UserResource
     {
-        return new UserResource($this->users->create($request->targetWorkspace(), $request->user(), $request->validated()));
+        return new UserResource($this->users->create(null, $request->user(), $request->validated()));
     }
 
     public function show(User $user): UserResource
     {
         $this->authorize('view', $user);
 
-        return new UserResource($user->load(['workspace', 'clientAccess']));
+        return new UserResource($user);
     }
 
     public function update(UpdateUserRequest $request, User $user): UserResource

@@ -15,7 +15,11 @@ class HomePath
             return '/admin/dashboard';
         }
 
-        $workspace = $user->activeWorkspace();
+        $available = $user->activeWorkspaces()->get();
+        if ($available->count() > 1 && ! $available->contains('id', $user->last_workspace_id)) {
+            return '/choose-workspace';
+        }
+        $workspace = $available->firstWhere('id', $user->last_workspace_id) ?? $available->first();
 
         return $workspace ? "/{$workspace->slug}/dashboard" : null;
     }

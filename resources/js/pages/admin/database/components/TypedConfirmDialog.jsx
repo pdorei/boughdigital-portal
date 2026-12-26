@@ -26,8 +26,8 @@ export default function TypedConfirmDialog({ title, description, phrase, confirm
             footer={(
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={loading}>Cancel</Button>
-                    <Button variant="danger" type="submit" form={inputId + '-form'} disabled={!matches || loading}>
-                        {loading ? 'Working...' : confirmLabel}
+                    <Button variant="danger" type="submit" form={inputId + '-form'} disabled={!matches} loading={loading}>
+                        {confirmLabel}
                     </Button>
                 </>
             )}

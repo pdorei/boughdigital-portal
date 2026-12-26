@@ -24,13 +24,11 @@ class WorkspaceDeletionService
         $this->ensureDeletable($workspace, $confirmation);
 
         DB::transaction(function () use ($workspace, $actor, $source): void {
-            $members = User::query()->whereBelongsTo($workspace)->get();
+            $members = $workspace->users()->get();
 
             foreach ($members as $member) {
-                $member->tokens()->delete();
+                $this->activity->log(ActivityEvent::WorkspaceMemberRemoved, $workspace, $actor, $member, ['workspace_id' => $workspace->id, 'from' => $member->pivot->role, 'to' => null], $source);
             }
-
-            User::query()->whereBelongsTo($workspace)->update(['workspace_id' => null]);
 
             $this->activity->log(ActivityEvent::WorkspaceDeleted, null, $actor, $workspace, [
                 'workspace_id' => $workspace->id,

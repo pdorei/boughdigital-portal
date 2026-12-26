@@ -2,6 +2,7 @@ import React from 'react';
 import AdminActivity from '@/pages/admin/Activity';
 import AdminClients from '@/pages/admin/Clients';
 import AdminDashboard from '@/pages/admin/Dashboard';
+import Roles from '@/pages/admin/roles/Index';
 import AdminDatabase from '@/pages/admin/Database';
 import AdminDocuments from '@/pages/admin/Documents';
 import AdminIntegrations from '@/pages/admin/Integrations';
@@ -11,6 +12,7 @@ import AdminSettings from '@/pages/admin/settings/Index';
 import AdminSystem from '@/pages/admin/System';
 import UpworkAutomation from '@/pages/admin/upwork/Automation';
 import UpworkCategories from '@/pages/admin/upwork/Categories';
+import UpworkProfile from '@/pages/admin/upwork/Profile';
 import UpworkJobs from '@/pages/admin/upwork/Jobs';
 import UpworkOverview from '@/pages/admin/upwork/Overview';
 import UpworkProposals from '@/pages/admin/upwork/Proposals';
@@ -26,16 +28,19 @@ import WorkspaceIndex from '@/pages/admin/workspaces/Index';
 import WorkspaceShow from '@/pages/admin/workspaces/Show';
 import ActivityIndex from '@/pages/activity/Index';
 import ForgotPassword from '@/pages/auth/ForgotPassword';
+import WorkspaceSwitcher from '@/components/layout/WorkspaceSwitcher';
 import Login from '@/pages/auth/Login';
 import ResetPassword from '@/pages/auth/ResetPassword';
 import ClientCreate from '@/pages/clients/Create';
 import ClientEdit from '@/pages/clients/Edit';
+import ClientDirectory from '@/pages/clients/Directory';
 import ClientsIndex from '@/pages/clients/Index';
 import ClientShow from '@/pages/clients/Show';
 import ArticleCreate from '@/pages/content/articles/Create';
 import ArticleEdit from '@/pages/content/articles/Edit';
 import ArticleShow from '@/pages/content/articles/Show';
 import Dashboard from '@/pages/dashboard/Dashboard';
+import WorkspaceLanding from '@/pages/dashboard/WorkspaceLanding';
 import DocumentsIndex from '@/pages/documents/Index';
 import GenericPage from '@/pages/generic/GenericPage';
 import Profile from '@/pages/profile/Profile';
@@ -71,6 +76,7 @@ const ADMIN_PAGES = {
     mcp: AdminMcp,
     activity: AdminActivity,
     system: AdminSystem,
+    roles: Roles,
     database: AdminDatabase,
     settings: AdminSettings,
     connections: AdminConnections,
@@ -79,6 +85,7 @@ const ADMIN_PAGES = {
     'upwork-proposals': UpworkProposals,
     'upwork-jobs': UpworkJobs,
     'upwork-categories': UpworkCategories,
+    'upwork-profile': UpworkProfile,
     'upwork-automation': UpworkAutomation,
     profile: AdminProfile,
 };
@@ -128,6 +135,7 @@ function titleFor(page, section, pageData) {
         'upwork-proposals': 'Upwork proposals',
         'upwork-jobs': 'Upwork jobs',
         'upwork-categories': 'Upwork categories',
+        'upwork-profile': 'Upwork profile',
         'upwork-automation': 'Upwork search settings',
     };
 
@@ -139,6 +147,9 @@ function titleFor(page, section, pageData) {
 export default function Router() {
     const { page, pageData, section, workspaceSlug } = useWorkspace();
 
+    if (page === 'client-directory') return <ClientDirectory />;
+    if (page === 'workspace-landing') return <WorkspaceLanding />;
+    if (page === 'choose-workspace') return <WorkspaceSwitcher chooser />;
     if (page === 'login') return <Login />;
     if (page === 'forgot-password') return <ForgotPassword />;
     if (page === 'reset-password') return <ResetPassword />;

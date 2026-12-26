@@ -13,21 +13,21 @@ class ContentPillarPolicy
 
     public function viewAny(User $user, Client $client): bool
     {
-        return $this->canViewClient($user, $client);
+        return $user->hasPermission('delivery.pillars.view', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function create(User $user, Client $client): bool
     {
-        return $this->canManageClient($user, $client);
+        return $user->hasPermission('delivery.pillars.create', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function update(User $user, ContentPillar $pillar): bool
     {
-        return $this->canManageClient($user, $pillar->client);
+        return $user->hasPermission('delivery.pillars.update', $pillar->client->workspace_id) && $user->canAccessClient($pillar->client->id, $pillar->client->workspace_id);
     }
 
     public function delete(User $user, ContentPillar $pillar): bool
     {
-        return $this->canDeleteFromClient($user, $pillar->client);
+        return $user->hasPermission('delivery.pillars.delete', $pillar->client->workspace_id) && $user->canAccessClient($pillar->client->id, $pillar->client->workspace_id);
     }
 }

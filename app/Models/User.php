@@ -3,16 +3,18 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Services\Authorization\WorkspacePermissions;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['workspace_id', 'name', 'email', 'password', 'role', 'avatar_url', 'timezone', 'date_format', 'datetime_format', 'is_active', 'last_login'])]
@@ -20,11 +22,48 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable {
+        createToken as private issueToken;
+    }
 
-    public function workspace(): BelongsTo
+    public function createToken(string $name, array $abilities = ['*'], ?\DateTimeInterface $expiresAt = null, ?Workspace $workspace = null)
     {
-        return $this->belongsTo(Workspace::class);
+        if (! $this->isSuperAdmin() && ! $workspace) {
+            $workspace = $this->activeWorkspaces()->wherePivotIn('role', UserRole::internalRoles())->sole();
+        }
+        if ($workspace && ! $this->hasInternalAccess($workspace)) {
+            throw new \InvalidArgumentException('An accessible workspace is required.');
+        }
+
+        return DB::transaction(function () use ($name, $abilities, $expiresAt, $workspace) {
+            $token = $this->issueToken($name, $abilities, $expiresAt);
+            $token->accessToken->forceFill(['workspace_id' => $workspace?->id])->save();
+
+            return $token;
+        });
+    }
+
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(WorkspaceMembership::class);
+    }
+
+    public function workspaces(): BelongsToMany
+    {
+        return $this->belongsToMany(Workspace::class, 'workspace_user')->withPivot('role', 'is_active')->withTimestamps();
+    }
+
+    public function hasPermission(string $key, Workspace|int $workspace): bool
+    {
+        return WorkspacePermissions::allows($this, $workspace, $key);
+    }
+
+    /** Every workspace the user may select, whatever the role or its permissions. Features authorize separately. */
+    public function activeWorkspaces(): BelongsToMany
+    {
+        return $this->workspaces()
+            ->wherePivot('is_active', true)
+            ->where('workspaces.is_active', true);
     }
 
     public function clientAccess(): BelongsToMany
@@ -34,57 +73,80 @@ class User extends Authenticatable
             ->withTimestamps();
     }
 
-    public function hasRole(UserRole $role): bool
+    /** Explicit grants only. Callers still authorize the requested operation. */
+    public function grantedClients(int $workspaceId): BelongsToMany
     {
-        return $this->role === $role;
+        return $this->clientAccess()->wherePivot('workspace_id', $workspaceId)
+            ->where('clients.workspace_id', $workspaceId);
     }
 
     public function isSuperAdmin(): bool
     {
-        return $this->hasRole(UserRole::SuperAdmin);
+        return $this->role === UserRole::SuperAdmin;
+    }
+
+    public function membershipFor(Workspace|int $workspace): ?WorkspaceMembership
+    {
+        return $this->memberships()->where('workspace_id', $workspace instanceof Workspace ? $workspace->id : $workspace)->first();
+    }
+
+    /**
+     * Resolve the active assignment. Policies distinguish directory-only
+     * access from internal operations, even when old grants still exist.
+     */
+    public function roleInWorkspace(Workspace|int $workspace): ?UserRole
+    {
+        if (! $this->is_active) {
+            return null;
+        }
+        if ($this->isSuperAdmin()) {
+            return UserRole::SuperAdmin;
+        }
+
+        return $this->memberships()
+            ->where('workspace_id', $workspace instanceof Workspace ? $workspace->id : $workspace)
+            ->where('is_active', true)
+            ->whereHas('workspace', fn ($query) => $query->where('is_active', true))
+            ->first()?->role;
     }
 
     public function belongsToWorkspace(Workspace|int $workspace): bool
     {
-        $workspaceId = $workspace instanceof Workspace ? $workspace->id : $workspace;
-
-        return $this->isSuperAdmin() || (int) $this->workspace_id === (int) $workspaceId;
+        return $this->roleInWorkspace($workspace) !== null;
     }
 
-    public function canAccessClient(int $clientId): bool
+    public function hasInternalAccess(Workspace|int $workspace): bool
     {
-        return $this->role->canAccessAllWorkspaceClients()
-            || $this->clientAccess()->whereKey($clientId)->exists();
+        return $this->roleInWorkspace($workspace)?->hasInternalAccess() ?? false;
     }
 
-    /**
-     * Active members of the client's workspace who can open that client, for
-     * example the writers an article or calendar entry can be assigned to.
-     */
+    /** A Client whose role may open the shared directory. Grants decide which clients it lists. */
+    public function hasDirectoryAccess(Workspace|int $workspace): bool
+    {
+        return $this->roleInWorkspace($workspace) === UserRole::Client && $this->hasPermission('workspace.directory.view', $workspace);
+    }
+
+    public function canAccessClient(int $clientId, int $workspaceId): bool
+    {
+        $role = $this->roleInWorkspace($workspaceId);
+
+        return $role?->hasInternalAccess() && Client::whereKey($clientId)->where('workspace_id', $workspaceId)->exists()
+            && ($role->canAccessAllWorkspaceClients() || $this->grantedClients($workspaceId)->whereKey($clientId)->exists());
+    }
+
+    #[Scope]
+    protected function activeIn(Builder $query, Workspace|int $workspace): void
+    {
+        $query->where('users.is_active', true)->where('users.role', '!=', UserRole::SuperAdmin)
+            ->whereHas('memberships', fn ($q) => $q->where('workspace_id', $workspace instanceof Workspace ? $workspace->id : $workspace)->where('is_active', true)->whereIn('role', UserRole::internalRoles())->whereHas('workspace', fn ($w) => $w->where('is_active', true)));
+    }
+
     #[Scope]
     protected function assignableToClient(Builder $query, Client $client): void
     {
-        $allClientRoles = array_filter(
-            UserRole::workspaceRoles(),
-            fn (UserRole $role) => $role->canAccessAllWorkspaceClients(),
-        );
-
-        $query->where('users.workspace_id', $client->workspace_id)
-            ->where('users.is_active', true)
-            ->where('users.role', '!=', UserRole::SuperAdmin)
-            ->where(fn (Builder $query) => $query
-                ->whereIn('users.role', $allClientRoles)
-                ->orWhereHas('clientAccess', fn (Builder $query) => $query->whereKey($client->id)));
-    }
-
-    /**
-     * The workspace a non-platform user lands in after signing in, if it is usable.
-     */
-    public function activeWorkspace(): ?Workspace
-    {
-        $workspace = $this->workspace;
-
-        return $workspace?->is_active ? $workspace : null;
+        $query->activeIn($client->workspace_id)->where(fn ($q) => $q
+            ->whereHas('memberships', fn ($m) => $m->where('workspace_id', $client->workspace_id)->whereIn('role', UserRole::allClientRoles()))
+            ->orWhereHas('clientAccess', fn ($c) => $c->whereKey($client->id)->where('user_client_access.workspace_id', $client->workspace_id)));
     }
 
     protected function casts(): array

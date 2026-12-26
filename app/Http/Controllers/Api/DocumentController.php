@@ -36,7 +36,7 @@ class DocumentController extends Controller
     public function store(StoreDocumentRequest $request): ClientDocumentResource
     {
         $client = $this->clients->findInWorkspace($this->tenant->workspace(), $request->integer('client_id'));
-        $this->authorize('create', [ClientDocument::class, $client]);
+        $this->authorize($request->input('kind') === 'upload' ? 'create' : 'link', [ClientDocument::class, $client]);
 
         $data = $request->validated();
 
@@ -72,11 +72,11 @@ class DocumentController extends Controller
 
     public function download(string $workspace, int $document): FileResponse
     {
-        $document = $this->findAuthorized('view', $document);
+        $document = $this->findAuthorized('download', $document);
 
         abort_unless($document->isUpload(), 404);
 
-        return $this->documents->download($document);
+        return $this->documents->download($document, request()->user());
     }
 
     private function findAuthorized(string $ability, int $id): ClientDocument

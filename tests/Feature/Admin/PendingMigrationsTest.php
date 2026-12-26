@@ -110,8 +110,8 @@ class PendingMigrationsTest extends TestCase
         $user = $this->workspaceUser(UserRole::Admin);
         $this->actingAs($user);
 
-        $this->get("/{$user->workspace->slug}/dashboard")->assertOk();
-        $this->getJson("/{$user->workspace->slug}/api/clients")->assertOk();
+        $this->get("/{$user->workspaces()->sole()->slug}/dashboard")->assertOk();
+        $this->getJson("/{$user->workspaces()->sole()->slug}/api/clients")->assertOk();
     }
 
     public function test_running_the_migrations_from_the_database_page_ends_the_redirect(): void
@@ -196,7 +196,7 @@ class PendingMigrationsTest extends TestCase
         $this->freshRequestState();
         $this->actingAs($user);
 
-        $this->get("/{$user->workspace->slug}/dashboard")
+        $this->get("/{$user->workspaces()->sole()->slug}/dashboard")
             ->assertStatus(503)
             ->assertHeader('Retry-After', '120')
             ->assertSee('The portal is being updated, please try again in a few minutes.')
@@ -217,7 +217,7 @@ class PendingMigrationsTest extends TestCase
         Schema::drop('tasks');
         $this->freshRequestState();
 
-        $this->actingAs($user)->getJson("/{$user->workspace->slug}/api/tasks")
+        $this->actingAs($user)->getJson("/{$user->workspaces()->sole()->slug}/api/tasks")
             ->assertStatus(503)
             ->assertHeader('Retry-After', '120')
             ->assertExactJson(['message' => 'The portal is being updated, please try again in a few minutes.']);
@@ -228,7 +228,7 @@ class PendingMigrationsTest extends TestCase
         $this->deployUpworkWithoutMigrating();
         $user = User::factory()->create(['workspace_id' => $this->workspaceUser(UserRole::Employee)->workspace_id, 'role' => UserRole::Employee]);
 
-        $this->actingAs($user)->get("/{$user->workspace->slug}/dashboard")->assertOk();
+        $this->actingAs($user)->get("/{$user->workspaces()->sole()->slug}/dashboard")->assertOk();
         $this->actingAs($user)->get('/admin/dashboard')->assertForbidden();
     }
 }

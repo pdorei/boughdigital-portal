@@ -22,11 +22,13 @@ use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkJobType;
 use App\Enums\UpworkProposalStatus;
 use App\Enums\UpworkRunStatus;
+use App\Enums\UpworkSampleFormat;
 use App\Enums\UserRole;
 use App\Models\Client;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Authorization\WorkspacePermissions;
 use App\Services\DateTime\DateTimePreferenceService;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\View\View;
@@ -43,7 +45,30 @@ class PortalComposer
         $data = $view->getData();
         $user = request()->user();
         $workspace = $data['workspace'] ?? null;
-        $businessWorkspace = $workspace ?? $user?->workspace;
+        if ($user && $workspace && request()->attributes->get('client_directory')) {
+            $view->with('boughPayload', [
+                'page' => 'client-directory',
+                'user' => $this->user($user, $workspace),
+                'workspace' => $this->workspace($workspace),
+                'abilities' => ['clients.directory' => $user->can('viewDirectory', [Client::class, $workspace])],
+                'csrf' => csrf_token(),
+                'pageData' => ['clients' => $data['pageData']['clients'] ?? []],
+            ]);
+
+            return;
+        }
+        if ($user && $workspace && request()->attributes->get('workspace_landing')) {
+            $view->with('boughPayload', [
+                'page' => 'workspace-landing',
+                'user' => $this->user($user, $workspace),
+                'workspace' => $this->workspace($workspace),
+                'abilities' => WorkspacePermissions::abilities($user, $workspace),
+                'csrf' => csrf_token(),
+            ]);
+
+            return;
+        }
+        $businessWorkspace = $workspace;
 
         /** @var ViewErrorBag $errors */
         $errors = view()->shared('errors', new ViewErrorBag);
@@ -51,7 +76,7 @@ class PortalComposer
         $view->with('boughPayload', [
             'page' => $data['page'] ?? 'welcome',
             'section' => $data['section'] ?? null,
-            'user' => $user ? $this->user($user) : null,
+            'user' => $user ? $this->user($user, $workspace) : null,
             'workspace' => $workspace ? $this->workspace($workspace) : null,
             'abilities' => $user ? $this->abilities($user, $workspace, $data['section'] ?? null) : [],
             'options' => $this->options(),
@@ -70,18 +95,19 @@ class PortalComposer
         ]);
     }
 
-    private function user(User $user): array
+    private function user(User $user, ?Workspace $workspace): array
     {
         return [
             'id' => $user->id,
             'name' => $user->name,
             'email' => $user->email,
-            'role' => $user->role->value,
+            'role' => $user->isSuperAdmin() ? 'super_admin' : ($workspace ? $user->roleInWorkspace($workspace)?->value : null),
             'avatar_url' => $user->avatar_url,
             'timezone' => $user->timezone,
             'date_format' => $user->date_format,
             'datetime_format' => $user->datetime_format,
-            'workspace' => $user->workspace ? $this->workspace($user->workspace) : null,
+            'workspace' => $workspace ? $this->workspace($workspace) : null,
+            'memberships' => $user->isSuperAdmin() ? [] : $user->activeWorkspaces()->orderBy('name')->get()->map(fn ($w) => [...$this->workspace($w), 'role' => UserRole::from($w->pivot->role)->label()]),
         ];
     }
 
@@ -108,6 +134,7 @@ class PortalComposer
                 '*' => $user->isSuperAdmin(),
                 'upwork.manage' => $user->can('manage-upwork'),
                 'settings.manage' => $user->can('manage-platform-settings'),
+                'roles.manage' => $user->can('manage-roles'),
                 'database.manage' => $user->can('manage-database'),
             ];
         }
@@ -117,9 +144,10 @@ class PortalComposer
         }
 
         return [
+            ...WorkspacePermissions::abilities($user, $workspace),
             'clients.create' => $user->can('create', [Client::class, $workspace]),
             'tasks.create' => $user->can('create', [Task::class, $workspace]),
-            'documents.create' => $user->role->canManageTasks(),
+            'documents.create' => $user->hasPermission('operations.documents.upload', $workspace) || $user->hasPermission('operations.documents.link', $workspace),
             'team.manage' => $user->can('viewAny', [User::class, $workspace]),
             'settings.update' => $user->can('updateSettings', $workspace),
             'activity.view' => $user->can('viewActivity', $workspace),
@@ -149,8 +177,15 @@ class PortalComposer
             'upwork_proposal_statuses' => UpworkProposalStatus::options(),
             'upwork_job_types' => UpworkJobType::options(),
             'upwork_run_statuses' => UpworkRunStatus::options(),
+            'upwork_sample_formats' => UpworkSampleFormat::options(),
             'roles' => UserRole::options(),
-            'workspace_roles' => array_map(fn (UserRole $role) => ['value' => $role->value, 'label' => $role->label()], UserRole::workspaceRoles()),
+            'workspace_roles' => UserRole::options(workspaceOnly: true),
+            'role_filters' => UserRole::options(includeLegacy: true),
+            'workspace_role_filters' => UserRole::options(workspaceOnly: true, includeLegacy: true),
+            'directory_role' => UserRole::Client->value,
+            'all_client_roles' => array_map(fn (UserRole $role) => $role->value, UserRole::allClientRoles()),
+            'pending_workspace_roles' => array_values(array_map(fn (UserRole $role) => $role->value,
+                array_filter(UserRole::workspaceRoles(), fn (UserRole $role) => ! in_array($role, UserRole::portalRoles(), true)))),
         ];
     }
 }

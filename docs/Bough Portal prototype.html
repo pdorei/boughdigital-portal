@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bough Portal prototype</title>
+<meta name="claude:search" content="A clickable prototype of a content agency operating portal. Switch between admin, sales, team leader, writer and client views to try the lead database, proposal queue and send schedule, message triage, editorial calendar, article editor with live keyword density, AI scoring, keyword dashboards with gap analysis, invoices and payments, writer matching, training and reviews. Looks like a SaaS back office with a dark green top bar, left sidebar and green accents.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f2,#121612);--card:light-dark(#fff,#1b211b);--ink:light-dark(#1d2620,#e6ece4);--mute:light-dark(#5f6b62,#9aa79c);--line:light-dark(#dde3d9,#2c352c);--g:light-dark(#5e9e3a,#86c45f);--gs:light-dark(#e8f3e0,#22331b);--side:light-dark(#1f2a21,#0c100c);--warn:light-dark(#b8660b,#f0a64a);--bad:light-dark(#c0392b,#ff7b6b);--blue:light-dark(#2f6fa8,#7fb6e8);--bs:light-dark(#dceaf6,#18283a);--pur:light-dark(#6b4fa3,#b49be6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.15;margin:0 0 10px}
+h1{font-size:28px}h2{font-size:19px}h3{font-size:16px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 13px;min-height:38px}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.btn{background:var(--g);border-color:var(--g);color:#fff;font-weight:600}
+select,input,textarea{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 10px;font-size:16px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;gap:12px;align-items:center;padding:10px 16px;background:var(--side);color:#eef3ea;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.logo{font:600 20px Outfit,sans-serif;display:flex;align-items:center;gap:8px;margin-right:auto}
+.logo i{width:26px;height:26px;border-radius:7px;background:#86c45f;display:inline-block;position:relative}
+.logo i::after{content:"";position:absolute;inset:7px 6px 5px 6px;border-radius:50% 50% 50% 0;background:#1f2a21;transform:rotate(-45deg)}
+.top label{font-size:13px;color:#b9c6b5;display:flex;gap:6px;align-items:center}
+.top select{background:#2c3a2e;border-color:#3d4d3f;color:#eef3ea;min-height:38px}
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh - 58px)}
+nav{background:var(--card);border-right:1px solid var(--line);padding:14px 10px}
+nav .grp{font-size:12px;color:var(--mute);margin:14px 10px 4px}
+nav a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:500}
+nav a:hover{background:var(--gs)}nav a.on{background:var(--g);color:#fff}
+nav a b{font-size:12px;background:var(--warn);color:#fff;border-radius:10px;padding:0 7px}
+main{padding:22px clamp(14px,3vw,32px) 60px;max-width:1440px;width:100%}
+.sample{font-size:12px;color:var(--mute);margin:0 0 10px}
+@media(max-width:820px){.shell{grid-template-columns:1fr}nav{display:flex;overflow-x:auto;gap:4px;border-right:0;border-bottom:1px solid var(--line);padding:8px}nav .grp{display:none}nav a{flex:none}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.sp{justify-content:space-between}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr))}
+.card.scroll{overflow-x:visible}td{overflow-wrap:break-word}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.kpi .n{font:600 28px Outfit,sans-serif}.kpi .l{color:var(--mute);font-size:13px}.up{color:var(--g)}.dn{color:var(--bad)}
+.chip{display:inline-block;font-size:12px;padding:2px 9px;border-radius:12px;background:var(--gs);color:var(--ink);white-space:nowrap}
+.chip.w{background:light-dark(#fbecd8,#3a2a14)}.chip.r{background:light-dark(#fadcd8,#3d1c18)}.chip.b{background:var(--bs)}.chip.m{background:light-dark(#ececec,#2a2a2a)}.chip.p{background:light-dark(#ebe4f6,#2a2140)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mute);font-size:12px;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td button{white-space:nowrap}tr.click{cursor:pointer}tr.click:hover td{background:var(--gs)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 14px}
+.tabs button{min-height:34px;padding:5px 12px}.tabs button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.kan{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.col{background:light-dark(#eaeee6,#171c17);border-radius:12px;padding:10px}
+.col h3{font-size:14px;display:flex;justify-content:space-between}
+.lead{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;cursor:pointer}
+.lead:hover{border-color:var(--g)}.lead .t{font-weight:600}.lead .s{font-size:12px;color:var(--mute)}
+.bar{height:8px;background:var(--line);border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--g)}
+.muted{color:var(--mute)}.small{font-size:13px}
+.panel{position:fixed;top:0;right:0;bottom:0;width:min(600px,100%);background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 30px #0002;padding:20px;overflow:auto;transform:translateX(105%);transition:transform .2s;z-index:20}
+.panel.open{transform:none}.x{float:right}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:10px 16px;border-radius:10px;z-index:30;max-width:90vw;display:none}
+dl{display:grid;grid-template-columns:10em 1fr;gap:6px 10px;margin:0}dt{color:var(--mute);font-size:13px}dd{margin:0}
+.msg{border-left:3px solid var(--g);padding:6px 10px;margin:8px 0;background:var(--gs);border-radius:0 8px 8px 0;font-size:14px}
+.msg.out{border-color:var(--blue);background:var(--bs)}
+.ok{color:var(--g);font-weight:600}.no{color:var(--bad);font-weight:600}.wa{color:var(--warn);font-weight:600}
+.lock{border:1px dashed var(--line);border-radius:10px;padding:12px;color:var(--mute);font-size:14px}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding:4px}
+.bub{max-width:80%;padding:9px 12px;border-radius:12px;background:var(--gs)}.bub.me{align-self:flex-end;background:var(--ink);color:var(--card)}
+.prop{border:1px solid var(--line);border-radius:12px;overflow:hidden}.prop .hd{background:var(--side);color:#eef3ea;padding:18px}.prop .bd{padding:16px}
+.hb{display:grid;grid-template-columns:9em minmax(0,1fr) 5em;gap:8px;align-items:center;margin:6px 0;font-size:13px}
+.hb .bar{height:14px}.hb span:last-child{text-align:right}
+.vb{display:flex;align-items:end;gap:6px;height:150px}.vb div{flex:1;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:2px;font-size:11px;color:var(--mute);height:100%}
+.vb i{width:100%;border-radius:4px 4px 0 0;background:var(--g)}.vb i.c{background:var(--warn);opacity:.8}
+.ab{white-space:nowrap;display:inline-flex;align-items:center;gap:4px;font-size:13px;padding:4px 10px;border-radius:8px;min-height:32px;border:1px solid transparent;font-weight:600;text-decoration:none}
+.ab.br{background:var(--bs);color:var(--blue)}.ab.ar{background:var(--gs);color:var(--g)}.ab.ed{background:light-dark(#ececec,#2a2a2a);color:var(--ink)}.ab.lk{background:var(--pur);color:#fff}
+.ver{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--g);border:1px solid var(--g);border-radius:10px;padding:0 7px}
+.ver.un{color:var(--warn);border-color:var(--warn)}
+.kwi{display:inline-flex;align-items:center;gap:4px;font-weight:600}
+.kwi svg{width:15px;height:15px}
+.edl{display:grid;grid-template-columns:270px minmax(0,1fr) 340px;gap:12px}
+@media(max-width:1180px){.edl{grid-template-columns:1fr}}
+#edtext{width:100%;min-height:480px;line-height:1.6;resize:vertical}
+.alist{max-height:620px;overflow:auto}.alist .it{padding:8px;border-radius:8px;cursor:pointer;font-size:13px;border:1px solid transparent}
+.alist .it:hover{background:var(--gs)}.alist .it.on{border-color:var(--g);background:var(--gs)}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px}
+.slide{flex:0 0 100%;scroll-snap-align:start;aspect-ratio:16/9;background:var(--side);color:#eef3ea;border-radius:12px;padding:28px;display:flex;flex-direction:column;justify-content:center}
+.slide h3{font-size:24px;color:#fff}.slide p{color:#c9d6c5}
+.pref{display:grid;grid-template-columns:minmax(0,1fr) 70px;gap:4px 10px;align-items:center;font-size:13px}
+.pref select{padding:3px 6px;font-size:14px}
+.stars{color:var(--warn);letter-spacing:1px}
+@media(max-width:1240px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+.sched{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.sched div{font-size:12px;border:1px solid var(--line);border-radius:8px;padding:5px 8px}.sched div.done{background:var(--gs)}
+</style>
+<header class="top">
+  <div class="logo"><i></i>Bough Portal</div>
+  <label for="role">Viewing as
+    <select id="role">
+      <option value="admin">Robert (admin)</option>
+      <option value="sales">Jess (sales)</option>
+      <option value="tl">Rebecca (team leader)</option>
+      <option value="writer">Tahlia Lorenz (writer)</option>
+      <option value="client">Griffith College (client)</option>
+      <option value="va">Mai (VA)</option>
+    </select>
+  </label>
+</header>
+<div class="shell">
+  <nav id="nav" aria-label="Portal sections"></nav>
+  <main id="main"><p>Loading the portal…</p></main>
+</div>
+<div id="panel" class="panel" role="dialog" aria-label="Details"></div>
+<div id="toast" class="toast" role="status"></div>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const fmt=n=>Math.round(n).toLocaleString('en-AU');
+const money=(n,c='AUD')=>({AUD:'$',USD:'US$',EUR:'€'}[c]||'$')+n.toLocaleString('en-AU',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+const PREFS={"cols":{"INDUSTRY SECTOR":["Banking/ Finance","Business/ Entrepreneurship","Crypto/ Forex","Cars/ Automotives","DIY/ Home","Ecommerce","Education/ Learning","Electrical/ HVAC/ Utilities","Entertainment/ Arts","Fashion","Food & Drink","Gaming","Government/ Politics","Health & Beauty","Insurance","Legal/ Professional Services","Marketing/ Advertising","News/ Journalism","Pets/ Animals","Real Estate/ Property","Recruitment","Retail","Sports","Technology B2B (IT, hosting)","Technology B2C (electronics)","Transport","Travel","Other"],"CONTENT TYPE":["Blogs (under 2,000 words)","Case Studies","Category Descriptions","eBook/ White Papers","Edits/ Optimisations","Emails","Landing Page","Localised Content","Pillar Post/ Skyscraper","Product Descriptions","Social Media"],"WORD LENGTH":["<800 words","801 - 1,200","1,201 - 2,000","2,000+"],"TONE OF VOICE":["Formal","Informal","Technical","Conversational","Persuasive"],"AUDIENCE TYPE":["B2B","B2C","Technical Experts","Business Leaders"],"CONTENT GOALS":["Educational","Informative","Entertaining","Promotional","Thought Leadership"]},"w":{"Will Hynes":[8,4,7,2,7,7,6,8,8,8,5,10,5,6,3,3,7,8,7,4,1,5,5,4,5,4,4,7,7,4,4,5,8,5,2,5,4,7,5,7,3,7,10,5,10,8,10,7,3,9,5,6,8,10,8,8,6,"Camomile tea"],"Esther Henderson":[5,4,1,2,7,7,8,2,9,9,8,7,5,9,3,4,7,8,9,6,3,6,8,4,5,6,8,5,8,4,5,5,7,5,7,5,4,7,5,7,8,9,8,6,9,6,10,8,4,8,5,5,8,10,9,8,7,"Cup of Yorkshire tea"],"Tahlia Lorenz":[1,4,1,1,9,7,5,2,9,10,10,3,1,10,2,4,9,9,10,6,4,6,1,1,3,4,10,5,8,4,8,4,5,8,8,2,5,8,9,8,10,9,8,9,9,7,9,7,7,9,3,3,6,10,7,8,5,"Chai"],"Owen Arkley":[5,4,1,4,7,7,9,7,10,7,9,10,7,6,6,8,8,8,8,6,6,8,1,6,8,5,8,7,9,4,7,5,8,5,8,5,7,6,8,7,9,9,7,8,7,8,7,7,7,8,6,6,9,10,7,7,6,"Coke Zero Cherry (or any fruity cocktail)"],"Rebecca Felton":[1,5,1,2,5,7,6,3,10,8,10,2,2,10,1,1,8,7,9,1,3,8,8,4,4,4,7,7,9,1,8,2,9,7,9,8,6,9,9,6,8,8,7,7,7,6,6,8,7,7,5,5,7,9,8,9,6,"Passionfruit martini, Pepsi Max, or a latte"],"Tiannah Pedler":[1,8,1,3,8,7,8,2,10,10,10,6,2,9,2,3,10,8,10,4,5,5,10,2,2,2,10,5,10,4,8,5,8,8,10,5,7,8,9,7,10,10,9,4,10,2,8,8,7,8,6,7,9,9,8,8,8,"G&T"],"Rebecca Gibbs":[4,6,6,3,7,9,9,2,9,8,10,9,3,8,2,3,10,10,5,6,5,9,1,3,3,3,10,5,10,9,5,8,9,5,10,5,8,7,9,8,8,10,9,8,9,8,9,7,7,8,6,6,9,9,9,7,8,"Iced Vanilla Latte, Pinot Grigio"]}};
+const SECT=PREFS.cols['INDUSTRY SECTOR'],CTYPE=PREFS.cols['CONTENT TYPE'];
+const KEYSVG='<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 10l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const dd=d=>{if(!d)return '';const [y,m,x]=d.split('-');return `<span style="white-space:nowrap">${+x} ${'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[m-1]}${y!=='2026'?' '+y.slice(2):''}</span>`};
+const kwi=n=>`<span class="kwi" title="${n} keywords ranked">${KEYSVG}${n}</span>`;
+const sample='<p class="sample">Sample figures for the prototype.</p>';
+const rng=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(42);
+
+/* ---------- data ---------- */
+let sources=['Upwork','Agency outbound','Semrush outbound','Niche finder','Archived client','Referral'];
+const clients=[
+ {id:'gcd',name:'Griffith College Dublin',site:'griffith.ie',country:'Ireland',status:'Active',src:'Direct',start:'2026-04-06',model:'Retainer',cur:'EUR',fee:3500,words:10000,done:5000,pieces:4,tl:'Rebecca',writer:'Owen Arkley',delivery:'Google Doc',ind:'Education/ Learning',sat:84,nps:9,email:'lara.cozzo@griffith.ie'},
+ {id:'fk',name:'For Keeps Merch',site:'forkeepsmerch.com.au',country:'Australia',status:'Active',src:'Upwork',start:'2026-08-04',model:'Pay per piece',cur:'AUD',rate:'$123.75 category page, $220 blog',words:9000,done:6300,pieces:14,billed:1925,tl:'Rebecca',writer:'Tahlia Lorenz',delivery:'Upwork',ind:'Retail',sat:88,nps:null,email:'via Upwork'},
+ {id:'em',name:'Earned Media',site:'earnedmedia.com.au',country:'Australia',status:'Active',src:'Agency outbound',start:'2025-05-12',model:'Pay per piece',cur:'AUD',rate:'$450 per article',words:12000,done:10500,pieces:7,billed:3150,tl:'Patrick',writer:'Will Hynes',delivery:'Google Doc',ind:'Technology B2B (IT, hosting)',sat:71,nps:7,email:'content@earnedmedia.com.au'},
+ {id:'mb',name:'MB Marketison',site:'',country:'Lithuania',status:'Active',src:'Agency outbound',start:'2026-02-02',model:'Pay per piece',cur:'EUR',rate:'€146.96 per article',words:9000,done:7000,pieces:7,billed:1028.74,tl:'Patrick',writer:'Esther Henderson',delivery:'Google Sheet',ind:'Marketing/ Advertising',sat:80,nps:8,email:'billing@marketison.example'},
+ {id:'cp',name:'Corelink Property',site:'corelinkproperty.com.au',country:'Australia',status:'Active',src:'Upwork',start:'2026-09-01',model:'Retainer',cur:'AUD',fee:7000,words:0,done:0,pieces:0,tl:'Patrick',writer:'',delivery:'Upwork',ind:'Real Estate/ Property',sat:76,nps:null,email:'via Upwork'},
+ {id:'wq',name:'Water Quality Solutions',site:'platypusponds.com',country:'United States',status:'Active',src:'Direct',start:'2026-06-15',model:'Retainer',cur:'AUD',fee:2000,words:6000,done:3000,pieces:2,tl:'Rebecca',writer:'Rebecca Gibbs',delivery:'Email',ind:'DIY/ Home',sat:82,nps:8,email:'michael@waterqualitysolutions.example'},
+ {id:'uec',name:'Urgent Eye Care',site:'urgenteyecare.com.au',country:'Australia',status:'Active',src:'Direct',start:'2026-09-08',model:'Retainer',cur:'AUD',fee:1000,words:4000,done:4000,pieces:3,tl:'Rebecca',writer:'Tiannah Pedler',delivery:'VA upload',ind:'Health & Beauty',sat:93,nps:10,email:'admin@urgenteyecare.example'},
+ {id:'pmn',name:'PMN Inc',site:'',country:'United States',status:'Paused',src:'Upwork',start:'2026-03-10',model:'Retainer',cur:'USD',fee:900,words:3000,done:0,pieces:0,tl:'Patrick',writer:'Rebecca Felton',delivery:'Upwork',ind:'Business/ Entrepreneurship',sat:64,nps:6,email:'via Upwork'},
+ {id:'cg',name:'Combined Group',site:'evobuild.com.au',country:'Australia',status:'Archived',src:'Direct',start:'2024-02-05',model:'Pay per piece',cur:'AUD',rate:'$0.12 per word',words:0,done:0,pieces:0,tl:'Rebecca',writer:'',delivery:'Email',ind:'DIY/ Home',sat:null,nps:8,email:'marketing@combinedgroup.example',ended:'Oct 2025'}
+];
+const cl=id=>clients.find(c=>c.id===id);
+const wnames=Object.keys(PREFS.w);
+const wstats={
+ 'Will Hynes':{score:86,hrs:25,ontime:96,arts:9,words:13200,rate:0.075,tl:'Patrick',loc:'UK',cats:[18,17,17,17,17]},
+ 'Esther Henderson':{score:82,hrs:20,ontime:94,arts:8,words:9800,rate:0.07,tl:'Patrick',loc:'UK',cats:[17,17,16,16,16]},
+ 'Tahlia Lorenz':{score:91,hrs:20,ontime:100,arts:12,words:10400,rate:0.078,tl:'Rebecca',loc:'Australia',cats:[19,18,18,17,19]},
+ 'Owen Arkley':{score:88,hrs:30,ontime:97,arts:10,words:14600,rate:0.08,tl:'Rebecca',loc:'UK',cats:[18,18,17,17,18]},
+ 'Rebecca Felton':{score:74,hrs:10,ontime:85,arts:4,words:5200,rate:0.065,tl:'Patrick',loc:'UK',cats:[15,15,14,15,15]},
+ 'Tiannah Pedler':{score:89,hrs:15,ontime:98,arts:6,words:6900,rate:0.078,tl:'Rebecca',loc:'Australia',cats:[18,18,18,17,18]},
+ 'Rebecca Gibbs':{score:84,hrs:20,ontime:95,arts:7,words:8800,rate:0.075,tl:'Rebecca',loc:'UK',cats:[17,17,17,16,17]}
+};
+const best=n=>SECT.map((s,i)=>[s,PREFS.w[n][i]]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);
+const tierOf=s=>s>=90?'Tier 1':s>=75?'Tier 2':s>=60?'Tier 3':'Tier 4';
+
+const statuses=['Queued','Proposal ready','Sent','Opened','Replied','Meeting','Won','Lost'];
+const leads=[
+ {co:'Alpine Physio Group',site:'alpinephysio.com.au',country:'Australia',city:'Melbourne',ind:'Health',type:'Upwork',contact:'Dana Reid',email:'via Upwork',tr:2100,kw:410,gap:260,val:1800,st:'Proposal ready',views:0,last:'2026-12-16',owner:'Jess',th:[{d:'in',t:'Job post: 8 SEO blogs a month for 3 clinics, AU spelling, health writers only.',at:'16 Dec'}]},
+ {co:'Tidal SaaS',site:'tidalsaas.io',country:'United States',city:'Austin',ind:'SaaS',type:'Upwork',contact:'Mia Chen',email:'via Upwork',tr:5400,kw:980,gap:610,val:2600,st:'Replied',views:5,last:'2026-12-17',owner:'Jess',th:[{d:'out',t:'Proposal sent with instant proposal link.',at:'10 Dec'},{d:'in',t:'Thanks. Could we do a paid trial of 2 articles?',at:'17 Dec'}]},
+ {co:'Brightside Solar',site:'brightsidesolar.com.au',country:'Australia',city:'Brisbane',ind:'Solar',type:'Upwork',contact:'Aaron Pike',email:'via Upwork',tr:1780,kw:260,gap:520,val:3400,st:'Meeting',views:7,last:'2026-12-15',owner:'Robert',th:[{d:'out',t:'Proposal sent.',at:'2 Dec'},{d:'in',t:'Looks great, can we talk Friday?',at:'12 Dec'},{d:'out',t:'Call booked Fri 19 Dec 10:00 AEDT.',at:'12 Dec'}]},
+ {co:'Emote Digital',site:'emotedigital.com.au',country:'Australia',city:'Hawthorn',ind:'Agency',type:'Agency outbound',contact:'Head of SEO',email:'hello@emotedigital.example',tr:900,kw:150,gap:0,val:4000,st:'Opened',views:1,last:'2026-12-15',owner:'Jess',th:[{d:'out',t:'Step 1: White-label content for agencies.',at:'8 Dec'},{d:'out',t:'Step 2: Example scorecard and rates.',at:'15 Dec'}]},
+ {co:'Northwave Media',site:'northwave.co.uk',country:'United Kingdom',city:'Leeds',ind:'Agency',type:'Agency outbound',contact:'Ops Director',email:'ops@northwave.example',tr:1300,kw:220,gap:0,val:5200,st:'Replied',views:2,last:'2026-12-17',owner:'Jess',th:[{d:'out',t:'Step 1: White-label content for agencies.',at:'5 Dec'},{d:'in',t:'We have overflow in Q1. What are your rates per 1,000 words?',at:'17 Dec'}]},
+ {co:'Peak Growth Co',site:'peakgrowth.com.au',country:'Australia',city:'Sydney',ind:'Agency',type:'Agency outbound',contact:'Founder',email:'founder@peakgrowth.example',tr:700,kw:90,gap:0,val:3000,st:'Won',views:4,last:'2026-11-28',owner:'Robert',th:[{d:'in',t:'Signed. 20 articles a month white-label.',at:'28 Nov'}]},
+ {co:'Riverbend Plumbing',site:'riverbendplumbing.com.au',country:'Australia',city:'Geelong',ind:'Plumbing',type:'Semrush outbound',contact:'Owner',email:'info@riverbend.example',tr:1240,kw:310,gap:186,val:1200,st:'Sent',views:2,last:'2026-12-12',owner:'Jess',th:[{d:'out',t:'Your site is missing 186 keywords your top competitor ranks for. Here is a free plan: boughdigital.com/p/riverbend-plumbing',at:'12 Dec'}]},
+ {co:'Luma Skin Clinic',site:'lumaskin.com.au',country:'Australia',city:'Melbourne',ind:'Skin clinic',type:'Semrush outbound',contact:'Marketing Manager',email:'marketing@lumaskin.example',tr:3100,kw:620,gap:410,val:2200,st:'Meeting',views:6,last:'2026-12-08',owner:'Jess',th:[{d:'out',t:'Proposal link sent.',at:'1 Dec'},{d:'in',t:'Booked a call from the proposal page.',at:'8 Dec'}]},
+ {co:'Sunridge Solar',site:'sunridgesolar.com.au',country:'Australia',city:'Perth',ind:'Solar',type:'Semrush outbound',contact:'',email:'contact form',tr:1780,kw:260,gap:520,val:2500,st:'Sent',views:0,last:'2026-12-18',owner:'Jess',th:[{d:'out',t:'Contact form submitted with proposal link.',at:'18 Dec'}]},
+ {co:'Eltham Home Builders',site:'elthamhomebuilders.com.au',country:'Australia',city:'Eltham',ind:'Builders',type:'Niche finder',contact:'Office',email:'office@elthambuild.example',tr:320,kw:48,gap:140,val:900,st:'Sent',views:1,last:'2026-12-18',owner:'Jess',th:[{d:'out',t:'Niche finder: builders near Eltham. Proposal sent.',at:'18 Dec'}]},
+ {co:'Montmorency Renovations',site:'montyreno.com.au',country:'Australia',city:'Montmorency',ind:'Builders',type:'Niche finder',contact:'',email:'contact form',tr:150,kw:22,gap:95,val:800,st:'Proposal ready',views:0,last:'2026-12-18',owner:'Jess',th:[]},
+ {co:'Nillumbik Custom Homes',site:'nillumbikhomes.com.au',country:'Australia',city:'Eltham North',ind:'Builders',type:'Niche finder',contact:'Director',email:'build@nillumbik.example',tr:410,kw:66,gap:170,val:1100,st:'Opened',views:2,last:'2026-12-17',owner:'Jess',th:[{d:'out',t:'Proposal sent.',at:'17 Dec'}]},
+ {co:'Combined Group',site:'evobuild.com.au',country:'Australia',city:'Melbourne',ind:'Building products',type:'Archived client',contact:'Carl Pronti',email:'marketing@combinedgroup.example',tr:4200,kw:900,gap:330,val:2500,st:'Proposal ready',views:0,last:'2026-12-18',owner:'Robert',th:[{d:'in',t:'Archived Oct 2025. Re-engage proposal drafted from new Semrush data.',at:'18 Dec'}]},
+ {co:'Kova Coffee',site:'kovacoffee.com',country:'New Zealand',city:'Auckland',ind:'Food & Drink',type:'Referral',contact:'Leo Marsh',email:'leo@kova.example',tr:600,kw:120,gap:90,val:900,st:'Lost',views:3,last:'2026-11-30',owner:'Jess',th:[{d:'in',t:'Going with an in-house writer for now.',at:'30 Nov'}]}
+];
+const queue=[
+ {site:'diamondcreekbuilders.com.au',src:'Niche finder: builders near Eltham',stage:'Writing proposal',p:80},
+ {site:'greensboroughbuild.com.au',src:'Niche finder: builders near Eltham',stage:'AI reviewing website',p:45},
+ {site:'warrandytehomes.com.au',src:'Niche finder: builders near Eltham',stage:'Finding contact details',p:20},
+ {site:'oakhillremovals.com.au',src:'Semrush outbound',stage:'Proposal ready, scheduled',p:100},
+ {site:'urbanpetvet.com.au',src:'Semrush outbound',stage:'Proposal ready, scheduled',p:100},
+ {site:'brightlinedental.com.au',src:'Semrush outbound',stage:'Pulling Semrush data',p:10},
+ {site:'harbourmedia.co.uk',src:'Agency outbound',stage:'Sequence step 1 scheduled',p:100}
+];
+const team={Rebecca:'Rebecca',Patrick:'Patrick'};
+const inbox=[
+ {id:1,ch:'Upwork',from:'For Keeps Merch',addr:'via Upwork room',txt:'Can we add two more category pages this month, lanyards and keyrings?',cat:'New request',route:'Task created on For Keeps calendar (2 category pages)',draft:'Thanks! We will add lanyards and keyrings to this month. Briefs ready by Monday.',to:'Rebecca',why:'Rebecca owns For Keeps Merch',wait:'1h',done:0},
+ {id:2,ch:'Email',from:'Lara Cozzo, Griffith College',addr:'lara.cozzo@griffith.ie',txt:'The springboard article is approved. Could the psychology one include our new evening option?',cat:'Approval + revision',route:'Springboard article approved and delivered; note added to psychology article',draft:'Great, thank you Lara. We will add the evening option and send it back by Thursday.',to:'Rebecca',why:'Rebecca owns Griffith College',wait:'25m',done:0},
+ {id:3,ch:'Email',from:'Earned Media',addr:'content@earnedmedia.com.au',txt:'Invoice 11421 looks right. Can you confirm the Donesafe pieces are all delivered?',cat:'Billing',route:'Sent to Robert',draft:'Yes, all six Donesafe pieces were delivered on 2 Dec. Links attached.',to:'Robert',why:'Billing goes to Robert',wait:'3h',done:0},
+ {id:4,ch:'Email',from:'Northwave Media (lead)',addr:'ops@northwave.example',txt:'We have overflow in Q1. What are your rates per 1,000 words?',cat:'Lead reply',route:'Pipeline: Northwave Media moved to Replied',draft:'Thanks for coming back. For white-label blogs we charge from AUD $120 per 1,000 words, with scoring on every piece. Happy to send examples.',to:'Jess',why:'Leads go to sales',wait:'40m',done:0},
+ {id:5,ch:'WhatsApp',from:'MB Marketison',addr:'+370 6xx xxx xx',txt:'The tone on article 5 is too formal for our client.',cat:'Complaint',route:'Patrick + Robert alerted; article reopened',draft:'Thanks for flagging. We will rewrite it in a lighter tone and send it back within 48 hours.',to:'Patrick',why:'Patrick owns MB Marketison',wait:'2h',done:0}
+];
+const CT=['Article','Category page','Landing page','Video','Social','Podcast','Webcast','Email'];
+let arts=[
+ {id:'g1',c:'gcd',title:'Springboard courses 2027: a complete guide',kw:['springboard courses','springboard courses 2027'],type:'Article',target:1800,due:'2026-12-10',st:'Published',w:'Owen Arkley',brief:1,doc:1,score:92,kr:22,ev:14800,clicks:640},
+ {id:'g2',c:'gcd',title:'Is psychology a good degree in Ireland?',kw:['psychology','psychology degree ireland'],type:'Article',target:1500,due:'2026-12-22',st:'Revisions',w:'Owen Arkley',brief:1,doc:1,score:88,kr:0,ev:14800,clicks:0},
+ {id:'g3',c:'gcd',title:'Leaving Cert points explained',kw:['leaving cert points','cao points'],type:'Article',target:1500,due:'2026-12-23',st:'TL edit',w:'Owen Arkley',brief:1,doc:1,score:90,kr:0,ev:9900,clicks:0},
+ {id:'g4',c:'gcd',title:'How to apply for a PPS number',kw:['pps number','apply for pps number'],type:'Article',target:1200,due:'2027-01-08',st:'Brief ready',w:'Owen Arkley',brief:1,doc:0,score:null,kr:0,ev:8100,clicks:0},
+ {id:'g5',c:'gcd',title:'Engineering courses in Dublin',kw:['engineering','engineering courses dublin'],type:'Landing page',target:900,due:'2027-01-12',st:'Not started',w:'',brief:0,doc:0,score:null,kr:0,ev:5400,clicks:0},
+ {id:'g6',c:'gcd',title:'Student hub walkthrough',kw:['student hub'],type:'Video',target:0,due:'2027-01-15',st:'Not started',w:'',brief:0,doc:0,score:null,kr:0,ev:6600,clicks:0},
+ {id:'g7',c:'gcd',title:'Open day reminder series',kw:['open day dublin'],type:'Email',target:400,due:'2027-01-20',st:'Not started',w:'',brief:0,doc:0,score:null,kr:0,ev:0,clicks:0},
+ {id:'g8',c:'gcd',title:'Scholarships: 6 LinkedIn posts',kw:['scholarship'],type:'Social',target:600,due:'2027-01-22',st:'Not started',w:'',brief:0,doc:0,score:null,kr:0,ev:1900,clicks:0},
+ {id:'g9',c:'gcd',title:'Studying law in Ireland (podcast ep. 1)',kw:['kings inns'],type:'Podcast',target:0,due:'2027-02-03',st:'Not started',w:'',brief:0,doc:0,score:null,kr:0,ev:6600,clicks:0},
+ {id:'f1',c:'fk',title:'Custom lanyards Australia',kw:['custom lanyards','lanyards australia'],type:'Category page',target:500,due:'2026-12-19',st:'Writing',w:'Tahlia Lorenz',brief:1,doc:1,score:null,kr:0,ev:2900,clicks:0},
+ {id:'f2',c:'fk',title:'Promotional merchandise budget guide',kw:['promotional merchandise','merchandise budget'],type:'Article',target:1500,due:'2026-12-12',st:'Delivered',w:'Tahlia Lorenz',brief:1,doc:1,score:91,kr:9,ev:3600,clicks:85},
+ {id:'f3',c:'fk',title:'Stubby holders',kw:['custom stubby holders'],type:'Category page',target:500,due:'2026-12-05',st:'Published',w:'Tahlia Lorenz',brief:1,doc:1,score:89,kr:14,ev:4400,clicks:210},
+ {id:'e1',c:'em',title:'Rippling: UK payroll product page',kw:['uk payroll software'],type:'Landing page',target:1200,due:'2026-12-02',st:'Delivered',w:'Will Hynes',brief:1,doc:1,score:85,kr:0,ev:2400,clicks:0},
+ {id:'e2',c:'em',title:'Donesafe: food safety software',kw:['food safety software'],type:'Article',target:1500,due:'2026-12-02',st:'Delivered',w:'Will Hynes',brief:1,doc:1,score:83,kr:0,ev:1300,clicks:0}
+];
+const flow=['Not started','Brief ready','Writing','Submitted','AI check','TL edit','Client review','Revisions','Approved','Delivered','Published'];
+const invoices=[
+ {n:11411,c:'For Keeps Merch',date:'2026-12-04',cur:'AUD',lines:[['12 x Category pages',1485],['2 x Blogs',440]],gst:1,st:'Paid',paid:'2026-12-09'},
+ {n:11412,c:'Corelink Property',date:'2026-12-04',cur:'AUD',lines:[['Monthly retainer: 200 hours',7000]],gst:1,st:'Paid',paid:'2026-12-08',flag:'Document shows invoice number 11422 (same as the 150-hour Corelink invoice)'},
+ {n:11414,c:'MB Marketison',date:'2026-12-03',cur:'EUR',lines:[['7 x Articles',1028.74]],gst:0,st:'Paid',paid:'2026-12-12'},
+ {n:11415,c:'Water Quality Solutions',date:'2026-12-04',cur:'AUD',lines:[['Content and SEO, December',2000]],gst:1,st:'Overdue'},
+ {n:11416,c:'PMN Inc',date:'2026-12-04',cur:'USD',lines:[['SEO and content work',900]],gst:0,st:'Paid',paid:'2026-12-10'},
+ {n:11417,c:'Urgent Eye Care',date:'2026-12-04',cur:'AUD',lines:[['Content writing',1000]],gst:1,st:'Overdue'},
+ {n:11421,c:'Earned Media',date:'2026-12-04',cur:'AUD',lines:[['Rippling: UK Payroll Product',450],['Donesafe: Food Safety',450],['Donesafe: Observations',450],['Donesafe: ISO Audits',450],['Donesafe: Complaints',450],['Donesafe: Employee',450],['Donesafe: Corrective Actions',450]],gst:1,st:'Outstanding'},
+ {n:11422,c:'Corelink Property',date:'2026-12-04',cur:'AUD',lines:[['Monthly retainer: 150 hours',5250]],gst:1,st:'Outstanding'}
+];
+const FXH=[['16 Nov',1.54,1.66],['23 Nov',1.53,1.65],['30 Nov',1.53,1.66],['7 Dec',1.52,1.65],['14 Dec',1.52,1.64]];
+const FX={AUD:1,USD:FXH.at(-1)[1],EUR:FXH.at(-1)[2]};const FXW='week of 14 Dec 2026';
+const aud=(n,c)=>money(Math.round(n*FX[c]*100)/100);const audT=(n,c)=>c==='AUD'?money(n):`${aud(n,c)} <div class="small muted">${money(n,c)}</div>`;
+const due=d=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+7);return x.toISOString().slice(0,10)};
+const invSub=i=>i.lines.reduce((a,l)=>a+l[1],0),invTot=i=>invSub(i)*(i.gst?1.1:1);
+const news=[
+ {t:'Google confirms December core update finished rolling out',src:'developers.google.com/search/blog',kind:'Website',tags:['SEO'],c:'',sum:'Rollout took 16 days. Check client rankings for movers before monthly reports.'},
+ {t:'AI Overviews now cite more first-party data and expert quotes',src:'searchengineland.com',kind:'Website',tags:['AI search'],c:'',sum:'Original data is cited more often. Supports our information gain approach.'},
+ {t:'Lily Ray: what the December update rewarded',src:'linkedin.com/in/lily-ray-44755615',kind:'LinkedIn',tags:['SEO','AI search'],c:'',sum:'Sites with clear authorship and first-hand experience gained. Useful for E-E-A-T training.'},
+ {t:'CAO points rise for 2027 health courses',src:'irishtimes.com',kind:'Website',tags:['Education'],c:'gcd',sum:'Relevant to the Leaving Cert points article for Griffith College.'},
+ {t:'Promotional products industry outlook 2027',src:'news.google.com',kind:'Google News',tags:['Retail'],c:'fk',sum:'Hook for For Keeps budget guide update.'},
+ {t:'How to write intros that keep readers past the first scroll',src:'semrush.com/blog',kind:'Website',tags:['Writing craft'],c:'',sum:'Practical intro patterns. Pairs with Training Manual chapter 5.'}
+];
+let accepted={web:['developers.google.com/search/blog','searchengineland.com','searchenginejournal.com','semrush.com/blog','ahrefs.com/blog','irishtimes.com'],li:['linkedin.com/in/lily-ray-44755615','linkedin.com/in/aleydasolis','linkedin.com/in/kevin-indig']};
+let modules=[
+ {t:'How to optimise your research skills when writing',f:'Slides + video',p:60,v:1,slides:[['Roundtable agenda','Inspire new ways to research and show why research matters.'],['Why research matters','Facts, figures and first-hand detail are what make content trustworthy.'],['Research methods','Top ranking research: review the top 3 to 4 ranking sites, note their sections and length.'],['Build a research plan','Break the project down, pick a method, list the main points and keywords.'],['Analyse and synthesise','Group what you find, spot the gaps, decide what you can add that others missed.'],['Use research to lift engagement','Match search intent, cite primary sources, add the client\'s own data.']]},
+ {t:'Integrating multimedia in your content',f:'Slides + video',p:20,v:1,slides:[['Agenda','When and why multimedia matters.'],['Potential SEO impact','Images and video can earn links and image credits.'],['Tools','Canva, Pablo, Skitch, Snagit.'],['Make it shareable','Show, don\'t tell. Use video to explain processes.']]},
+ {t:'Introduction to content writing',f:'Article',p:100,v:1},{t:'Understanding audiences',f:'Article',p:100,v:1},{t:'Writing and SEO',f:'Article',p:40,v:1},
+ {t:'Bough style guide',f:'Article',p:100,v:1},{t:'AI policy 2026',f:'Article',p:100,v:1},{t:'How we score your work',f:'Article',p:100,v:1}
+];
+const quiz=[
+ {q:'Which source best supports E-E-A-T in a health article?',a:['A competitor clinic blog','A peer-reviewed study or government health site','Wikipedia'],c:1},
+ {q:'A brief asks for 1,500 words. What range is acceptable?',a:['1,425 to 1,575','1,000 to 2,000','Exactly 1,500'],c:0},
+ {q:'What does "information gain" mean at Bough?',a:['Adding more keywords','Original insight such as first-party client data','Longer articles'],c:1}
+];
+const types=[['Article','Keyword cluster, outline, sources, internal links','AI check, TL edit, client review','Google Doc, Word, WP upload','5-category score'],['Category or landing page','Goal, offer, proof, CTA, schema','AI check, TL edit, client review','Google Doc, WP upload','5-category score'],['White paper','Thesis, data, chapters','Fact check, TL edit, design','PDF','5-category score'],['Social set','Platform mix, templates','TL edit, design, approval','Scheduled posts','3-point check'],['Video','Format, length, hook, shot list','TL edit, approval, edit','Script + video','3-point check'],['Podcast or webcast','Outline, guest questions, show notes','Record, edit, notes check','Audio/video + notes','3-point check'],['Email','Segment, goal, subject lines','TL edit, approval','HTML draft','3-point check']];
+let docTypes=[
+ {n:'Brand guidelines',v:1,how:'Generate from website'},{n:'Tone of voice',v:1,how:'Generate from website'},{n:'Content immersion document',v:1,how:'Template + client call'},{n:'Personas',v:1,how:'Generate from GA4 + website'},
+ {n:'Competitor list',v:1,how:'Generate from Semrush'},{n:'Content strategy',v:1,how:'Generate from keyword database'},{n:'Technical SEO audit',v:1,how:'Generate from Semrush site audit'},{n:'Keyword report',v:1,how:'Generate from Semrush + GSC'},
+ {n:'Style guide',v:1,how:'Bough default, client edits'},{n:'FAQ bank',v:0,how:'Generate from GSC questions'}
+];
+const docHave={gcd:['Brand guidelines','Tone of voice','Competitor list','Content strategy','Technical SEO audit','Keyword report','Style guide'],fk:['Tone of voice','Competitor list','Style guide'],em:['Style guide','Tone of voice']};
+const access=[['WordPress admin','Granted','editor@bough'],['Google Analytics 4','Granted','marketing@boughdigital.com'],['Search Console','Granted','marketing@boughdigital.com'],['Google Tag Manager','Requested',''],['Semrush project','Granted','Bough account'],['Google Business Profile','Not needed',''],['Hosting / cPanel','Not needed','']];
+const reviews=[
+ {c:'uec',stars:5,date:'2026-11-20',t:'Huge jump in bookings since the new content went live. The team is fast and easy to deal with.',nps:[9,10],com:'Keep the monthly reports coming.'},
+ {c:'gcd',stars:5,date:'2026-10-02',t:'Clear strategy and the writing is spot on for our audience.',nps:[8,9],com:'Would like more video ideas.'},
+ {c:'mb',stars:4,date:'2026-09-14',t:'Good quality and on time. Tone sometimes too formal.',nps:[8,8],com:'Lighter tone for B2C clients.'},
+ {c:'wq',stars:5,date:'2026-08-30',t:'Rob and the team understood the US pond market quickly.',nps:[7,8],com:'More product page help.'},
+ {c:'em',stars:null,date:'',t:'',nps:[8,7],com:'Fewer Salesforce pieces lately. Want quicker turnaround.'},
+ {c:'pmn',stars:null,date:'',t:'',nps:[7,6],com:'Paused for budget reasons.'}
+];
+const sampleText=`Springboard courses 2027: a complete guide
+
+Springboard courses give people in Ireland a free or heavily subsidised way to retrain. In this guide we explain who can apply for springboard courses, what they cost, and how Griffith College students have used them to change careers.
+
+What are springboard courses?
+
+Springboard+ is a government-funded programme for jobseekers, people returning to work and those already employed who want new skills. Springboard courses 2027 cover areas such as computing, business, cybersecurity and accounting.
+
+Who can apply?
+
+Most courses are open to unemployed people, homemakers returning to work and, for many courses, people in employment. Fees are fully funded for jobseekers and 90% funded for those in work.
+
+How Griffith College students used Springboard
+
+Last year, 82% of our Springboard graduates moved into a new role within six months. Many studied part time while working.
+
+How to apply
+
+Applications open on springboardcourses.ie. Choose your course, check eligibility and apply online. Our admissions team can help with any questions.`;
+
+
+arts.push({id:'g10',c:'gcd',title:'Part-time business degrees: what to expect',kw:['part time business degree'],type:'Article',target:1400,due:'2026-12-20',st:'Client review',w:'Owen Arkley',brief:1,doc:1,score:90,kr:0,ev:1700,clicks:0});
+arts.find(a=>a.id==='f1').st='Submitted';arts.find(a=>a.id==='f1').sub='2026-12-18 08:42';arts.find(a=>a.id==='g3').sub='2026-12-17 16:40';
+const TODAY='2026-12-18';
+const extraTasks=[
+ {c:'gcd',t:'Fix 3 broken internal links',type:'Technical SEO',o:'VA',st:'Not started',due:'2026-12-19'},{c:'gcd',t:'December keyword report',type:'Report',o:'Rebecca',st:'Not started',due:'2026-12-31'},
+ {c:'gcd',t:'Add FAQ schema to course pages',type:'Technical SEO',o:'VA',st:'Not started',due:'2027-01-20'},{c:'gcd',t:'Q1 content strategy review',type:'Strategy',o:'Robert',st:'Not started',due:'2027-02-10'},
+ {c:'fk',t:'Upload 4 category pages',type:'VA upload',o:'VA',st:'Not started',due:'2026-12-18'},{c:'fk',t:'December keyword report',type:'Report',o:'Rebecca',st:'Not started',due:'2026-12-31'},
+ {c:'em',t:'Salesforce Q1 topics list',type:'Strategy',o:'Patrick',st:'Writing',due:'2026-12-22'},{c:'wq',t:'Platypus Ponds product page review',type:'Content',o:'Rebecca Gibbs',st:'Writing',due:'2026-12-16'},
+ {c:'uec',t:'Google Business Profile posts x4',type:'Local SEO',o:'VA',st:'Not started',due:'2026-12-23'},{c:'mb',t:'Rewrite article 5 in a lighter tone',type:'Content',o:'Esther Henderson',st:'Revisions',due:'2026-12-20'},
+ {c:'uec',t:'Eye emergencies: what to do first',type:'Article',o:'Tiannah Pedler',st:'Brief ready',due:'2027-01-14'}
+];
+let outbox=[
+ {id:1,c:'gcd',to:'lara.cozzo@griffith.ie',subj:'Part-time business degrees: ready for your review',body:'Hi Lara, the part-time business degrees article is ready for you in the portal and in Google Docs. Let us know if you want any changes.',by:'Automatic delivery',att:['Part-time business degrees.docx']},
+ {id:2,c:'uec',to:'admin@urgenteyecare.example',subj:'December keyword report',body:'Hi, your December keyword report is attached. 12 keywords moved into the top 3 this month.',by:'Keyword report (automatic)',att:['Urgent Eye Care keyword report Dec.pdf']},
+ {id:3,c:'fk',to:'For Keeps Merch (Upwork room)',subj:'This week',body:'Hi team, 4 category pages went live this week. Lanyards is with the writer and due Friday.',by:'Robert',att:[]}
+];
+let notes=[
+ {to:'Tahlia Lorenz',t:'Rebecca moved "Stubby holders" to Published. Your score: 89.',at:'17 Dec'},{to:'Tahlia Lorenz',t:'New assignment: Custom lanyards Australia, due 19 Dec.',at:'16 Dec'},
+ {to:'Rebecca',t:'Tahlia Lorenz submitted "Custom lanyards Australia". AI score 88.',at:'18 Dec 8:42'},{to:'Rebecca',t:'Owen Arkley submitted "Leaving Cert points explained". AI score 90.',at:'17 Dec 16:40'},{to:'Rebecca',t:'Lara Cozzo approved "Springboard courses 2027". Sent to the VA to upload.',at:'18 Dec 9:05'}
+];
+let policies=[['Bough Digital AI Policy','Policy','April 2026 update','All staff',1],['Training Manual','Training','Dec 2025','Writers',1],['Bough style guide','Guide','Dec 2025','Writers',1],['Freelance Writer Management Framework','Procedure','Nov 2025','Team leaders',0],['Team Leader Expectations and Career Pathways','Procedure','2025','Team leaders',0],['Team Leader Skills','Guide','2025','Team leaders',0],['AI Quality Checks: VA brief','Procedure','2025','VAs',0],['Quality Checking Matrix','Template','2025','Team leaders, VAs',0],['How to invoice Bough','Procedure','2026','Writers',0],['Client confidentiality','Policy','2026','All staff',0]];
+const visClients=()=>S.role==='tl'?clients.filter(c=>c.tl==='Rebecca'):clients;
+const DONE=['Delivered','Published','Approved','Done'];
+
+/* ---------- state ---------- */
+const S={acl:'All',abk:'This week',trTab:'mod',role:'admin',view:'home',pview:'table',ptype:'All',pcountry:'All',pst:'All',pq:'',cstat:'All',cbill:'All',client:null,art:'g1',aq:'',af:'All',atab:'brief',writer:null,dash:'gcd',dtab:'overview',act:'gcd',actFull:0,calc:'gcd',calType:'All',accTab:'clients',ibx:'All',revSort:'nps',uTag:'All',uKind:'All',cmpA:'Tahlia Lorenz',cmpB:'Will Hynes',wf:{s:'Technology B2B (IT, hosting)',t:'Social Media'},tracked:['springboard courses','psychology','leaving cert points'],texts:{g1:sampleText},comments:[{who:'Rebecca',t:'Strong intro. Add the 2027 application dates.'},{who:'AI check',t:'E-E-A-T 18/20: link to the official Springboard+ site for the funding figures.'}],chat:[{me:0,t:'Hi Lara! Ask me anything about your account, for example "How many articles in the last 6 months?"'}],sendLimit:45,weekends:1,finder:null,wupload:{},mod:null};
+
+const navs={
+ admin:[['Overview','home'],['Sales','grp'],['Lead database','pipeline'],['Proposal queue','queue'],['Find new leads','finder'],['Operations','grp'],['Inbox','inbox',5],['Action plans','actions'],['Delivery','grp'],['Clients','clients'],['Editorial calendar','calendar'],['Article editor','editor'],['Documents','documents'],['Content types','types'],['Performance','grp'],['Dashboards','dash'],['Accounting','accounting'],['Reviews and surveys','reviews'],['Team','grp'],['Writers','writers'],['Training','training'],['Updates','updates'],['Settings','settings']],
+ sales:[['Sales overview','shome'],['Lead database','pipeline'],['Proposal queue','queue'],['Find new leads','finder'],['Inbox','inbox',1],['Updates','updates']],
+ tl:[['My team','thome'],['Inbox','inbox',2],['Action plans','actions'],['Clients','clients'],['Editorial calendar','calendar'],['Article editor','editor'],['Documents','documents'],['Content types','types'],['Dashboards','dash'],['Reviews and surveys','reviews'],['Writers','writers'],['Training','training'],['Updates','updates']],
+ va:[['Upload queue','vaq'],['Training','training'],['Updates','updates']],
+ writer:[['My work','mywork'],['Article editor','editor'],['My feedback','myfeedback'],['Onboarding','onboarding'],['Training','training'],['Updates','updates'],['My pay','mypay']],
+ client:[['Dashboard','dash'],['Content','calendar'],['Action plan','actions'],['Requests','requests'],['Ask Bough','ask'],['Survey','survey']]
+};
+const ME={admin:'Robert',sales:'Jess',tl:'Rebecca',writer:'Tahlia Lorenz',client:'gcd'};
+
+const toast=t=>{const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>e.style.display='none',3400)};
+const CH={Active:'',New:'b',Paused:'w',Archived:'m',Won:'',Meeting:'b',Replied:'w',Opened:'p',Sent:'m','Proposal ready':'b',Queued:'m',Lost:'r',Approved:'',Delivered:'',Published:'',Revisions:'r','AI check':'b','TL edit':'w',Writing:'m','Brief ready':'b','Not started':'m','Client review':'w',Submitted:'b',Complaint:'r',Billing:'w','New request':'b','Lead reply':'','Approval + revision':'',Paid:'',Outstanding:'w',Overdue:'r',Granted:'',Requested:'w','Not needed':'m'};
+const chip=s=>`<span class="chip ${CH[s]??'m'}">${s}</span>`;
+const isAdmin=()=>S.role==='admin';
+const words=t=>(t.trim().match(/\S+/g)||[]).length;
+const openPanel=h=>{const p=$('#panel');p.innerHTML=`<button class="x" data-act="close">Close</button>`+h;p.classList.add('open');p.scrollTop=0};
+const closePanel=()=>$('#panel').classList.remove('open');
+const opts=(arr,cur)=>arr.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${v}" ${v===cur?'selected':''}>${l}</option>`}).join('');
+const hbar=(l,v,mx,r,cls='')=>`<div class="hb"><span>${l}</span><div class="bar"><i style="width:${Math.max(1,v/mx*100)}%;${cls}"></i></div><span>${r}</span></div>`;
+const satChip=s=>s==null?'<span class="muted">-</span>':`<span class="${s>=80?'ok':s>=70?'wa':'no'}">${s}</span>`;
+const kpis=a=>`<div class="grid g4" style="margin:12px 0">${a.map(k=>`<div class="card kpi"><div class="l">${k[0]}</div><div class="n">${k[1]}</div>${k[2]?`<div class="small ${k[3]||'muted'}">${k[2]}</div>`:''}</div>`).join('')}</div>`;
+
+/* ---------- admin overview ---------- */
+const V={};
+V.home=()=>{
+ const rev=[[ 'Jan',14.2,8.1],['Feb',15.0,8.6],['Mar',16.8,9.4],['Apr',17.1,9.9],['May',18.4,10.2],['Jun',17.9,10.0],['Jul',19.6,11.1],['Aug',20.2,11.4],['Sep',21.0,11.9],['Oct',22.4,12.6],['Nov',22.9,12.8],['Dec',23.4,13.1]];
+ const mx=25;
+ const W=wnames.map(n=>({n,...wstats[n]}));
+ const a=wstats[S.cmpA],b=wstats[S.cmpB];
+ const crow=(l,f,better)=>{const x=f(a),y=f(b);return `<tr><td>${l}</td><td class="${better&&better(a,b)?'ok':''}">${x}</td><td class="${better&&better(b,a)?'ok':''}">${y}</td></tr>`};
+ return `<h1>December: income $23.4k, costs $13.1k, margin 44%</h1>${sample}
+ ${kpis([['Articles completed today','6','yesterday 4','up'],['Last 7 days','31','previous 7 days 26','up'],['This month','58','same point Nov: 61','dn'],['New sales this month','$7,400/mo','3 contracts won','up']])}
+ <div class="grid g2">
+ <div class="card"><h2>Income vs costs, 2026 (AUD $k)</h2><div class="vb">${rev.map(r=>`<div><span>${r[1]}</span><div style="display:flex;gap:2px;width:100%;align-items:end;height:100%"><i style="height:${r[1]/mx*100}%"></i><i class="c" style="height:${r[2]/mx*100}%"></i></div>${r[0]}</div>`).join('')}</div><p class="small muted">Green income, orange costs (writers, tools, team). Income from Xero, costs from writer invoices and bills.</p></div>
+ <div class="card scroll"><h2>Writer output, December</h2><table class="stack"><thead><tr><th>Writer</th><th>Articles</th><th>Words</th><th>Invoice to date</th><th>Cost/word</th><th>Score</th></tr></thead><tbody>${W.sort((x,y)=>y.words-x.words).map(w=>`<tr><td>${w.n}</td><td>${w.arts}</td><td>${fmt(w.words)}</td><td>${money(Math.round(w.words*w.rate))}</td><td>$${w.rate}</td><td>${w.score}</td></tr>`).join('')}</tbody></table></div>
+ </div>
+ <div class="card" style="margin-top:14px"><div class="row sp"><h2>Compare two writers</h2><div class="row"><select id="cmpA" aria-label="Writer A">${opts(wnames,S.cmpA)}</select><span>vs</span><select id="cmpB" aria-label="Writer B">${opts(wnames,S.cmpB)}</select></div></div>
+ <table><thead><tr><th>December</th><th>${S.cmpA}</th><th>${S.cmpB}</th></tr></thead><tbody>
+ ${crow('Articles',w=>w.arts,(p,q)=>p.arts>q.arts)}${crow('Words',w=>fmt(w.words),(p,q)=>p.words>q.words)}${crow('Cost',w=>money(Math.round(w.words*w.rate)))}${crow('Cost per word',w=>'$'+w.rate,(p,q)=>p.rate<q.rate)}${crow('Cost per article',w=>money(Math.round(w.words*w.rate/w.arts)),(p,q)=>p.words*p.rate/p.arts<q.words*q.rate/q.arts)}${crow('Average score',w=>w.score,(p,q)=>p.score>q.score)}${crow('On time',w=>w.ontime+'%',(p,q)=>p.ontime>q.ontime)}${crow('Hours a week for us',w=>w.hrs)}
+ </tbody></table><p class="small muted">Green marks the better of the two.</p></div>`;
+};
+
+/* ---------- sales overview ---------- */
+V.shome=()=>{const sent=leads.filter(l=>['Sent','Opened','Replied','Meeting','Won'].includes(l.st)).length;return `<h1>Sales: 27 of ${S.sendLimit} emails sent today, 2 new replies</h1>${sample}
+ ${kpis([['Sent today',`27 / ${S.sendLimit}`,'next send 14:52'],['Replies this week','6','+2 on last week','up'],['Meetings booked','3','this month'],['In proposal queue',queue.length+' sites','3 being analysed']])}
+ <div class="grid g2"><div class="card"><h2>Funnel, December</h2>${[['Prospects found',540],['Proposals written',498],['Emails sent',412],['Opened',176],['Replied',31],['Meetings',9],['Won',3]].map(r=>hbar(r[0],r[1],540,fmt(r[1]))).join('')}</div>
+ <div class="card"><h2>Waiting on you</h2><table><tbody>${leads.filter(l=>l.st==='Replied').map(l=>`<tr class="click" data-act="lead" data-v="${leads.indexOf(l)}"><td><b>${l.co}</b><div class="small muted">${l.th.at(-1).t}</div></td><td>${chip(l.st)}</td></tr>`).join('')}</tbody></table></div></div>`};
+
+/* ---------- team leader ---------- */
+V.thome=()=>{const mine=visClients().filter(c=>c.status==='Active'),ids=mine.map(c=>c.id);const myW=wnames.filter(n=>wstats[n].tl==='Rebecca');
+ const sent=arts.filter(a=>ids.includes(a.c)&&a.sub&&a.sub>='2026-12-17 15:00').sort((a,b)=>a.sub<b.sub?1:-1);
+ const need=arts.filter(a=>ids.includes(a.c)&&['Submitted','AI check','TL edit'].includes(a.st));const ob=outbox.filter(o=>ids.includes(o.c));
+ return `<h1>Your team: ${need.length} pieces and ${ob.length} client emails waiting on you</h1>${sample}
+ <div class="grid g2"><div class="card scroll"><h2>Sent to you in the last 24 hours</h2><table><thead><tr><th>When</th><th>Piece</th><th>Writer</th><th>AI score</th><th></th></tr></thead><tbody>${sent.map(a=>`<tr><td class="small">${a.sub.slice(5).replace('12-','Dec ').replace(' ',', ')}</td><td><b>${a.title}</b><div class="small muted">${cl(a.c).name}</div></td><td>${a.w}</td><td>${a.score??'running'}</td><td><button data-act="open" data-v="${a.id}">Open</button></td></tr>`).join('')||'<tr><td class="muted">Nothing new.</td></tr>'}</tbody></table></div>
+ <div class="card scroll"><h2>Needs your approval</h2><table><tbody>${need.map(a=>`<tr><td><b>${a.title}</b><div class="small muted">${cl(a.c).name} · ${a.w} · due ${dd(a.due)}</div></td><td>${chip(a.st)}</td><td><button class="btn" data-act="open" data-v="${a.id}">Review</button></td></tr>`).join('')||'<tr><td class="muted">All clear.</td></tr>'}</tbody></table></div></div>
+ <div class="card" style="margin-top:14px"><h2>Client emails waiting your approval (${ob.length})</h2><p class="small muted">Nothing goes to your clients until you approve it. Edit the text or add files first if needed.</p>${outboxHtml(ob)}</div>
+ <div class="grid g2" style="margin-top:14px"><div class="card"><h2>Notifications</h2>${notesHtml('Rebecca')}</div>
+ <div class="card"><h2>Your clients this month</h2>${mine.map(c=>`<div style="margin:10px 0"><div class="row sp small"><b>${c.name}</b><span>${c.words?`${fmt(c.done)} / ${fmt(c.words)} words`:'Hours retainer'} · satisfaction ${satChip(c.sat)}</span></div><div class="bar"><i style="width:${c.words?Math.min(100,c.done/c.words*100):100}%"></i></div></div>`).join('')}
+ <h3 style="margin-top:14px">Your writers this week</h3><table><tbody>${myW.map(n=>`<tr><td>${n}</td><td>${wstats[n].hrs} h/wk</td><td>score ${wstats[n].score}</td></tr>`).join('')}</tbody></table></div></div>`};
+const notesHtml=who=>notes.filter(n=>n.to===who).map(n=>`<div class="msg"><div class="small muted">${n.at}</div>${n.t}</div>`).join('')||'<p class="muted">No notifications.</p>';
+const outboxHtml=L=>L.map(o=>`<div class="card" style="margin:10px 0;padding:12px"><div class="row sp"><div><b>${o.subj}</b><div class="small muted">To ${o.to} · ${cl(o.c).name} · drafted by ${o.by}</div></div></div>
+ <label class="small muted" for="ob${o.id}">Message</label><textarea id="ob${o.id}" rows="2" style="width:100%">${o.body}</textarea>
+ <div class="row small" style="margin:6px 0">${o.att.map(f=>`<span class="chip b">${f}</span>`).join('')}<label class="small">Add file <input type="file" data-act="obatt" data-v="${o.id}" style="font-size:13px"></label></div>
+ <div class="row"><button class="btn" data-act="obsend" data-v="${o.id}">Approve and send</button><button data-act="obhold" data-v="${o.id}">Hold</button></div></div>`).join('')||'<p class="muted">Nothing waiting.</p>';
+
+/* ---------- lead database ---------- */
+const lf=()=>leads.filter(l=>(S.ptype==='All'||l.type===S.ptype)&&(S.pcountry==='All'||l.country===S.pcountry)&&(S.pst==='All'||l.st===S.pst)&&(!S.pq||(l.co+l.site+l.ind+l.city).toLowerCase().includes(S.pq.toLowerCase())));
+V.pipeline=()=>{const L=lf();const countries=['All',...new Set(leads.map(l=>l.country))];
+ return `<div class="row sp"><h1>Lead database</h1><div class="row"><button data-act="pview" data-v="table" class="${S.pview==='table'?'btn':''}">Table</button><button data-act="pview" data-v="board" class="${S.pview==='board'?'btn':''}">Board</button>${isAdmin()?'<button data-act="sources">Sales types</button>':''}</div></div>${sample}
+ <div class="tabs">${['All',...sources].map(t=>`<button class="${S.ptype===t?'on':''}" data-act="ptype" data-v="${t}">${t} (${leads.filter(l=>t==='All'||l.type===t).length})</button>`).join('')}</div>
+ <div class="row" style="margin-bottom:12px"><input id="pq" placeholder="Search company, site, city, industry" value="${S.pq}" style="flex:1;min-width:200px"><select id="pcountry" aria-label="Country">${opts(countries,S.pcountry)}</select><select id="pst" aria-label="Status">${opts(['All',...statuses],S.pst)}</select></div>
+ ${S.pview==='board'?`<div class="scroll"><div class="kan">${['Proposal ready','Sent','Replied','Meeting','Won'].map(s=>{const ls=L.filter(l=>l.st===s||(s==='Sent'&&l.st==='Opened'));return `<div class="col"><h3>${s}<span class="muted">${ls.length}</span></h3>${ls.map(l=>`<div class="lead" data-act="lead" data-v="${leads.indexOf(l)}" tabindex="0"><div class="t">${l.co}</div><div class="s">${l.type} · ${l.country}</div><div class="s">${money(l.val)}/mo · ${l.views?`viewed ${l.views}x`:'not viewed'}</div></div>`).join('')}</div>`}).join('')}</div></div>`:
+ `<div class="card"><table class="stack"><thead><tr><th>Company</th><th>Type</th><th>Industry</th><th>Contact</th><th>Semrush</th><th>Proposal</th><th>Status</th><th>Last contact</th></tr></thead><tbody>
+ ${L.map(l=>`<tr class="click" data-act="lead" data-v="${leads.indexOf(l)}"><td><b>${l.co}</b><div class="small muted">${l.site}<br>${l.city}, ${l.country}</div></td><td>${l.type}</td><td>${l.ind}</td><td class="small">${l.contact||'-'}<div class="muted">${l.email}</div></td><td class="small">${fmt(l.tr)} visits<br>${l.kw} keywords<br>${l.gap?l.gap+' gap':'no gap data'}</td><td class="small">${l.st==='Queued'?'-':`/p/${l.site.split('.')[0]}`}<div class="muted">${l.views} views</div></td><td>${chip(l.st)}<div class="small muted">${l.th.length} msgs</div></td><td class="small">${dd(l.last)}<div class="muted">${l.owner}</div></td></tr>`).join('')}</tbody></table></div>`}`};
+const leadPanel=(i,tab='msgs')=>{const l=leads[i];openPanel(`<h2>${l.co}</h2><p>${chip(l.st)} <span class="chip m">${l.type}</span> <span class="chip m">${l.country}</span></p>
+ <div class="tabs"><button class="${tab==='msgs'?'on':''}" data-act="ltab" data-v="${i}|msgs">Messages (${l.th.length})</button><button class="${tab==='info'?'on':''}" data-act="ltab" data-v="${i}|info">Details</button><button class="${tab==='prop'?'on':''}" data-act="ltab" data-v="${i}|prop">Proposal</button></div>
+ ${tab==='msgs'?`<p class="small muted">Shared inbox: marketing@boughdigital.com. Everyone on the team sees the same thread.</p>${l.th.map(m=>`<div class="msg ${m.d==='out'?'out':''}"><div class="small muted">${m.d==='out'?'Bough → '+(l.contact||l.co):(l.contact||l.co)+' → Bough'} · ${m.at}</div>${m.t}</div>`).join('')||'<p class="muted">No messages yet.</p>'}
+ <label for="lrep" class="small muted">Reply (AI draft)</label><textarea id="lrep" rows="4" style="width:100%">${l.st==='Replied'?'Thanks for coming back. Happy to set up a paid trial. I have attached the scope and can start Monday. Would a 15 minute call this week help?':'Hi, just following up on the plan I sent. Happy to walk you through it in 15 minutes.'}</textarea>
+ <div class="row" style="margin-top:8px"><button class="btn" data-act="lsend" data-v="${i}">Send from marketing@</button><button data-act="lmark" data-v="${i}">Mark as sent elsewhere</button></div>`:''}
+ ${tab==='info'?`<dl><dt>Website</dt><dd>${l.site}</dd><dt>City / country</dt><dd>${l.city}, ${l.country}</dd><dt>Industry</dt><dd>${l.ind}</dd><dt>Contact</dt><dd>${l.contact||'-'} (${l.email})</dd><dt>Organic traffic</dt><dd>${fmt(l.tr)}/mo</dd><dt>Ranking keywords</dt><dd>${l.kw}</dd><dt>Keyword gap</dt><dd>${l.gap||'-'}</dd><dt>Est. value</dt><dd>${money(l.val)}/mo</dd><dt>Owner</dt><dd>${l.owner}</dd><dt>Last contact</dt><dd>${l.last}</dd></dl>
+ <label for="leadst" class="small muted" style="display:block;margin-top:12px">Status</label><div class="row"><select id="leadst">${opts(statuses,l.st)}</select><button data-act="leadmove" data-v="${i}">Update</button>${l.st==='Won'?`<button class="btn" data-act="convert" data-v="${i}">Convert to client</button>`:''}</div>`:''}
+ ${tab==='prop'?propHtml(l):''}`)};
+const propHtml=l=>`<p class="small muted">Unique link: <b>boughdigital.com/p/${l.site.split('.')[0]}</b> · not indexed · ${l.views} views · AI reviewed the website and Semrush data, no crawl needed</p>
+ <div class="prop"><div class="hd"><div class="small">Prepared for ${l.co}</div><h2 style="color:#fff;margin:4px 0">${l.site}</h2><div class="small">by Bough Digital using live Semrush data</div></div><div class="bd">
+ <div class="grid g3"><div class="kpi"><div class="l">Organic visits</div><div class="n">${fmt(l.tr)}</div></div><div class="kpi"><div class="l">Keywords missing</div><div class="n">${l.gap||'-'}</div></div><div class="kpi"><div class="l">Value on the table</div><div class="n">${money(l.val*3)}</div></div></div>
+ <h3 style="margin-top:14px">What we found on your site</h3><ul><li>Service pages don't answer price and comparison questions</li><li>No FAQ content, so AI answers cite competitors</li><li>Blog last updated 8 months ago</li></ul>
+ <h3>Plan for the first 90 days</h3><ol><li>Rework 3 service pages for the top gap keywords</li><li>4 to 8 articles a month using your own job data</li><li>Local pages for your top 5 areas</li></ol><button class="btn">Book a 20 minute call</button></div></div>`;
+
+V.queue=()=>{const times=[];let t=7*60+30+Math.floor(rng()*20);for(let i=0;i<S.sendLimit;i++){times.push(t);t+=3+Math.floor(rng()*27);if(t>21*60)break}
+ const hhmm=m=>`${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;const now=14*60+30;
+ return `<h1>Proposal queue and send schedule</h1>${sample}
+ <div class="card scroll"><h2>Websites in the queue</h2><table class="stack"><thead><tr><th>Website</th><th>Source</th><th>Stage</th><th>Progress</th></tr></thead><tbody>${queue.map(q=>`<tr><td><b>${q.site}</b></td><td>${q.src}</td><td>${q.stage}</td><td style="min-width:120px"><div class="bar"><i style="width:${q.p}%"></i></div></td></tr>`).join('')}</tbody></table><p class="small muted">Steps for each site: pull Semrush data, AI reviews the website, find email or contact form, write the proposal page, schedule the send.</p></div>
+ <div class="card" style="margin-top:14px"><div class="row sp"><h2>Today's sends: ${times.filter(x=>x<now).length} sent, ${times.filter(x=>x>=now).length} to go</h2><div class="row"><label for="lim" class="small">Daily limit</label><input id="lim" type="range" min="40" max="50" value="${S.sendLimit}"><b>${S.sendLimit}</b><label class="small"><input type="checkbox" id="wkd" ${S.weekends?'checked':''}> Weekends too</label></div></div>
+ <p class="small muted">Gaps are random between 3 and 30 minutes, 7:30am to 9pm, so sending looks natural. Sent from marketing@boughdigital.com.</p>
+ <div class="sched">${times.map((x,i)=>`<div class="${x<now?'done':''}">${hhmm(x)}${i?` <span class="muted">+${x-times[i-1]}m</span>`:''}</div>`).join('')}</div></div>`};
+
+V.finder=()=>`<h1>Find new leads</h1><p class="muted">Tell the portal what niche and area to target. It finds the businesses, their websites and contact details, writes a proposal for each and queues the emails.</p>
+ <div class="grid g2"><div class="card"><h2>Niche finder</h2><label for="fn">Niche and area</label><input id="fn" style="width:100%" value="builders near Eltham"><div class="row" style="margin-top:10px"><label for="fc">How many</label><select id="fc">${opts(['20','30','40','50'],'40')}</select><label for="ft">Sales type</label><select id="ft">${opts(sources,'Niche finder')}</select></div>
+ <button class="btn" data-act="find" style="margin-top:12px">Find and queue</button><div id="fout" style="margin-top:12px">${S.finder||''}</div></div>
+ <div class="card"><h2>Upload a lead list</h2><p class="small">CSV or Excel. Columns are matched automatically: company, website, country, city, industry, contact, email.</p><input type="file" id="fup" accept=".csv,.xlsx,.xls"><div class="row" style="margin-top:10px"><label for="fut">Sales type</label><select id="fut">${opts(sources,'Agency outbound')}</select></div><div id="uout" class="small" style="margin-top:10px"></div></div></div>`;
+
+/* ---------- inbox ---------- */
+V.inbox=()=>{const who=S.role==='sales'?'Jess':S.role==='tl'?'Rebecca':S.ibx;const L=inbox.filter(m=>who==='All'||m.to===who);const ob=S.role==='tl'?outbox.filter(o=>visClients().some(c=>c.id===o.c)):outbox;
+ return `<h1>Inbox and AI triage</h1>${sample}<p class="muted">Every Upwork, email and WhatsApp message is read, labelled and assigned to whoever owns that client. Leads go to sales, billing to Robert. Replies to clients always go through the client's team leader for approval.</p>
+ ${S.role==='admin'?`<div class="tabs">${['All','Rebecca','Patrick','Jess','Robert'].map(t=>`<button class="${S.ibx===t?'on':''}" data-act="ibx" data-v="${t}">${t} (${inbox.filter(m=>t==='All'||m.to===t).length})</button>`).join('')}</div>`:''}
+ ${S.role==='sales'?'':`<div class="card" style="margin-bottom:14px"><h2>Outgoing client emails waiting team leader approval (${ob.length})</h2>${outboxHtml(ob)}</div>`}
+ ${L.map(m=>`<div class="card" style="margin-bottom:12px;${m.done?'opacity:.55':''}"><div class="row sp"><div class="row"><span class="chip m">${m.ch}</span><b>${m.from}</b><span class="small muted">${m.addr}</span>${chip(m.cat)}</div><span class="small">Assigned to <b>${m.to}</b> <span class="muted">(${m.why}) · waiting ${m.wait}</span></span></div>
+ <p>${m.txt}</p><div class="small"><span class="ok">Routed:</span> ${m.route}</div>
+ <label class="small muted" for="dr${m.id}">Reply (AI draft, edit as needed)</label><textarea id="dr${m.id}" rows="3" style="width:100%">${m.draft}</textarea>
+ <div class="row small" style="margin:6px 0">${(m.att||[]).map(f=>`<span class="chip b">${f}</span>`).join('')}${m.done?'':`<label class="small">Attach file <input type="file" data-act="att" data-v="${m.id}" style="font-size:13px"></label>`}</div>
+ <div class="row" style="margin-top:4px">${m.done?`<span class="ok">${m.done===2?'Waiting team leader approval':'Sent'}</span>`:`<button class="btn" data-act="send" data-v="${m.id}">${S.role!=='tl'&&['Rebecca','Patrick'].includes(m.to)?`Send to ${m.to} for approval`:'Approve and send'}</button><select data-act="reassign" data-v="${m.id}" aria-label="Reassign">${opts(['Rebecca','Patrick','Jess','Robert'],m.to)}</select>`}</div></div>`).join('')||'<p class="muted">Nothing waiting.</p>'}`};
+
+V.requests=()=>`<h1>Requests</h1><p class="muted">Send a request here, by email or on WhatsApp. It goes straight to Rebecca, your account lead.</p>
+ <div class="card"><label for="rq">New request</label><textarea id="rq" rows="3" style="width:100%" placeholder="e.g. Can we add an article on part-time business degrees?"></textarea><div class="row" style="margin-top:8px"><button class="btn" data-act="req">Send request</button></div></div>
+ <h2 style="margin-top:18px">Recent</h2>${inbox.filter(m=>m.from.includes('Griffith')).map(m=>`<div class="card"><div class="row"><span class="chip m">${m.ch}</span>${chip('Approved')}</div><p>${m.txt}</p><div class="msg">${m.draft}</div></div>`).join('')}`;
+
+/* ---------- action plans ---------- */
+const satBreak=c=>[['Last survey (NPS)',c.nps!=null?c.nps*10:70],['Message tone, last 30 days',c.sat+4>100?96:c.sat+4],['On-time delivery',92],['Performance trend',c.sat-6]];
+const allTasks=cs=>{const ids=cs.map(c=>c.id);const T=[...arts.filter(a=>ids.includes(a.c)).map(a=>({due:a.due,c:a.c,t:a.title,type:a.type,o:a.w||'Unassigned',st:a.st,id:a.id})),...extraTasks.filter(x=>ids.includes(x.c))];
+ cs.filter(c=>c.status==='Active'&&c.words).forEach(c=>{if(!T.some(x=>x.c===c.id&&x.due.startsWith('2027-01')&&CT.includes(x.type)||x.c===c.id&&x.due.startsWith('2027-01')&&x.type==='Article'))T.push({due:'2027-01-05',c:c.id,t:'Task to assign more client content',type:'Planning',o:c.tl,st:'Needs content',ph:1})});return T.sort((a,b)=>a.due<b.due?-1:1)};
+const bucket=t=>{const d=t.due;if(d<TODAY&&!DONE.includes(t.st))return 'Overdue';if(d===TODAY)return 'Today';if(d<='2026-12-24'&&d>TODAY)return 'This week';if(d.startsWith('2026-12'))return 'This month';if(d.startsWith('2027-01'))return 'Next month';return d>'2027-01-31'?'Later':'Past'};
+const inB=(t,b)=>{const k=bucket(t);if(b==='All')return true;if(b==='This week')return k==='Today'||k==='This week';if(b==='This month')return t.due.startsWith('2026-12');return k===b};
+const taskRow=(t,cli)=>{const k=bucket(t),soon=k==='Today'||k==='This week';return `<tr style="${t.ph?'background:light-dark(#fbecd8,#3a2a14)':''}"><td>${dd(t.due)}${k==='Overdue'?' <span class="chip r">Overdue</span>':soon&&!DONE.includes(t.st)?' <span class="chip w">Due soon</span>':''}</td>${cli?'':`<td>${cl(t.c).name}</td>`}<td><b>${t.t}</b></td><td>${t.type}</td><td>${t.o}</td><td>${t.ph?'<span class="chip w">Needs content</span>':chip(t.st)}</td>${cli?'':`<td>${t.ph?`<button class="btn" data-act="plan" data-v="${t.c}">Plan content</button>`:t.id?`<button data-act="${t.o==='Unassigned'?'assign':'open'}" data-v="${t.id}">${t.o==='Unassigned'?'Assign':'Open'}</button>`:''}</td>`}</tr>`};
+V.actions=()=>{if(S.role==='client')return clientPlan();const cs=visClients().filter(c=>c.status!=='Archived');const sel=S.acl==='All'?cs:cs.filter(c=>c.id===S.acl);const T=allTasks(sel).filter(t=>inB(t,S.abk));const c=S.acl!=='All'?cl(S.acl):null;
+ const B=['Overdue','Today','This week','This month','Next month','Later','All'];const all=allTasks(sel);
+ return `<div class="row sp"><h1>Action plans</h1><select id="acl" aria-label="Client">${opts([['All','All clients'],...cs.map(x=>[x.id,x.name])],S.acl)}</select></div>${sample}
+ ${c?`<div class="grid g2" style="margin-bottom:12px"><div class="card"><h2>${c.name}: ${c.words?`${fmt(c.done)} of ${fmt(c.words)} words this month (${Math.round(c.done/c.words*100)}%)`:'hours retainer'}</h2><div class="bar" style="height:14px"><i style="width:${c.words?c.done/c.words*100:100}%"></i></div></div><div class="card"><h2>Client satisfaction: ${satChip(c.sat)}</h2>${satBreak(c).map(r=>hbar(r[0],r[1],100,r[1])).join('')}</div></div>`:''}
+ <div class="tabs">${B.map(b=>`<button class="${S.abk===b?'on':''}" data-act="abk" data-v="${b}">${b} (${all.filter(t=>inB(t,b)).length})</button>`).join('')}</div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Due</th><th>Client</th><th>Task</th><th>Type</th><th>Owner</th><th>Status</th><th></th></tr></thead><tbody>${T.map(t=>taskRow(t,0)).join('')||'<tr><td class="muted">Nothing in this period.</td></tr>'}</tbody></table>
+ <div class="row" style="margin-top:10px"><button class="btn" data-act="addtask">Add task</button><span class="small muted">Orange rows: no content is planned for that client next month yet.</span></div></div>`};
+const clientPlan=()=>{const c=cl('gcd');const T=allTasks([c]).filter(t=>!t.ph&&t.o!=='Robert');const up=T.filter(t=>t.due>=TODAY&&!DONE.includes(t.st)).slice(0,4);const months=[['2026-12','December 2026'],['2027-01','January 2027'],['2027-02','February 2027']];
+ return `<h1>Your action plan</h1>${sample}<div class="grid g2" style="margin-bottom:14px"><div class="card"><h2>December: ${fmt(c.done)} of ${fmt(c.words)} words delivered (${Math.round(c.done/c.words*100)}%)</h2><div class="bar" style="height:14px"><i style="width:${c.done/c.words*100}%"></i></div><p class="small muted">${fmt(c.words-c.done)} words still to come this month.</p></div>
+ <div class="card" style="border-color:var(--warn)"><h2>Coming up next</h2><table><tbody>${up.map(t=>`<tr><td><b>${dd(t.due)}</b></td><td>${t.t}</td><td>${chip(t.st)}</td></tr>`).join('')}</tbody></table></div></div>
+ ${months.map(([m,l])=>{const R=T.filter(t=>t.due.startsWith(m));return `<div class="card scroll" style="margin-bottom:12px"><h2>${l}</h2><table class="stack"><thead><tr><th>Deadline</th><th>Task</th><th>Type</th><th>Owner</th><th>Status</th></tr></thead><tbody>${R.map(t=>taskRow(t,1)).join('')||'<tr><td class="muted">Being planned.</td></tr>'}</tbody></table></div>`}).join('')}`};
+
+
+/* ---------- clients ---------- */
+V.clients=()=>{if(S.client)return clientDetail(cl(S.client));
+ const L=visClients().filter(c=>(S.cstat==='All'||c.status===S.cstat)&&(S.cbill==='All'||c.model===S.cbill));
+ const ppp=clients.filter(c=>c.model==='Pay per piece'&&c.status==='Active');
+ return `<div class="row sp"><h1>Clients</h1><div class="row">${isAdmin()?'<button data-act="sources">Manage sources</button>':''}<button class="btn" data-act="addclient">Add client</button></div></div>${sample}
+ ${kpis([['Pay per piece, billed so far (Dec, AUD)',money(Math.round(ppp.reduce((a,c)=>a+c.billed*FX[c.cur],0))),ppp.reduce((a,c)=>a+c.pieces,0)+' pieces'],['Retainers this month (AUD)',money(clients.filter(c=>c.model==='Retainer'&&c.status==='Active').reduce((a,c)=>a+c.fee*FX[c.cur],0)),'fixed'],['Average satisfaction','81','up 3 on Nov','up'],['Archived to re-engage',clients.filter(c=>c.status==='Archived').length,'']])}
+ <div class="row" style="justify-content:space-between"><div class="tabs">${['All','New','Active','Paused','Archived'].map(t=>`<button class="${S.cstat===t?'on':''}" data-act="cstat" data-v="${t}">${t}</button>`).join('')}</div><div class="tabs">${['All','Retainer','Pay per piece'].map(t=>`<button class="${S.cbill===t?'on':''}" data-act="cbill" data-v="${t}">${t==='All'?'All billing':t}</button>`).join('')}</div></div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Client</th><th>Status</th><th>With us</th><th>This month</th>${isAdmin()?'<th>Billed so far (AUD)</th>':''}<th>Satisfaction</th><th>Team leader</th><th></th></tr></thead><tbody>
+ ${L.map(c=>{const m=Math.max(1,Math.round((new Date('2026-12-18')-new Date(c.start))/2.63e9));return `<tr class="click" data-act="client" data-v="${c.id}"><td><b>${c.name}</b><div class="small muted">${c.site||'site not set'} · ${c.country} · ${c.model}</div></td><td>${chip(c.status)}<div class="small muted">${c.src}</div></td><td>${m} mo${c.ended?` <span class="small muted">(ended ${c.ended})</span>`:''}</td><td>${c.status==='Archived'?'-':c.model==='Retainer'?`${c.words?fmt(c.done)+' / '+fmt(c.words)+' words':'Hours retainer'}`:`${c.pieces} pieces · ${fmt(c.done)} words`}</td>${isAdmin()?`<td>${c.status==='Archived'?'-':c.model==='Retainer'?audT(c.fee,c.cur)+'<div class="small muted">retainer</div>':audT(c.billed,c.cur)}</td>`:''}<td>${satChip(c.sat)}</td><td>${c.tl}</td><td>${c.status==='Archived'?`<div class="row"><button data-act="reengage" data-v="${c.id}">Follow up</button><button data-act="reprop" data-v="${c.id}">Semrush proposal</button></div>`:''}</td></tr>`}).join('')}
+ </tbody></table></div>`};
+const clientDetail=c=>`<button data-act="back">Back to clients</button><div class="row sp" style="margin-top:12px"><h1>${c.name}</h1>${chip(c.status)}</div>
+ <div class="grid g2"><div class="card"><h2>Profile</h2><dl><dt>Website</dt><dd>${c.site||'-'}</dd><dt>Country</dt><dd>${c.country}</dd><dt>Industry</dt><dd>${c.ind}</dd><dt>Source</dt><dd>${c.src}</dd><dt>Start date</dt><dd>${c.start}</dd><dt>Contact</dt><dd>${c.email}</dd><dt>Team leader</dt><dd>${c.tl}</dd><dt>Lead writer</dt><dd>${c.writer||'-'}</dd><dt>Delivery</dt><dd>${c.delivery}</dd><dt>Satisfaction</dt><dd>${satChip(c.sat)}</dd></dl></div>
+ <div class="card"><h2>Commercials</h2>${isAdmin()?`<dl><dt>Billing model</dt><dd>${c.model}</dd><dt>Invoice currency</dt><dd>${c.cur}${c.cur!=='AUD'?` (reported in AUD at the weekly rate, now ${FX[c.cur]})`:''}</dd><dt>Price</dt><dd>${c.model==='Retainer'?money(c.fee,c.cur)+'/month':c.rate}</dd><dt>Agency margin</dt><dd><input id="mg" type="number" value="35" min="0" max="80" style="width:90px"> %</dd></dl><p class="small muted">Only admins see this box.</p>`:`<div class="lock">Client price and margin are admin only.</div>`}
+ <h3 style="margin-top:12px">Writer offer for team leaders</h3><p id="wr">${c.id==='em'?'$292.50 per article (35% margin on $450)':c.id==='fk'?'$80.44 per category page, $143 per blog':'$0.078 per word'}</p><p class="small muted">Per-word pay is capped at the brief word count.</p>
+ ${c.status==='Archived'?`<div class="row"><button class="btn" data-act="reengage" data-v="${c.id}">Send follow-up email</button><button data-act="reprop" data-v="${c.id}">Build Semrush proposal</button></div>`:''}</div></div>`;
+
+/* ---------- calendar ---------- */
+V.calendar=()=>{const cid=S.role==='client'?'gcd':S.calc;const L=arts.filter(a=>a.c===cid&&(S.calType==='All'||a.type===S.calType));const cli=S.role==='client';
+ return `<div class="row sp"><h1>${cli?'Your content plan':'Editorial calendar'}</h1>${cli?'':`<select id="calc" aria-label="Client">${opts(visClients().filter(c=>c.status!=='Archived').map(c=>[c.id,c.name]),cid)}</select>`}</div>${sample}
+ ${cli?'':`<div class="card" style="margin:12px 0"><div class="row sp"><div><b>Research base:</b> ${cid==='gcd'?'3,664 ranking keywords, 113 shared, 89 missing and 640 unique vs tudublin.ie, ucd.ie, dcu.ie and iadt.ie':'1,284 keywords from Semrush (client + 6 competitors)'}</div><div class="row"><button data-act="dash-gap">See gap analysis</button><button data-act="buildcal">Rebuild calendar</button></div></div><p class="small muted" style="margin:6px 0 0">Every doc is created in the marketing@boughdigital.com Google account.</p></div>`}
+ <div class="tabs">${['All',...CT].map(t=>`<button class="${S.calType===t?'on':''}" data-act="calType" data-v="${t}">${t} (${arts.filter(a=>a.c===cid&&(t==='All'||a.type===t)).length})</button>`).join('')}</div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Due</th><th>Title</th><th>Type</th><th>Status</th><th>Writer</th><th>Brief</th><th>Draft</th><th>Editor</th><th>Performance</th></tr></thead><tbody>
+ ${L.map(a=>`<tr><td>${dd(a.due)}</td><td><b>${a.title}</b><div class="small muted">${a.kw.join(', ')}</div></td><td>${a.type}</td><td>${chip(a.st)}</td><td>${a.w||(cli?'-':`<button data-act="assign" data-v="${a.id}">Assign</button>`)}</td>
+ <td>${a.brief?`<a class="ab lk" href="#" data-act="link" data-v="brief|${a.id}">Link</a>`:(cli?'-':`<button class="ab br" data-act="genbrief" data-v="${a.id}">Generate brief</button>`)}</td>
+ <td>${a.doc?`<a class="ab lk" href="#" data-act="link" data-v="doc|${a.id}">Link</a>`:(cli||!a.brief?'<span class="muted small">needs brief</span>':`<button class="ab ar" data-act="genart" data-v="${a.id}">Generate draft</button>`)}</td>
+ <td>${cli?(a.st==='Client review'?`<div class="row"><button class="btn" data-act="capprove" data-v="${a.id}">Approve</button><button data-act="creject" data-v="${a.id}">Request changes</button></div>`:''):`<button class="ab ed" data-act="open" data-v="${a.id}">Open</button>`}</td>
+ <td class="small">${['Published','Delivered'].includes(a.st)?`${kwi(a.kr)} ranked<div class="muted">of ${fmt(a.ev)} target volume · ${fmt(a.clicks)} clicks</div>`:`<span class="muted">target ${fmt(a.ev)}/mo</span>`}</td></tr>`).join('')}
+ </tbody></table></div>`};
+const assignPanel=id=>{const a=arts.find(x=>x.id===id),c=cl(a.c);const si=SECT.indexOf(c.ind),ti=a.type==='Social'?10:a.type==='Landing page'?6:a.type==='Category page'?2:a.type==='Email'?5:0;
+ const r=wnames.map(n=>{const p=PREFS.w[n],w=wstats[n];const same=c.writer===n?25:0;return {n,pts:Math.round((si>=0?p[si]*4:20)+p[28+ti]*3+w.score*.3+same),same,sr:si>=0?p[si]:'-',tr:p[28+ti]}}).sort((x,y)=>y.pts-x.pts);
+ openPanel(`<h2>Assign: ${a.title}</h2><p class="small muted">Writer already on the account comes first, then their own ratings for ${c.ind} and ${a.type}, then quality score.</p><table><thead><tr><th>Writer</th><th>Fit</th><th>Why</th><th></th></tr></thead><tbody>${r.slice(0,4).map(x=>`<tr><td><b>${x.n}</b></td><td>${x.pts}</td><td class="small">${x.same?'On this account. ':''}Industry ${x.sr}/10, type ${x.tr}/10, score ${wstats[x.n].score}</td><td><button class="btn" data-act="doassign" data-v="${id}|${x.n}">Assign</button></td></tr>`).join('')}</tbody></table>`)};
+
+/* ---------- editor ---------- */
+V.editor=()=>{const vis=arts.filter(x=>S.role!=='writer'||x.w==='Tahlia Lorenz'||x.w==='Owen Arkley');const a=vis.find(x=>x.id===S.art)||vis[0];S.art=a.id;const c=cl(a.c);const t=S.texts[a.id]??'';
+ const q=S.aq.toLowerCase();const F=vis.filter(x=>(!q||(x.title+cl(x.c).name).toLowerCase().includes(q))&&(S.af==='All'||(S.af==='Up next'?!['Delivered','Published','Approved'].includes(x.st):['Delivered','Published','Approved'].includes(x.st))));
+ const doneL=F.filter(x=>['Delivered','Published','Approved'].includes(x.st)).slice(0,8),nextL=F.filter(x=>!['Delivered','Published','Approved'].includes(x.st)).sort((x,y)=>x.due<y.due?-1:1).slice(0,8);
+ const it=x=>`<div class="it ${x.id===a.id?'on':''}" data-act="pick" data-v="${x.id}"><b>${x.title}</b><div class="muted">${cl(x.c).name} · ${dd(x.due)}</div></div>`;
+ return `<div class="edl"><div class="card"><input id="aq" placeholder="Search 250+ pieces" value="${S.aq}" style="width:100%"><div class="tabs" style="margin:8px 0">${['All','Up next','Finished'].map(f=>`<button class="${S.af===f?'on':''}" data-act="af" data-v="${f}">${f}</button>`).join('')}</div>
+ <div class="alist"><div class="small muted" style="margin:6px 0">Up next</div>${nextL.map(it).join('')||'<p class="small muted">None</p>'}<div class="small muted" style="margin:10px 0 6px">Recently finished</div>${doneL.map(it).join('')||'<p class="small muted">None</p>'}</div></div>
+ <div class="card"><div class="row sp"><div><h2 style="margin-bottom:2px">${a.title}</h2><div class="small muted">${c.name} · ${a.type} · ${a.w||'Unassigned'} · due ${a.due}</div></div>${stSel(a)}</div><label for="edtext" class="small muted" style="display:block;margin-top:8px">Live document, saves automatically</label><textarea id="edtext">${t}</textarea></div>
+ <div class="grid" style="align-content:start"><div class="card"><div class="tabs" style="margin:0 0 10px">${['brief','outline','prompts','comments'].map(x=>`<button class="${S.atab===x?'on':''}" data-act="atab" data-v="${x}">${x[0].toUpperCase()+x.slice(1)}</button>`).join('')}</div><div id="atab">${atab(a)}</div></div>
+ <div class="card"><h3>Word count</h3><div id="wc"></div></div><div class="card"><h3>Keywords</h3><div id="kws"></div></div>
+ ${S.role==='writer'?`<div class="card"><button class="btn" data-act="submit" style="width:100%">Submit for review</button></div>`:`<div class="card"><h3>Quality and delivery</h3><button data-act="score" style="width:100%">Run AI quality score</button><div id="scorebox"></div><label for="dlv" class="small muted" style="display:block;margin-top:10px">Deliver to</label><select id="dlv" style="width:100%">${opts(['Google Doc','Word document','Upwork message','Google Sheet','Email','VA upload to WordPress'],c.delivery==='Google Doc'?'Google Doc':c.delivery==='Upwork'?'Upwork message':c.delivery==='Google Sheet'?'Google Sheet':c.delivery==='VA upload'?'VA upload to WordPress':'Email')}</select><button class="btn" data-act="deliver" style="width:100%;margin-top:10px">Approve and deliver</button></div>`}
+ </div></div>`};
+const stSel=a=>{const w=S.role==='writer';const o=w?[...new Set([a.st,'Writing','Submitted'])]:flow;return `<label class="small muted" for="edst">Status<br><select id="edst">${o.map(x=>`<option ${x===a.st?'selected':''} ${w&&!['Writing','Submitted'].includes(x)?'disabled':''}>${x}</option>`).join('')}</select></label>`};
+const atab=a=>({brief:`<dl><dt>Keywords</dt><dd>${a.kw.join(', ')}</dd><dt>Words</dt><dd>${a.target?fmt(a.target):'n/a'}</dd><dt>Audience</dt><dd>Adults 23 to 45 looking to retrain in Ireland</dd><dt>Tone</dt><dd>Warm, plain English, Irish spelling</dd><dt>Sources</dt><dd>springboardcourses.ie, gov.ie, client data</dd></dl><p class="small"><b>Information gain:</b> ask Griffith for graduate outcomes from last year's Springboard intake.</p>`,
+ outline:`<ol class="small"><li>Intro with what Springboard is and who it's for</li><li>What are springboard courses?</li><li>Who can apply (jobseekers, returners, employed)</li><li>Fees and funding</li><li>Griffith graduate outcomes (client data)</li><li>How to apply, with dates</li><li>CTA: talk to admissions</li></ol>`,
+ prompts:`<ul class="small"><li><b>Client master QA prompt</b> <span class="ver">Verified</span></li><li><b>AI editor self-check</b> run before you submit <span class="ver">Verified</span></li><li>Approved sources list for Griffith</li><li>Two example articles the client loved</li></ul><button data-act="selfcheck" style="width:100%">Run self-check</button>`,
+ comments:`<div id="cms">${S.comments.map(m=>`<div class="msg"><b>${m.who}:</b> ${m.t}</div>`).join('')}</div><div class="row"><input id="cmin" style="flex:1" placeholder="Add a comment" aria-label="Add a comment"><button data-act="addcm">Add</button></div>`})[S.atab];
+const edUpdate=()=>{const a=arts.find(x=>x.id===S.art);const ta=$('#edtext');if(!ta||!a)return;const t=ta.value;S.texts[a.id]=t;const n=words(t),tg=a.target||1;const lo=Math.round(tg*.95),hi=Math.round(tg*1.05),pct=Math.round(n/tg*100);
+ $('#wc').innerHTML=a.target?`<div class="row sp"><b style="font-size:24px">${fmt(n)}</b><span class="small muted">target ${fmt(a.target)} (${fmt(lo)} to ${fmt(hi)})</span></div><div class="bar"><i style="width:${Math.min(100,pct)}%;background:${n<lo?'var(--warn)':n>hi?'var(--blue)':'var(--g)'}"></i></div><p class="small muted">${n<lo?`${fmt(lo-n)} words short`:n>hi?`Over target. Writer is paid for ${fmt(a.target)} words`:'In range'}</p>`:`<b>${fmt(n)}</b> <span class="small muted">no word target for ${a.type}</span>`;
+ const low=t.toLowerCase(),first=low.split(/\s+/).slice(0,100).join(' '),head=low.split('\n')[0];
+ $('#kws').innerHTML=`<table><thead><tr><th>Keyword</th><th>Uses</th><th>Density</th><th>Placed</th></tr></thead><tbody>${a.kw.map(k=>{const cnt=(low.match(new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'g'))||[]).length;const d=n?cnt/n*100:0;return `<tr><td>${k}</td><td>${cnt}</td><td class="${d>3||!cnt?'no':'ok'}">${d.toFixed(2)}%</td><td class="small">${head.includes(k)?'Title ✓':'Title ✗'} ${first.includes(k)?'Intro ✓':'Intro ✗'}</td></tr>`}).join('')}</tbody></table><p class="small muted">Aim for 0.5% to 2.5%. Over 3% reads as stuffing.</p>`};
+
+/* ---------- writers ---------- */
+V.mywork=()=>{const n='Tahlia Lorenz',w=wstats[n];const mine=arts.filter(a=>a.w===n);return `<h1>Hi Tahlia, you have ${mine.filter(a=>!DONE.includes(a.st)).length} pieces in progress</h1>${sample}
+ ${kpis([['Average score',w.score+'/100'],['This month',w.arts+' pieces'],['On time',w.ontime+'%'],['Hours a week',w.hrs]])}
+ <div class="grid g2"><div class="card scroll"><h2>Your pipeline</h2><table class="stack"><thead><tr><th>Due</th><th>Title</th><th>Client</th><th>Status</th><th></th></tr></thead><tbody>${mine.sort((a,b)=>a.due<b.due?-1:1).map(a=>`<tr><td>${dd(a.due)}</td><td>${a.title}</td><td>${cl(a.c).name}</td><td>${chip(a.st)}</td><td><button data-act="open" data-v="${a.id}">Open</button></td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h2>Notifications</h2>${notesHtml(n)}</div></div>`};
+
+const wProfile=n=>{const w=wstats[n],p=PREFS.w[n],cats=['Structure','Grammar','E-E-A-T','Uniqueness','Brief'];const tc=CTYPE.map((t,i)=>[t,p[28+i]]).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]);const first=n.split(' ')[0].toLowerCase(),last=n.split(' ')[1].toLowerCase();
+ return `<div class="grid g2"><div class="card"><h2>${n}</h2><dl><dt>Email</dt><dd>${first}.${last}@example.com</dd><dt>Phone</dt><dd>On file</dd><dt>Slack</dt><dd>@${first}</dd><dt>Location</dt><dd>${w.loc}</dd><dt>Team leader</dt><dd>${w.tl}</dd><dt>Best niches</dt><dd>${best(n).join(', ')}</dd><dt>Best content types</dt><dd>${tc.join(', ')}</dd><dt>Hours a week for us</dt><dd>${w.hrs}</dd><dt>On time</dt><dd>${w.ontime}%</dd><dt>Score</dt><dd><b>${w.score}/100</b> (${tierOf(w.score)})</dd><dt>Favourite drink</dt><dd>${p[57]}</dd></dl></div>
+ <div class="card"><h2>Score by category (out of 20)</h2>${w.cats.map((v,i)=>hbar(cats[i],v,20,v,v<16?'background:var(--warn)':'')).join('')}<h3 style="margin-top:14px">Areas to improve</h3><ul>${w.cats[2]<17?'<li>Cite primary sources (E-E-A-T is lowest)</li>':''}<li>Add client-specific examples</li></ul><h3>Suggested training</h3><p>How to optimise your research skills when writing</p></div></div>`};
+V.myfeedback=()=>{const latest=[['Promotional merchandise budget guide','For Keeps Merch','12 Dec',91,90],['Stubby holders','For Keeps Merch','5 Dec',89,88],['Drink bottles','For Keeps Merch','28 Nov',86,88],['Tote bags','For Keeps Merch','21 Nov',84,82],['Eco friendly promotional products','For Keeps Merch','14 Nov',90,91]];
+ const mo=[['Jul',82,80,6,5900],['Aug',84,83,8,7400],['Sep',86,85,9,8100],['Oct',87,88,10,9000],['Nov',88,87,11,9800],['Dec',90,89,12,10400]];
+ const perf=[['Stubby holders','Category page','5 Dec',14,210,4,3],['Promotional merchandise budget guide','Article','12 Dec',9,85,7,1],['Drink bottles','Category page','28 Nov',21,340,3,6],['Tote bags','Category page','21 Nov',17,260,5,4]];
+ return `<h1>My feedback</h1>${sample}${wProfile('Tahlia Lorenz')}
+ <div class="card scroll" style="margin-top:14px"><h2>Latest pieces and scores</h2><table class="stack"><thead><tr><th>Piece</th><th>Client</th><th>Delivered</th><th>AI score</th><th>Team leader score</th><th>Difference</th></tr></thead><tbody>${latest.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td><b>${r[4]}</b></td><td class="${r[4]>=r[3]?'up':'dn'}">${r[4]-r[3]>0?'+':''}${r[4]-r[3]}</td></tr>`).join('')}</tbody></table><p class="small muted">The team leader score is the one that counts. The AI score is a first check.</p></div>
+ <div class="grid g2" style="margin-top:14px"><div class="card"><h2>Team leader score, month on month</h2><div class="vb">${mo.map(r=>`<div><span>${r[2]}</span><i style="height:${(r[2]-60)*2.5}%"></i>${r[0]}</div>`).join('')}</div><table style="margin-top:10px"><thead><tr><th>Month</th><th>AI</th><th>Team leader</th><th>Pieces</th><th>Words</th></tr></thead><tbody>${mo.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${fmt(r[4])}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card scroll"><h2>How your pieces are performing</h2><table><thead><tr><th>Piece</th><th>Live</th><th>Keywords ranked</th><th>Clicks</th><th>Best position</th><th>Enquiries</th></tr></thead><tbody>${perf.map(r=>`<tr><td>${r[0]}<div class="small muted">${r[1]}</div></td><td>${r[2]}</td><td>${kwi(r[3])}</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td></tr>`).join('')}</tbody></table><p class="small muted">From Semrush, Search Console and GA4 for the client site.</p></div></div>
+ <div class="card" style="margin-top:14px"><h2>Feedback timeline</h2>${[['16 Dec','Promotional merchandise budget guide','90','Great structure. Add one stat from an industry survey.'],['9 Dec','Stubby holders','88','Strong. Intro could be tighter.']].map(f=>`<div class="msg"><b>${f[0]} · ${f[1]} · ${f[2]}/100</b><br>${f[3]}</div>`).join('')}</div>`};
+
+V.onboarding=()=>{const n='Tahlia Lorenz',p=PREFS.w[n];const steps=[['Contract signed',1],['Writer preferences form',1],['Training Manual core chapters',1],['Bough style guide',1],['AI policy',1],['Paid test article',1],['Portal, Slack and invoicing basics',0]];
+ const grp=(title,arr,off)=>`<h3 style="margin-top:14px">${title}</h3><div class="pref">${arr.map((s,i)=>`<label for="pf${off+i}">${s}</label><select id="pf${off+i}">${opts(['1','2','3','4','5','6','7','8','9','10'],String(p[off+i]))}</select>`).join('')}</div>`;
+ let off=0;const C=PREFS.cols;const parts=Object.keys(C).map(k=>{const h=grp(k[0]+k.slice(1).toLowerCase()+' (1 = avoid, 10 = love it)',C[k],off);off+=C[k].length;return h}).join('');
+ return `<h1>Onboarding: 6 of 7 steps done</h1><div class="grid g2"><div class="card"><h2>Your steps</h2>${steps.map(s=>`<div class="row" style="margin:6px 0"><span class="${s[1]?'ok':'wa'}">${s[1]?'Done':'To do'}</span> ${s[0]}</div>`).join('')}<div class="bar" style="margin-top:10px"><i style="width:86%"></i></div></div>
+ <div class="card"><h2>Writer preferences</h2><p class="small muted">Same questions as the Writing Topics sheet. Used to match you to the right work.</p>${parts}<label for="drink" style="display:block;margin-top:12px"><b>What is your favourite drink?</b></label><input id="drink" value="${p[57]}" style="width:100%"><button class="btn" data-act="savepref" style="margin-top:10px">Save preferences</button></div></div>`};
+V.writers=()=>{if(S.writer)return `<button data-act="wback">Back to writers</button><div style="margin-top:12px">${wProfile(S.writer)}</div>`;
+ const si=SECT.indexOf(S.wf.s),ti=CTYPE.indexOf(S.wf.t);const R=wnames.map(n=>({n,fit:Math.round(PREFS.w[n][si]*5+PREFS.w[n][28+ti]*3+wstats[n].score*.2)})).sort((a,b)=>b.fit-a.fit);
+ return `<h1>Writers</h1>${sample}<div class="card" style="margin-bottom:14px"><h2>Find the best writer</h2><div class="row"><label for="wfs">Niche</label><select id="wfs">${opts(SECT,S.wf.s)}</select><label for="wft">Content type</label><select id="wft">${opts(CTYPE,S.wf.t)}</select></div>
+ <table style="margin-top:10px"><thead><tr><th>Rank</th><th>Writer</th><th>Niche rating</th><th>Type rating</th><th>Score</th><th>Hours/wk</th></tr></thead><tbody>${R.slice(0,4).map((r,i)=>`<tr class="click" data-act="writer" data-v="${r.n}"><td>${i+1}</td><td><b>${r.n}</b></td><td>${PREFS.w[r.n][si]}/10</td><td>${PREFS.w[r.n][28+ti]}/10</td><td>${wstats[r.n].score}</td><td>${wstats[r.n].hrs}</td></tr>`).join('')}</tbody></table><p class="small muted">Ratings come from each writer's onboarding preferences form.</p></div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Writer</th><th>Contact</th><th>Score</th><th>Tier</th><th>Best niches</th><th>Hours/wk</th><th>On time</th></tr></thead><tbody>${wnames.map(n=>{const w=wstats[n];return `<tr class="click" data-act="writer" data-v="${n}"><td><b>${n}</b><div class="small muted">${w.loc} · TL ${w.tl}</div></td><td class="small">${n.split(' ')[0].toLowerCase()}.${n.split(' ')[1].toLowerCase()}@example.com</td><td>${w.score}</td><td>${tierOf(w.score)}</td><td class="small">${best(n).join(', ')}</td><td>${w.hrs}</td><td>${w.ontime}%</td></tr>`}).join('')}</tbody></table></div>`};
+
+/* ---------- dashboards ---------- */
+const GD={bands:[['1-3',386],['4-10',501],['11-20',548],['21-50',1147],['51-100',1082]],urls:[['moodle.griffith.ie',66,15119,19],['/ghr',23,13168,4],['/ (homepage)',478,11554,24],['/locations/cork',26,1120,8],['/admissions/postgraduate/which-course-right-me',44,1013,29],['/blog/leaving-cert-points-system',66,968,27],['/locations/limerick',22,663,9],['/blog/navigating-the-irish-education-system...',56,540,44]],
+ intent:[['Informational',418],['Navigational',185],['Commercial',161],['Transactional',77]],
+ qw:[['college',12,22200,'/'],['psychology',14,14800,'/faculties/psychology/...'],['leaving cert points',12,9900,'/blog/leaving-cert-points-system'],['pps number',19,8100,'/help/applying-for-a-pps-number'],['kings inns',9,6600,'/faculties/professional-law/...'],['engineering',16,5400,'/faculties/engineering'],['psychotherapy',10,4400,'/faculties/counselling-psychotherapy']],
+ missing:[['examanations ie','Informational',33100,27],['dublin library','Navigational',5400,52],['saf','Informational',2900,21],['springboard courses 2022','Informational',2400,50],['1916 bursary','Navigational',1900,30],['exam timetable','Informational',1900,23]],
+ shared:[['springboard courses',14800,22,15],['student hub',6600,29,18],['springboardcourses ie',4400,32,13],['graphic design',1900,19,3],['scholarship',1900,92,2],['distance learning courses ireland',1600,15,10]]};
+Object.assign(GD,{"urls":[["moodle.griffith.ie/",66,15119,19],["/ghr",23,13168,4],["/",478,11554,24],["/locations/cork",26,1120,8],["/admissions/postgraduate/which-course-right-me",44,1013,29],["/blog/leaving-cert-points-system",66,968,27],["/locations/limerick",22,663,9],["/blog/navigating-the-irish-education-system-as-an-international-stu...",56,540,44],["printing.griffith.ie/",5,466,2],["/conference-centre",8,399,2],["themis.griffith.ie/",11,389,5],["/offices/it-services/single-sign",12,389,7],["/offices/it-services/my-griffith",15,388,8],["/find-a-course-results/all/all/part-time",29,381,9],["/faculties/griffith-professional-accountancy/courses/acca-associati...",41,334,28],["/locations/dublin",27,318,16],["/faculties/professional-academy/courses/professional-diploma-in-pro...",13,314,7],["library.griffith.ie/",8,281,2],["/offices/accommodation",4,197,3],["/faculties/griffith-professional-accountancy/courses/acca-diploma-a...",17,176,5],["/faculties/music-and-multimedia/courses/ba-hons-music-production",8,169,4],["/faculties/counselling-psychotherapy",35,167,9],["/learnerhub/remote-learning",6,145,5],["/faculties/professional-academy/courses/effective-public-speaking",4,141,3],["/faculties/pharmaceutical-science",20,141,7],["/offices/it-services/new-learners",9,138,7],["/faculties/professional-academy/courses/professional-diploma-in-lea...",9,135,8],["/faculties/music-and-multimedia/courses/ba-hons-in-animation",11,130,4],["/faculties/professional-academy/courses/professional-diploma-manage...",15,129,6],["/offices/it-services/email-and-office-365",20,129,8]],"qw":[["college",12,22200,"/"],["psychology",14,14800,"/faculties/psychology/courses/bachelor-of-arts-hons-..."],["leaving cert points",12,9900,"/blog/leaving-cert-points-system"],["pps number",19,8100,"/help/applying-for-a-pps-number"],["kings inns",9,6600,"/faculties/professional-law/courses/kings-inns-entra..."],["engineering",16,5400,"/faculties/engineering"],["moodle login",9,4400,"moodle.griffith.ie/"],["psychotherapy",10,4400,"/faculties/counselling-psychotherapy"],["university college cork",20,3600,"/"],["accountancy school",9,2900,"/faculties/griffith-professional-accountancy"],["abtran",10,2900,"/sites/default/files/storage/uploads/Offices/careers..."],["interior design",9,2900,"/blog/7-things-you-need-know-about-studying-interior..."],["leaving cert grades",17,2900,"/blog/leaving-cert-points-system"],["interior design",15,2900,"/blog/7-things-you-need-know-about-studying-interior..."],["office 365 log in",8,2400,"/offices/it-services/email-and-office-365"],["pharmaceutical",8,2400,"/faculties/pharmaceutical-science"],["course",11,2400,"/find-a-course"],["office 365 log in",10,2400,"/offices/it-services/email-and-office-365"],["pharmaceutical",13,2400,"/faculties/pharmaceutical-science"],["design",19,2400,"/faculties/design"],["project management courses",4,1900,"/faculties/professional-academy/courses/professional..."],["ichas",5,1900,"/faculties/childhood-adolescent-studies"],["mu moodle",13,1900,"moodle.griffith.ie/"],["ichas",9,1900,"/faculties/childhood-adolescent-studies"],["computer science",8,1900,"/faculties/computing/courses/bsc-hons-computing-scie..."]],"missing":[["examanations ie","Informational",33100,27],["dublin library","Navigational",5400,52],["research ie","Navigational",3600,56],["saf","Informational",2900,21],["ucd courses","Navigational",2900,56],["springboard courses 2022","Informational",2400,50],["1916 bursary","Navigational",1900,30],["dare","Navigational",1900,31],["dublin academy of education","Navigational",1900,40],["exam timetable","Informational",1900,23],["dare scheme","Informational",1600,27],["student","Informational",1600,52],["students web","Informational",1600,43],["dublin institute of technology","Navigational",1300,57],["student assistance fund","Informational",1300,17],["ucd academic calendar","Navigational, Transactional",1300,22],["college fees ireland 2023/24","Informational",1000,23],["edi","Informational",1000,37],["hear scheme","Navigational",1000,30],["seanadvoter.ie","Navigational",1000,31],["institute","Navigational",880,73],["dublin institute for advanced studies","Navigational",720,32],["exams ie","Informational",720,31],["outlook ie login","Navigational, Transactional",720,85],["sports courses ireland","Informational",720,17]],"shared":[["springboard courses",14800,22,15],["student hub",6600,29,18],["springboardcourses ie",4400,32,13],["graphic design",1900,19,3],["scholarship",1900,92,2],["distance learning courses ireland",1600,15,10],["dublin college",1300,12,2],["springboard ie courses",1300,19,11],["online digital marketing courses",880,8,2],["diploma in digital marketing",720,3,1],["springboard courses dublin",720,8,2],["academic jobs ireland",590,64,6],["dublin city library login",590,49,8],["masters degree ireland",590,10,2],["springboard courses 2024",590,28,17],["springboard ie",590,27,8],["springboard ireland",590,48,14],["when does college start in ireland 2021",590,15,1],["1st class honours",480,12,2],["business courses",480,56,11],["dublin library catalogue",480,45,8],["dublin library login",480,65,8],["film courses dublin",480,8,1],["ie university",480,80,49],["international office",480,25,10]]});
+const trackHist={'springboard courses':[48,41,35,30,26,22],'psychology':[19,18,16,15,14,14],'leaving cert points':[15,14,13,12,12,12],'pps number':[25,24,22,21,19,19],'college':[5,4,4,6,9,12],'acca ireland':[44,40,38,36,30,22]};
+V.dash=()=>{const cid=S.role==='client'?'gcd':S.dash,c=cl(cid),real=cid==='gcd';const tabs=[['overview','Overview'],['content','Content performance'],['intent','Intent and brand'],['bands','Positions'],['urls','URL leaderboard'],['gap','Gap analysis'],['qw','Quick wins'],['track','Keyword tracker']];if(isAdmin())tabs.push(['reviews','Client reviews']);
+ return `<div class="row sp"><h1>${c.name} performance</h1>${S.role==='client'?'':`<select id="dsel" aria-label="Client">${opts(visClients().filter(x=>x.status!=='Archived').map(x=>[x.id,x.name]),cid)}</select>`}</div><p class="sample">${real?'Keyword figures from the Griffith competitor keyword report (Semrush, Ireland). Traffic history, conversions and ROI are sample.':'Sample figures. Griffith College shows real Semrush data.'}</p>
+ <div class="tabs">${tabs.map(t=>`<button class="${S.dtab===t[0]?'on':''}" data-act="dtab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>${D[S.dtab](c)}`};
+const D={};
+D.overview=c=>{const clicks=[820,860,910,980,1050,1130,1240,1360,1420,1580,1710,1890],mo='JFMAMJJASOND'.split('');return `${kpis([['Ranking keywords (IE)','3,664',''],['In top 10','887','24% of rankings'],['Est. organic traffic','54,407','per month, Semrush'],['Content ROI','3.4x','$29k return on $8.5k spend','up']])}
+ <div class="grid g2"><div class="card"><h2>Organic clicks, 2026</h2><div class="vb">${clicks.map((v,i)=>`<div><span>${i===11?fmt(v):''}</span><i style="height:${v/2000*100}%"></i>${mo[i]}</div>`).join('')}</div><p class="small muted">Search Console. Sample.</p></div>
+ <div class="card"><h2>Return on content</h2>${kpis([['Content cost to date','$8,540'],['Return to date','$29,036'],['Payback','month 5']])}<h3>Conversion path</h3><div class="row small">${['Google search','Blog article','Course page','Enquiry form'].map((s,i)=>`<span class="chip ${i===3?'':'m'}">${s}</span>${i<3?'→':''}`).join('')}</div><p class="small muted">Return = 37 enquiries x value per enquiry set by the client.</p></div></div>`};
+D.content=c=>`<div class="card scroll"><table class="stack"><thead><tr><th>Content</th><th>Type</th><th>Published</th><th>Keywords ranked</th><th>Target volume</th><th>Clicks</th><th>Best position</th><th>Conversions</th></tr></thead><tbody>${[['Springboard courses 2027','Article','Dec 2026',22,14800,640,22,6],['Leaving Cert points system','Article','Mar 2026',66,9900,968,12,11],['Navigating the Irish education system','Article','Feb 2026',56,4400,540,9,4],['Which course is right for me?','Landing page','Jan 2026',44,3600,1013,6,15],['Cork campus','Landing page','2025',26,1000,1120,4,9]].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${kwi(r[3])}</td><td>${fmt(r[4])}</td><td>${fmt(r[5])}</td><td>${r[6]}</td><td>${r[7]}</td></tr>`).join('')}</tbody></table><p class="small muted">${KEYSVG.replace('<svg','<svg style="width:13px;height:13px"')} = number of keywords the page ranks for. Ranked keywords and best position from Semrush; clicks and conversions from GSC and GA4.</p></div>`;
+D.intent=c=>`<div class="grid g2"><div class="card"><h2>Keywords by intent</h2>${GD.intent.map(r=>hbar(r[0],r[1],420,r[1])).join('')}<p class="small muted">Keywords Griffith ranks for in the competitor gap set.</p></div>
+ <div class="card"><h2>Brand vs non-brand</h2>${hbar('Brand keywords',568,3664,'568')}${hbar('Non-brand',3096,3664,'3,096')}<h3 style="margin-top:12px">Traffic share</h3>${hbar('Brand',41876,54407,'77%')}${hbar('Non-brand',12531,54407,'23%')}<p class="small">Brand terms bring 77% of traffic from 16% of keywords. Non-brand growth is the content opportunity.</p></div>
+ <div class="card"><h2>Niche topics</h2><table><tbody>${[['Springboard and part-time',412,'up'],['Psychology and counselling',288,'up'],['Law and Kings Inns',196,''],['Accountancy (ACCA)',174,'up'],['Locations (Cork, Limerick)',151,'']].map(r=>`<tr><td>${r[0]}</td><td>${r[1]} keywords</td><td class="${r[2]}">${r[2]?'Rising':'Flat'}</td></tr>`).join('')}</tbody></table><p class="small muted">Topic groups by AI clustering. Sample counts.</p></div></div>`;
+D.bands=c=>`<div class="card"><h2>Ranking keywords by position</h2>${GD.bands.map(r=>hbar('Positions '+r[0],r[1],1200,fmt(r[1]))).join('')}<p class="small">548 keywords sit on page 2 (11 to 20). That is the fastest place to win traffic.</p></div>`;
+D.urls=c=>`<div class="card scroll"><h2>URL leaderboard: top 30 pages by traffic</h2><table class="stack"><thead><tr><th>URL</th><th>Keywords</th><th>Top 10</th><th>Est. traffic</th></tr></thead><tbody>${GD.urls.map(r=>`<tr><td class="small">${r[0]}</td><td>${kwi(r[1])}</td><td>${r[3]}</td><td>${fmt(r[2])}</td></tr>`).join('')}</tbody></table></div>`;
+D.gap=c=>`${kpis([['Shared with competitors','113','62,970 search volume'],['Missing (they rank, you don\'t)','89','88,310 search volume'],['Untapped','10,000+','16.0m volume, mostly off-topic'],['Unique to Griffith','640','505,030 search volume']])}
+ <div class="grid"><div class="card scroll"><h2>Missed opportunities (top 25)</h2><table><thead><tr><th>Keyword</th><th>Intent</th><th>Volume</th><th>KD</th></tr></thead><tbody>${GD.missing.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${fmt(r[2])}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card scroll"><h2>Shared, where a competitor ranks higher (top 25)</h2><table><thead><tr><th>Keyword</th><th>Volume</th><th>Griffith</th><th>Best rival</th></tr></thead><tbody>${GD.shared.map(r=>`<tr><td>${r[0]}</td><td>${fmt(r[1])}</td><td class="dn">${r[2]}</td><td>${r[3]}</td></tr>`).join('')}</tbody></table></div></div>
+ ${S.role==='client'?'':'<div class="row" style="margin-top:12px"><button class="btn" data-act="gap2cal">Add these gaps to the calendar</button></div>'}`;
+D.qw=c=>`<div class="card scroll"><h2>Quick wins: top 25 non-brand keywords in positions 4 to 20</h2><table class="stack"><thead><tr><th>Keyword</th><th>Position</th><th>Volume</th><th>Ranking URL</th></tr></thead><tbody>${GD.qw.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${fmt(r[2])}</td><td class="small">${r[3]}</td></tr>`).join('')}</tbody></table></div>`;
+D.track=c=>{const ks=Object.keys(trackHist),mo=['Jul','Aug','Sep','Oct','Nov','Dec'],cols=['var(--g)','var(--blue)','var(--warn)','var(--pur)','var(--bad)','var(--mute)'];const W=560,H=220;const y=p=>16+(p-1)/49*(H-40);const x=i=>40+i*(W-60)/5;
+ return `<div class="grid g2"><div class="card"><h2>Choose keywords to track</h2>${ks.map(k=>`<label style="display:block;padding:4px 0"><input type="checkbox" data-act="trk" data-v="${k}" ${S.tracked.includes(k)?'checked':''}> ${k}</label>`).join('')}<p class="small muted">Clients can pick their own. Lower is better.</p></div>
+ <div class="card"><h2>Position over 6 months</h2><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Keyword positions over six months">${[1,10,20,30,50].map(p=>`<line x1="40" x2="${W-20}" y1="${y(p)}" y2="${y(p)}" stroke="currentColor" opacity=".12"/><text x="32" y="${y(p)+4}" font-size="11" text-anchor="end" fill="currentColor" opacity=".6">${p}</text>`).join('')}${mo.map((m,i)=>`<text x="${x(i)}" y="${H-4}" font-size="11" text-anchor="middle" fill="currentColor" opacity=".6">${m}</text>`).join('')}
+ ${S.tracked.map(k=>{const ci=ks.indexOf(k);const h=trackHist[k];return `<polyline points="${h.map((p,i)=>`${x(i)},${y(p)}`).join(' ')}" fill="none" stroke="${cols[ci]}" stroke-width="2.5"/><text x="${x(5)+4}" y="${y(h[5])+4}" font-size="11" fill="${cols[ci]}">${h[5]}</text>`}).join('')}</svg>
+ <div class="row small">${S.tracked.map(k=>`<span style="color:${cols[ks.indexOf(k)]}">● ${k}</span>`).join('')}</div><p class="small muted">Sample history. December values match Semrush.</p></div></div>`};
+D.reviews=()=>`<div class="grid g2"><div class="card"><h2>Average NPS by quarter</h2><div class="vb">${[['Q1',7.1],['Q2',7.4],['Q3',7.6],['Q4',8.0]].map(r=>`<div><span>${r[1]}</span><i style="height:${r[1]*10}%"></i>${r[0]} 2026</div>`).join('')}</div></div>
+ <div class="card"><h2>Google reviews</h2>${kpis([['Total','23'],['Average','4.8 stars'],['This quarter','+4']])}<button data-act="nav2" data-v="reviews">See every client's results</button></div></div>`;
+
+/* ---------- accounting ---------- */
+const invStatus=i=>i.st;
+V.accounting=()=>{const tabs=[['clients','Client invoices'],['writers','Writer invoices'],['revenue','Revenue']];return `<h1>Accounting</h1><div class="tabs">${tabs.map(t=>`<button class="${S.accTab===t[0]?'on':''}" data-act="accTab" data-v="${t[0]}">${t[1]}</button>`).join('')}</div>${ACC[S.accTab]()}`};
+const ACC={};
+ACC.clients=()=>{const sum=st=>money(Math.round(invoices.filter(i=>i.st===st).reduce((a,i)=>a+invTot(i)*FX[i.cur],0)));
+ return `<p class="sample">December invoices from your uploaded files. Paid and overdue statuses are sample. Everything is shown in AUD using this week's rates (${FXW}).</p>
+ ${kpis([['Paid this month (AUD)',sum('Paid'),invoices.filter(i=>i.st==='Paid').length+' invoices','up'],['Outstanding (AUD)',sum('Outstanding'),'not yet due'],['Overdue (AUD)',sum('Overdue'),invoices.filter(i=>i.st==='Overdue').length+' invoices, 7 day terms','dn'],['Next month drafts','9','ready 1 Jan for approval']])}
+ <div class="card"><table class="stack"><thead><tr><th>Invoice</th><th>Client</th><th>Items</th><th>Total</th><th>In AUD</th><th>Status</th><th></th></tr></thead><tbody>
+ ${invoices.map((i,k)=>`<tr><td><b>${i.n}</b>${i.flag?' <span class="chip r">Check</span>':''}<div class="small muted">Issued ${dd(i.date)}<br>Due ${dd(due(i.date))}</div></td><td>${i.c}</td><td class="small">${i.lines.length>2?i.lines.length+' items':i.lines.map(l=>l[0]).join(', ')}<div class="muted">${i.gst?'incl. GST '+money(invSub(i)*.1,i.cur):'no GST'}</div></td><td>${money(invTot(i),i.cur)}</td><td><b>${aud(invTot(i),i.cur)}</b>${i.cur!=='AUD'?`<div class="small muted">at ${FX[i.cur]}</div>`:''}</td><td>${chip(i.st)}${i.paid?`<div class="small muted">${dd(i.paid)}</div>`:''}</td><td><div class="row"><button data-act="inv" data-v="${k}">View</button>${i.st==='Paid'?'':`<button data-act="chase" data-v="${k}">${i.st==='Overdue'?'Follow up':'Remind'}</button><button data-act="markpaid" data-v="${k}">Mark paid</button>`}</div></td></tr>`).join('')}</tbody></table></div>
+ <div class="grid g2" style="margin-top:14px"><div class="card"><h2>Exchange rates (AUD per 1 unit)</h2><p class="small muted">Updated every Monday from Xero, which uses the same daily rates as your bank feeds. Every report converts to AUD at the rate for the week the invoice was issued.</p><table><thead><tr><th>Week of</th><th>USD</th><th>EUR</th></tr></thead><tbody>${FXH.slice().reverse().map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table><p class="small muted">Sample rates.</p></div>
+ <div class="card"><h2>Checks</h2><ul><li class="no">Invoice 11412 (Corelink, $7,000) shows number 11422 on the document, the same number as the $5,250 Corelink invoice</li><li class="wa">Two Corelink retainer invoices in December (200 hours and 150 hours). Confirm both are meant</li><li class="ok">All delivered For Keeps and Earned Media pieces are invoiced</li><li>Overdue invoices get an automatic reminder at 7, 14 and 21 days, which you approve first</li></ul></div></div>`};
+const invPanel=k=>{const i=invoices[k];openPanel(`<div class="card" style="font-size:14px"><div class="row sp"><h2>TAX INVOICE</h2><div class="small" style="text-align:right">NJR Digital Pty Ltd t/a Bough Digital<br>ACN 635 832 272</div></div>
+ <dl style="margin:12px 0"><dt>Date</dt><dd>${i.date}</dd><dt>Invoice #</dt><dd>${i.n}</dd><dt>For</dt><dd>Service fee</dd><dt>Bill to</dt><dd>${i.c}</dd></dl>
+ <table><thead><tr><th>Description</th><th style="text-align:right">Amount</th></tr></thead><tbody>${i.lines.map(l=>`<tr><td>${l[0]}</td><td style="text-align:right">${money(l[1],i.cur)}</td></tr>`).join('')}<tr><td>Subtotal</td><td style="text-align:right">${money(invSub(i),i.cur)}</td></tr><tr><td>GST 10%</td><td style="text-align:right">${i.gst?money(invSub(i)*.1,i.cur):'-'}</td></tr><tr><td><b>Total</b></td><td style="text-align:right"><b>${money(invTot(i),i.cur)}</b></td></tr></tbody></table>
+ ${i.cur!=='AUD'?`<p class="small muted">Invoice is issued in ${i.cur}. For reporting: ${aud(invTot(i),i.cur)} AUD at ${FX[i.cur]} (${FXW}).</p>`:''}<p class="small">Bank transfer details as on your invoice template. Invoice must be paid within 7 days. Please use the invoice number as your reference.</p><p class="small muted">Status: ${i.st}${i.paid?' on '+i.paid:''}</p></div>
+ <div class="row" style="margin-top:12px"><button class="btn" data-act="dl">Download PDF</button><button data-act="dl">Download Word</button>${i.st!=='Paid'?`<button data-act="chase" data-v="${k}">Send reminder</button>`:''}</div>`)};
+const winv=()=>wnames.map(n=>{const w=wstats[n],calc=Math.round(w.words*w.rate*100)/100;const up=S.wupload[n]||(n==='Will Hynes'?{f:'Will_Hynes_Dec.pdf',amt:990}:n==='Owen Arkley'?{f:'INV-OA-1226.pdf',amt:1168}:n==='Esther Henderson'?{f:'EH_December.pdf',amt:720}:null);return {n,w,calc,up}});
+ACC.writers=()=>{const R=winv();return `<p class="sample">Sample figures.</p>${kpis([['Writer invoices this month',money(Math.round(R.reduce((a,r)=>a+r.calc,0))),'calculated from approved work'],['Uploaded by writers',R.filter(r=>r.up).length+' of '+R.length],['Mismatches',R.filter(r=>r.up&&Math.abs(r.up.amt-r.calc)>1).length,'check before paying','dn'],['Pay run','Fri 2 Jan','']])}
+ <div class="card scroll"><table class="stack"><thead><tr><th>Writer</th><th>Pieces</th><th>Billable words</th><th>Portal calculates</th><th>Writer's invoice</th><th>Difference</th><th>Status</th><th></th></tr></thead><tbody>${R.map(r=>{const d=r.up?Math.round((r.up.amt-r.calc)*100)/100:null;return `<tr><td><b>${r.n}</b></td><td>${r.w.arts}</td><td>${fmt(r.w.words)}</td><td>${money(r.calc)}</td><td class="small">${r.up?`${r.up.f}<div>${money(r.up.amt)}</div>`:'<span class="muted">Not uploaded</span>'}</td><td class="${d==null?'':Math.abs(d)<=1?'ok':'no'}">${d==null?'-':Math.abs(d)<=1?'Matches':(d>0?'+':'')+money(d)}</td><td>${r.up?(Math.abs(d)<=1?chip('Approved').replace('Approved','Ready to pay'):'<span class="chip r">Check</span>'):'<span class="chip m">Waiting</span>'}</td><td><button data-act="wbreak" data-v="${r.n}">Breakdown</button></td></tr>`}).join('')}</tbody></table>
+ <div class="row" style="margin-top:10px"><button class="btn" data-act="wpay">Approve matched invoices for payment</button></div></div>`};
+const wbreak=n=>{const w=wstats[n];const items=[['Promotional merchandise budget guide','For Keeps Merch',1500,1680],['Stubby holders','For Keeps Merch',500,520],['Custom lanyards Australia','For Keeps Merch',500,480],['Springboard courses 2027','Griffith College',1800,1795]];
+ openPanel(`<h2>${n}: December breakdown</h2><table><thead><tr><th>Piece</th><th>Client</th><th>Brief</th><th>Written</th><th>Billable</th><th>Amount</th></tr></thead><tbody>${items.map(r=>{const b=Math.min(r[2],r[3]);return `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${fmt(r[2])}</td><td>${fmt(r[3])}</td><td class="${r[3]>r[2]?'no':''}">${fmt(b)}${r[3]>r[2]?' (capped)':''}</td><td>${money(Math.round(b*w.rate*100)/100)}</td></tr>`}).join('')}</tbody></table><p class="small muted">Rate $${w.rate} per word. Words over the brief target are not paid.</p>`)};
+ACC.revenue=()=>{const m=[['Jan',14.2],['Feb',15.0],['Mar',16.8],['Apr',17.1],['May',18.4],['Jun',17.9],['Jul',19.6],['Aug',20.2],['Sep',21.0],['Oct',22.4],['Nov',22.9],['Dec',23.4]];return `<div class="card"><h2>Agency revenue by month, 2026 (AUD $k, ex GST)</h2><div class="vb" style="height:200px">${m.map(r=>`<div><span>${r[1]}</span><i style="height:${r[1]/25*100}%"></i>${r[0]}</div>`).join('')}</div><p class="small muted">December is the total of the invoices you uploaded (approx, USD and EUR converted). Earlier months are sample until Xero is connected.</p></div>
+ ${kpis([['2026 total','$228.9k',''],['Growth Jan to Dec','+65%','','up'],['Top client by revenue','Corelink Property','$12,250 in Dec'],['Revenue per writer','$3,340/mo','']])}`};
+
+V.mypay=()=>{const n='Tahlia Lorenz',w=wstats[n],calc=Math.round(w.words*w.rate*100)/100;const up=S.wupload[n];return `<h1>My pay</h1>${sample}<div class="grid g2"><div class="card"><h2>December: portal says ${money(calc)}</h2><table><thead><tr><th>Piece</th><th>Billable words</th><th>Amount</th></tr></thead><tbody><tr><td>Promotional merchandise budget guide</td><td>1,500 (capped)</td><td>$117.00</td></tr><tr><td>Stubby holders</td><td>500 (capped)</td><td>$39.00</td></tr><tr><td>Custom lanyards Australia</td><td>480</td><td>$37.44</td></tr><tr><td>+ 9 more pieces</td><td></td><td></td></tr></tbody></table><p class="small muted">Words over the brief target are not paid.</p></div>
+ <div class="card"><h2>Upload your invoice</h2>${up?`<p class="ok">Submitted: ${up.f} for ${money(up.amt)}</p><p class="small">${Math.abs(up.amt-calc)<=1?'Matches the portal. It goes to Robert for payment.':'Differs from the portal by '+money(Math.round((up.amt-calc)*100)/100)+'. Your team leader will check it.'}</p>`:`<label for="wfile">Invoice file (PDF or Word)</label><input type="file" id="wfile" accept=".pdf,.doc,.docx"><label for="wamt" style="display:block;margin-top:10px">Invoice total</label><input id="wamt" type="number" step="0.01" value="${calc}"><div class="row" style="margin-top:10px"><button class="btn" data-act="wsubmit">Submit to Bough</button></div>`}</div></div>`};
+
+/* ---------- reviews ---------- */
+V.reviews=()=>{const R=reviews.filter(r=>visClients().some(c=>c.id===r.c)).map(r=>({...r,c:cl(r.c)})).sort((a,b)=>S.revSort==='nps'?b.nps.at(-1)-a.nps.at(-1):S.revSort==='stars'?(b.stars||0)-(a.stars||0):(b.c.sat||0)-(a.c.sat||0));
+ return `<h1>Reviews and surveys</h1>${sample}${kpis([['Google reviews','23','+4 this quarter'],['Average NPS','8.0','Q4 survey round'],['Surveys due','3','in January'],['At risk','PMN Inc','NPS 6, paused','dn']])}
+ <div class="row" style="margin-bottom:10px"><label for="rsort">Rank by</label><select id="rsort">${opts([['nps','Latest NPS'],['stars','Google stars'],['sat','Satisfaction score']],S.revSort)}</select></div>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Client</th><th>Google review</th><th>NPS (latest)</th><th>Previous</th><th>Survey comment</th><th>Satisfaction</th><th></th></tr></thead><tbody>${R.map(r=>`<tr class="click" data-act="rev" data-v="${reviews.findIndex(x=>x.c===r.c.id)}"><td><b>${r.c.name}</b></td><td>${r.stars?`<span class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</span><div class="small muted">${r.date}</div>`:'<span class="muted">Not yet</span>'}</td><td><b>${r.nps.at(-1)}</b></td><td>${r.nps.slice(0,-1).join(', ')}</td><td class="small">${r.com}</td><td>${satChip(r.c.sat)}</td><td>${r.stars?'':`<button data-act="revask" data-v="${r.c.name}">Send review ask</button>`}</td></tr>`).join('')}</tbody></table>
+ <p class="small muted">Every client gets the same review ask, with no screening, in line with Google's rules. One ask per client every 6 months.</p></div>`};
+const revPanel=k=>{const r=reviews[k],c=cl(r.c);openPanel(`<h2>${c.name}</h2>${r.stars?`<div class="card"><div class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(5-r.stars)}</div><p>"${r.t}"</p><p class="small muted">Google review, ${r.date}</p></div>`:'<p class="muted">No Google review yet.</p>'}
+ <h3 style="margin-top:14px">Survey history</h3><table><thead><tr><th>Round</th><th>NPS</th><th>Comment</th></tr></thead><tbody>${r.nps.map((s,i)=>`<tr><td>${i===r.nps.length-1?'Dec 2026':'Jun 2026'}</td><td>${s}</td><td class="small">${i===r.nps.length-1?r.com:'Happy with quality so far.'}</td></tr>`).join('')}</tbody></table>
+ <h3 style="margin-top:14px">Satisfaction score: ${satChip(c.sat)}</h3>${satBreak(c).map(x=>hbar(x[0],x[1],100,x[1])).join('')}`)};
+V.survey=()=>`<h1>How are we doing?</h1><p class="muted">Takes 2 minutes. Sent every 6 months.</p><div class="card"><p><b>How likely are you to recommend Bough Digital? (0 to 10)</b></p><div class="row">${[...Array(11).keys()].map(n=>`<label style="display:flex;flex-direction:column;align-items:center;font-size:13px"><input type="radio" name="nps" id="nps${n}" value="${n}">${n}</label>`).join('')}</div>
+ ${['Quality of content','Speed of delivery','Communication','Results'].map((q,i)=>`<p style="margin-top:14px"><label for="sv${i}"><b>${q}</b></label></p><select id="sv${i}"><option>Very good</option><option>Good</option><option>OK</option><option>Poor</option></select>`).join('')}
+ <p style="margin-top:14px"><label for="svt"><b>What should we change?</b></label></p><textarea id="svt" rows="3" style="width:100%"></textarea><div class="row" style="margin-top:10px"><button class="btn" data-act="svsend">Send</button></div></div>`;
+
+/* ---------- documents ---------- */
+V.documents=()=>{const cid=S.docc||'gcd',have=docHave[cid]||[];return `<div class="row sp"><h1>Documents</h1><select id="docc" aria-label="Client">${opts(visClients().filter(c=>c.status!=='Archived').map(c=>[c.id,c.name]),cid)}</select></div>
+ <div class="grid g2"><div class="card"><h2>What we need for ${cl(cid).name}</h2><table><tbody>${docTypes.map(d=>`<tr><td>${d.n} ${d.v?'<span class="ver">✓ Verified</span>':'<span class="ver un">Not verified</span>'}<div class="small muted">${d.how}</div></td><td>${have.includes(d.n)?'<a class="ab lk" href="#" data-act="link" data-v="doc|x">Open</a>':`<button class="ab ar" data-act="gendoc1" data-v="${d.n}">Generate with AI</button>`}</td></tr>`).join('')}</tbody></table><p class="small muted">Verified = an official Bough prompt or template. New AI-made types stay unverified until an admin signs them off.</p></div>
+ <div class="grid" style="align-content:start"><div class="card"><h2>Access details</h2><table><tbody>${access.map(a=>`<tr><td>${a[0]}</td><td>${chip(a[1])}</td><td class="small muted">${a[2]?(isAdmin()?a[2]:'••••••'):''}</td><td>${a[1]==='Requested'?'<button data-act="chaseacc">Chase</button>':''}</td></tr>`).join('')}</tbody></table><p class="small muted">Logins stored encrypted. Only admins see them.</p><button data-act="addacc">Add access</button></div>
+ <div class="card"><h2>Add a new document type</h2><label for="ndn">Name</label><input id="ndn" style="width:100%" placeholder="e.g. Link building plan"><label for="ndp" style="display:block;margin-top:8px">Prompt</label><textarea id="ndp" rows="3" style="width:100%" placeholder="What the AI should produce and from which data"></textarea><button class="btn" data-act="adddoc" style="margin-top:8px">Add document type</button></div></div></div>`};
+V.types=()=>`<h1>Content type processes</h1><p class="muted">Each type has its own brief generator, steps, checks and delivery format. Admins add types without code.</p><div class="card scroll"><table class="stack"><thead><tr><th>Type</th><th>Brief includes</th><th>Steps</th><th>Delivered as</th><th>Quality check</th></tr></thead><tbody>${types.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+/* ---------- training ---------- */
+V.training=()=>{if(S.mod!=null)return modView(modules[S.mod]);const pol=S.trTab==='pol';
+ return `<div class="row sp"><h1>Training</h1>${S.role==='writer'||pol?'':'<button class="btn" data-act="newmod">Create a module</button>'}</div>
+ <div class="tabs"><button class="${pol?'':'on'}" data-act="trTab" data-v="mod">Modules</button><button class="${pol?'on':''}" data-act="trTab" data-v="pol">Policies, procedures and company documents</button></div>
+ ${pol?`<div class="card scroll"><table class="stack"><thead><tr><th>Document</th><th>Type</th><th>Version</th><th>For</th><th>${S.role==='writer'?'Your status':'Read by team'}</th><th></th></tr></thead><tbody>${policies.map((p,i)=>`<tr><td><b>${p[0]}</b></td><td>${p[1]}</td><td>${p[2]}</td><td>${p[3]}</td><td>${S.role==='writer'?(p[4]?'<span class="ok">Read and accepted</span>':`<button data-act="ackpol" data-v="${i}">Mark as read</button>`):`${[18,22,22,3,3,3,4,6,20,9][i]} people`}</td><td><button data-act="link" data-v="pol">Open</button></td></tr>`).join('')}</tbody></table>
+ ${S.role==='writer'?'':'<div class="row" style="margin-top:12px"><label for="polup">Upload a document</label><input type="file" id="polup" accept=".pdf,.doc,.docx,.xlsx,.pptx"></div><p class="small muted">Writers and team leaders are asked to confirm they have read new or updated policies.</p>'}</div>`:
+ `<div id="newmod"></div><div class="grid g3">${modules.map((m,i)=>`<div class="card"><div class="row sp small muted"><span>${m.f}</span>${m.v?'<span class="ver">✓ Verified</span>':'<span class="ver un">Draft</span>'}</div><h3 style="margin-top:6px">${m.t}</h3><div class="bar" style="margin:8px 0"><i style="width:${m.p}%"></i></div><div class="row sp small"><span>${m.p}% complete</span><button data-act="mod" data-v="${i}">Open</button></div></div>`).join('')}</div>`}`};
+V.vaq=()=>{const Q=arts.filter(a=>a.st==='Approved');const T=extraTasks.filter(t=>t.o==='VA'&&!DONE.includes(t.st));
+ return `<h1>Upload queue: ${Q.length} approved pieces to put live</h1>${sample}<p class="muted">Pieces land here when the client approves them. Upload, add images and meta, then add the live URL.</p>
+ <div class="card scroll"><table class="stack"><thead><tr><th>Approved</th><th>Piece</th><th>Client site</th><th>Doc</th><th>Live URL</th><th></th></tr></thead><tbody>${Q.map(a=>`<tr><td>${dd(a.due)}</td><td><b>${a.title}</b><div class="small muted">${a.type} · ${a.kw[0]}</div></td><td>${cl(a.c).site}</td><td><a class="ab lk" href="#" data-act="link" data-v="doc|${a.id}">Link</a></td><td><input id="url${a.id}" placeholder="https://" aria-label="Live URL"></td><td><button class="btn" data-act="vadone" data-v="${a.id}">Mark live</button></td></tr>`).join('')||'<tr><td class="muted">Nothing to upload.</td></tr>'}</tbody></table></div>
+ <div class="card scroll" style="margin-top:14px"><h2>Other VA tasks</h2><table><tbody>${T.map(t=>`<tr><td>${dd(t.due)}</td><td>${t.t}</td><td>${cl(t.c).name}</td><td>${chip(t.st)}</td></tr>`).join('')}</tbody></table></div>`};
+
+const modView=m=>{const sl=m.slides||[[m.t,'Read the module, then take the quiz.']];return `<button data-act="modback">Back to training</button><h1 style="margin-top:12px">${m.t}</h1>
+ <div class="grid g2"><div class="card"><h2>Slides</h2><div class="slides" id="slides">${sl.map((s,i)=>`<div class="slide"><div class="small" style="color:#9fb39a">${i+1} / ${sl.length}</div><h3>${s[0]}</h3><p>${s[1]}</p></div>`).join('')}</div><div class="row" style="margin-top:8px"><button data-act="sl" data-v="-1">Previous</button><button data-act="sl" data-v="1">Next</button>${S.role==='writer'?'':'<button data-act="editmod">Edit in article editor</button>'}</div></div>
+ <div class="card"><h2>Video</h2><div class="slide" style="aspect-ratio:16/9;align-items:center;text-align:center"><p style="font-size:40px;margin:0">▶</p><p>AI voice-over of the slides, 6 min</p></div><p class="small">Watch in the portal. No download needed.</p></div></div>
+ <div class="card" style="margin-top:14px"><h2>Quiz</h2>${quiz.map((q,i)=>`<fieldset style="border:0;padding:0;margin:12px 0"><legend><b>${i+1}. ${q.q}</b></legend>${q.a.map((a,j)=>`<label style="display:block;padding:4px 0"><input type="radio" name="q${i}" value="${j}"> ${a}</label>`).join('')}</fieldset>`).join('')}<button class="btn" data-act="quiz">Check answers</button> <span id="qres"></span></div>`};
+
+/* ---------- updates ---------- */
+V.updates=()=>{const tags=['All',...new Set(news.flatMap(n=>n.tags))];const L=news.filter(n=>(S.uTag==='All'||n.tags.includes(S.uTag))&&(S.uKind==='All'||n.kind===S.uKind)&&(S.role!=='writer'||!n.c||n.c==='fk'));
+ return `<h1>Updates</h1><p class="muted">Pulled daily from accepted sources only, then summarised by AI.</p>
+ <div class="row" style="margin-bottom:12px"><label for="ut">Topic</label><select id="ut">${opts(tags,S.uTag)}</select><label for="uk">Source type</label><select id="uk">${opts(['All','Website','LinkedIn','Google News'],S.uKind)}</select></div>
+ <div class="grid g2" style="align-items:start"><div>${L.map(n=>`<div class="card" style="margin-bottom:10px"><div class="row">${n.tags.map(t=>`<span class="chip b">${t}</span>`).join('')}${n.c?`<span class="chip">${cl(n.c).name}</span>`:''}<span class="small muted">${n.src}</span></div><h3 style="margin-top:8px">${n.t}</h3><p class="small">${n.sum}</p></div>`).join('')||'<p class="muted">Nothing for this filter.</p>'}</div>
+ ${S.role==='writer'?'':`<div class="card"><h2>Accepted sources</h2><h3>Websites</h3>${accepted.web.map((u,i)=>`<div class="row sp small" style="padding:3px 0"><span>${u}</span><button data-act="rmsrc" data-v="web|${i}">Remove</button></div>`).join('')}<h3 style="margin-top:12px">LinkedIn profiles</h3>${accepted.li.map((u,i)=>`<div class="row sp small" style="padding:3px 0"><span>${u}</span><button data-act="rmsrc" data-v="li|${i}">Remove</button></div>`).join('')}
+ <label for="nsrc" style="display:block;margin-top:12px">Add a URL</label><div class="row"><input id="nsrc" style="flex:1" placeholder="https://..."><button class="btn" data-act="addsrc">Add</button></div><p class="small muted">LinkedIn URLs go to the profile list automatically.</p></div>`}</div>`};
+
+V.ask=()=>`<h1>Ask Bough</h1><p class="muted">Answers come from your own account data only.</p><div class="card"><div class="chat" id="chat">${S.chat.map(m=>`<div class="bub ${m.me?'me':''}">${m.t}</div>`).join('')}</div>
+ <div class="row" style="margin-top:10px">${['How many articles in the last 6 months?','Which articles performed best?','Which keywords are we missing?'].map(q=>`<button data-act="askq" data-v="${q}">${q}</button>`).join('')}</div>
+ <div class="row" style="margin-top:10px"><input id="askin" style="flex:1" placeholder="Type a question" aria-label="Question"><button class="btn" data-act="askgo">Ask</button></div></div>`;
+
+V.settings=()=>`<h1>Settings</h1><div class="grid g2"><div class="card"><h2>Integrations</h2><table><tbody>${[['Google account','marketing@boughdigital.com'],['Claude API','Connected'],['Semrush API','Connected'],['Upwork API','Connected (proposal scope to confirm)'],['Google (GA4, GSC, Drive, Sheets, Gmail)','Verification pending'],['Xero','Connected'],['WhatsApp Business','Meta verification pending'],['Slack','Connected']].map(r=>`<tr><td>${r[0]}</td><td class="${r[1].startsWith('Connected')||r[1].includes('@')?'ok':'muted'}">${r[1]}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h2>Roles</h2><table><tbody>${[['Admin','Robert, Karl','Everything incl. commercials and accounting'],['Sales','Jess','Lead database, queue, finder, sales inbox'],['Team leader','Rebecca, Patrick','Their clients, writers, calendar, editor'],['Writer','Freelancers','Own work, pay, training'],['Client','Client contacts','Own dashboard, content, requests']].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="small">${r[2]}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h2>Defaults</h2><dl><dt>Agency margin</dt><dd>35%</dd><dt>Word cap</dt><dd>Pay up to brief target</dd><dt>Outbound emails</dt><dd>${S.sendLimit} a day, random 3 to 30 min gaps</dd><dt>Review asks</dt><dd>1 per client per 6 months</dd><dt>Survey</dt><dd>Every 6 months</dd></dl></div></div>`;
+
+/* ---------- render ---------- */
+const render=()=>{const items=navs[S.role];if(!items.some(i=>i[1]===S.view))S.view=items.find(i=>i[1]!=='grp')[1];
+ $('#nav').innerHTML=items.map(i=>i[1]==='grp'?`<div class="grp">${i[0]}</div>`:`<a href="#${i[1]}" class="${S.view===i[1]?'on':''}" data-act="nav" data-v="${i[1]}">${i[0]}${i[2]?`<b>${i[2]}</b>`:''}</a>`).join('');
+ $('#main').innerHTML=(V[S.view]||V.home)();if(S.view==='editor')edUpdate();
+ try{if(location.hash.slice(1)!==S.view)history.replaceState(null,'','#'+S.view)}catch(e){}};
+const go=v=>{S.view=v;S.client=null;S.writer=null;S.mod=null;S.actFull=0;closePanel();render();window.scrollTo(0,0)};
+const later=(ms,f)=>setTimeout(f,ms);
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.tagName==='SELECT'||(b.tagName==='INPUT'&&b.type!=='checkbox'))return;const a=b.dataset.act,v=b.dataset.v;
+ if(b.tagName==='A')e.preventDefault();
+ const H={
+ nav:()=>go(v),nav2:()=>go(v),close:closePanel,
+ pview:()=>{S.pview=v;render()},ptype:()=>{S.ptype=v;render()},
+ lead:()=>leadPanel(+v),ltab:()=>{const [i,t]=v.split('|');leadPanel(+i,t)},
+ lsend:()=>{const l=leads[+v];l.th.push({d:'out',t:$('#lrep').value,at:'18 Dec'});l.st=l.st==='Replied'?'Replied':l.st;l.last='2026-12-18';leadPanel(+v);render();toast('Sent from marketing@boughdigital.com')},
+ lmark:()=>{const l=leads[+v];l.th.push({d:'out',t:'(Marked as sent outside the portal)',at:'18 Dec'});leadPanel(+v);toast('Marked as sent')},
+ leadmove:()=>{leads[+v].st=$('#leadst').value;closePanel();render();toast('Status updated')},
+ convert:()=>{toast(leads[+v].co+' converted to a client');closePanel()},
+ sources:()=>openPanel(`<h2>Sales types and client sources</h2><p class="small muted">Used to filter the lead database and client list. Add a new one whenever you try a new sales technique.</p>${sources.map(s=>`<div class="msg">${s}</div>`).join('')}<div class="row"><input id="nsrcT" placeholder="e.g. LinkedIn outreach" style="flex:1"><button class="btn" data-act="addsrcT">Add</button></div>`),
+ addsrcT:()=>{const t=$('#nsrcT').value.trim();if(!t)return;sources.push(t);H.sources();render();toast(t+' added')},
+ find:()=>{const n=$('#fn').value.trim(),c=+$('#fc').value;if(!n)return toast('Type a niche and area');const o=$('#fout');const st=[`Searching Google Maps and Semrush for "${n}"`,`Found ${c+6} businesses, kept top ${c} by traffic and reviews`,`Found ${c-7} email addresses and 7 contact forms`,'AI reviewing each website and writing proposals',`${c} proposals ready, queued for sending over the next ${Math.ceil(c/S.sendLimit)} day(s)`];let i=0;o.innerHTML='';const tick=()=>{o.innerHTML+=`<div class="msg">${st[i]}</div>`;i++;if(i<st.length)later(600,tick);else{S.finder=o.innerHTML;toast('Queued. See the proposal queue.')}};tick()},
+ send:()=>{const m=inbox.find(x=>x.id==v);if(S.role!=='tl'&&['Rebecca','Patrick'].includes(m.to)){m.done=2;const c=clients.find(c=>m.from.includes(c.name.split(' ')[0]));outbox.push({id:Date.now(),c:c?c.id:'gcd',to:m.addr,subj:'Re: your message',body:$('#dr'+m.id).value,by:ME[S.role],att:m.att||[]});render();toast('Sent to '+m.to+' for approval')}else{m.done=1;render();toast('Reply sent via '+m.ch)}},
+ obsend:()=>{const o=outbox.find(x=>x.id==v);outbox=outbox.filter(x=>x!==o);render();toast('Approved and sent to '+o.to)},obhold:()=>toast('Held. It stays here until you approve it.'),
+ plan:()=>{S.calc=v;go('calendar')},abk:()=>{S.abk=v;render()},trTab:()=>{S.trTab=v;render()},
+ ackpol:()=>{policies[+v][4]=1;render();toast('Thanks. Logged as read.')},
+ vadone:()=>{const a=arts.find(x=>x.id===v);a.st='Published';notes.push({to:'Rebecca',t:`Mai put "${a.title}" live.`,at:'Just now'});render();toast('Marked live. Team leader and client notified.')},
+ creject:()=>{const a=arts.find(x=>x.id===v);openPanel(`<h2>Request changes</h2><p>${a.title}</p><label for="crt">What would you like changed?</label><textarea id="crt" rows="5" style="width:100%"></textarea><button class="btn" data-act="crejsend" data-v="${v}" style="margin-top:8px">Send back to the team</button>`)},
+ crejsend:()=>{const a=arts.find(x=>x.id===v);a.st='Revisions';notes.push({to:'Rebecca',t:`Lara asked for changes on "${a.title}": ${$('#crt').value||'see comments'}`,at:'Just now'},{to:a.w,t:`Client asked for changes on "${a.title}".`,at:'Just now'});closePanel();render();toast('Sent back to editing. Rebecca has been told.')},
+ ibx:()=>{S.ibx=v;render()},
+ req:()=>{const t=$('#rq').value.trim();if(!t)return toast('Type a request first');inbox.unshift({id:Date.now(),ch:'Portal',from:'Lara Cozzo, Griffith College',addr:'lara.cozzo@griffith.ie',txt:t,cat:'New request',route:'Task created',draft:'Thanks, we have this and will confirm timing today.',to:'Rebecca',why:'Rebecca owns Griffith College',wait:'0m',done:0});render();toast('Sent to Rebecca')},
+ actfull:()=>{S.actFull=1;render()},actback:()=>{S.actFull=0;render()},addtask:()=>toast('New task: title, category, owner, hours, due date'),
+ cstat:()=>{S.cstat=v;render()},cbill:()=>{S.cbill=v;render()},client:()=>{S.client=v;render()},back:()=>{S.client=null;render()},
+ addclient:()=>toast('New client form. Won leads convert automatically.'),
+ reengage:()=>{const c=cl(v);openPanel(`<h2>Follow up: ${c.name}</h2><p class="small muted">From marketing@boughdigital.com to ${c.email}</p><textarea id="reng" rows="9" style="width:100%">Hi Carl,
+
+Hope things are going well at Combined Group. It has been a while since we worked together, so I took a fresh look at evobuild.com.au and roofstuff.com.au.
+
+Search traffic on evobuild has dipped over the last 12 months, and there are a few quick wins around FAQ content and structured data that would help you show up in AI answers.
+
+Happy to share what I found, no pressure either way.
+
+Robert</textarea><div class="row" style="margin-top:8px"><button class="btn" data-act="rsend">Send</button><button data-act="reprop" data-v="${v}">Attach Semrush proposal</button></div>`)},
+ rsend:()=>{closePanel();toast('Follow-up sent and logged in the lead database')},
+ reprop:()=>{toast('Pulling Semrush data and writing a tailored proposal…');later(1100,()=>{leadPanel(leads.findIndex(l=>l.co==='Combined Group'),'prop')})},
+ calType:()=>{S.calType=v;render()},'dash-gap':()=>{S.dash=S.calc;S.dtab='gap';go('dash')},
+ buildcal:()=>toast('Calendar rebuilt from the keyword database, sized to the word allowance'),
+ genbrief:()=>{const x=arts.find(r=>r.id===v);b.textContent='Creating…';later(900,()=>{x.brief=1;x.st='Brief ready';render();toast('Brief created in Google Docs (marketing@boughdigital.com)')})},
+ genart:()=>{const x=arts.find(r=>r.id===v);b.textContent='Writing…';later(1200,()=>{x.doc=1;x.st='Submitted';S.texts[x.id]=`${x.title}\n\n`+sampleText.split('\n').slice(2).join('\n');render();toast('Draft created. Click Link or Open.')})},
+ link:()=>toast('Opens the Google Doc in a new tab'),
+ assign:()=>assignPanel(v),doassign:()=>{const [id,w]=v.split('|');arts.find(r=>r.id===id).w=w;closePanel();render();toast(w+' assigned and notified')},
+ open:()=>{S.art=v;go('editor')},pick:()=>{S.art=v;render()},af:()=>{S.af=v;render()},atab:()=>{S.atab=v;$('#atab').innerHTML=atab(arts.find(x=>x.id===S.art));document.querySelectorAll('[data-act=atab]').forEach(x=>x.classList.toggle('on',x.dataset.v===v))},
+ capprove:()=>{const a=arts.find(r=>r.id===v);a.st='Approved';notes.push({to:'Rebecca',t:`Lara approved "${a.title}". Sent to the VA to upload.`,at:'Just now'});render();toast('Approved. It goes to our team to put live.')},
+ addcm:()=>{const t=$('#cmin').value.trim();if(!t)return;S.comments.push({who:S.role==='writer'?'Tahlia':'Rebecca',t});$('#atab').innerHTML=atab(arts.find(x=>x.id===S.art))},
+ selfcheck:()=>toast('Self-check: 2 suggestions. Add a source for the 82% figure; intro is 12 words long.'),
+ score:()=>{const box=$('#scorebox');box.innerHTML='<p class="small muted">Scoring with the quality checking prompt…</p>';later(900,()=>{const s=[19,18,18,18,19];box.innerHTML=`<table style="margin-top:8px"><tbody>${['Structure','Grammar','E-E-A-T','Uniqueness','Brief'].map((k,i)=>`<tr><td>${k}</td><td>${s[i]}/20</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>92/100</b></td></tr></tbody></table><p class="small">Tier 1. Send a short positive note. Fix: link the official funding source.</p>`})},
+ deliver:()=>{const d=$('#dlv').value,x=arts.find(r=>r.id===S.art);if(S.role!=='tl'){x.st='Client review';outbox.push({id:Date.now(),c:x.c,to:cl(x.c).email,subj:x.title+': ready for review',body:'Hi, this piece is ready for your review.',by:ME[S.role],att:[d]});render();return toast('Queued for '+cl(x.c).tl+"'s approval before it goes to the client")}x.st='Client review';render();toast({'Google Doc':'Google Doc created in the client folder and shared','Word document':'Word file created and emailed','Upwork message':'Sent to the Upwork contract room','Google Sheet':'Link and status written to the client tracker','Email':'Emailed to the client','VA upload to WordPress':'Upload task created for the VA'}[d])},
+ submit:()=>setSt('Submitted'),
+ writer:()=>{S.view='writers';S.writer=v;render();window.scrollTo(0,0)},wback:()=>{S.writer=null;render()},
+ savepref:()=>toast('Preferences saved. Used for writer matching.'),
+ dtab:()=>{S.dtab=v;render()},trk:()=>{S.tracked=b.checked?[...S.tracked,v]:S.tracked.filter(k=>k!==v);render()},
+ gap2cal:()=>toast('6 gap keywords added to the Griffith calendar as new pieces'),
+ accTab:()=>{S.accTab=v;render()},inv:()=>invPanel(+v),dl:()=>toast('Downloads the invoice'),
+ chase:()=>{const i=invoices[+v];openPanel(`<h2>Reminder: invoice ${i.n}</h2><textarea rows="8" style="width:100%">Hi,
+
+Just a friendly reminder that invoice ${i.n} for ${money(invTot(i),i.cur)} was due on ${due(i.date)}. Could you let me know when payment will be made?
+
+Thanks,
+Robert</textarea><div class="row" style="margin-top:8px"><button class="btn" data-act="close">Approve and send</button></div>`)},
+ markpaid:()=>{const i=invoices[+v];i.st='Paid';i.paid='2026-12-18';render();toast(i.n+' marked paid (syncs from Xero once connected)')},
+ wbreak:()=>wbreak(v),wpay:()=>toast('Matched invoices approved for the 2 Jan pay run'),
+ wsubmit:()=>{const f=$('#wfile').files[0];S.wupload['Tahlia Lorenz']={f:f?f.name:'Tahlia_Lorenz_Dec.pdf',amt:+$('#wamt').value||0};render();toast('Invoice submitted to Robert')},
+ rev:()=>revPanel(+v),revask:()=>toast('Review ask sent to '+v+' with the Google review link'),svsend:()=>toast('Thanks. Your answers have gone to the team.'),
+ gendoc1:()=>{b.textContent='Generating…';later(1000,()=>{const cid=S.docc||'gcd';(docHave[cid]=docHave[cid]||[]).push(v);render();toast(v+' drafted with AI. Review before sharing.')})},
+ adddoc:()=>{const n=$('#ndn').value.trim();if(!n)return toast('Name the document type');docTypes.push({n,v:0,how:'Custom prompt'});render();toast(n+' added as unverified')},
+ addacc:()=>toast('Add access: service, login, notes'),chaseacc:()=>toast('Access request sent to the client'),
+ newmod:()=>{$('#newmod').innerHTML=`<div class="card" style="margin-bottom:14px"><h2>New training module</h2><div class="row"><label for="nmt">Topic</label><input id="nmt" style="flex:1" value="Writing for AI Overviews"><label for="nmf">Format</label><select id="nmf">${opts(['Slides + video','Article','Quiz only'])}</select></div><label for="nmp" style="display:block;margin-top:8px">Prompt</label><textarea id="nmp" rows="2" style="width:100%">Training module prompt v2 (Verified): 6 slides, a 600 word article and a 5 question quiz for freelance writers.</textarea><button class="btn" data-act="mkmod" style="margin-top:8px">Generate</button></div>`},
+ mkmod:()=>{const t=$('#nmt').value.trim()||'New module';toast('Generating slides, article and quiz…');later(1000,()=>{modules.unshift({t,f:$('#nmf').value,p:0,v:0,slides:[[t,'Draft created by AI. Edit before publishing.'],['Why it matters','Key points from accepted sources.'],['What to do','Checklist for writers.']]});render();toast('Draft module added. Verify it before writers see it.')})},
+ mod:()=>{S.mod=+v;render();window.scrollTo(0,0)},modback:()=>{S.mod=null;render()},editmod:()=>toast('Opens the module text in the article editor'),
+ sl:()=>{const s=$('#slides');s.scrollBy({left:+v*s.clientWidth,behavior:'smooth'})},
+ quiz:()=>{let n=0;quiz.forEach((q,i)=>{const c=document.querySelector(`input[name=q${i}]:checked`);if(c&&+c.value===q.c)n++});$('#qres').textContent=`${n} of 3 correct. ${n===3?'Passed.':'Pass mark is 80%.'}`},
+ rmsrc:()=>{const [k,i]=v.split('|');accepted[k].splice(+i,1);render()},
+ addsrc:()=>{let u=$('#nsrc').value.trim().replace(/^https?:\/\/(www\.)?/,'');if(!u)return;(u.includes('linkedin.com')?accepted.li:accepted.web).push(u);render();toast('Source added')},
+ askq:()=>ask(v),askgo:()=>ask($('#askin').value.trim())
+ };
+ (H[a]||(()=>{}))();
+});
+const setSt=st=>{const a=arts.find(x=>x.id===S.art);if(st==='Submitted'){a.st='AI check';a.sub='2026-12-18 15:55';render();toast('Submitted. AI check is running.');later(1000,()=>{a.st='TL edit';a.score=a.score||89;notes.push({to:'Rebecca',t:`${a.w} submitted "${a.title}". AI score ${a.score}.`,at:'Just now'});notes.push({to:a.w,t:`"${a.title}" passed the AI check (${a.score}) and is with Rebecca.`,at:'Just now'});render();toast('Now in Rebecca\'s approval queue')});return}a.st=st;if(a.w)notes.push({to:a.w,t:`${ME[S.role]} moved "${a.title}" to ${st}.`,at:'Just now'});render();toast('Status: '+st+(a.w&&S.role!=='writer'?'. '+a.w+' notified.':''))};
+const ask=q=>{if(!q)return;S.chat.push({me:1,t:q});const l=q.toLowerCase();S.chat.push({me:0,t:l.includes('how many')?'We delivered 19 pieces in the last 6 months (28,400 words). 3 more are in progress.':l.includes('best')?'Top 3 by clicks: Leaving Cert points system (968 clicks, 66 keywords), Which course is right for me (1,013 clicks), Springboard courses 2027 (640 clicks in its first week).':l.includes('missing')?'Your competitors rank for 89 keywords you don\'t. The biggest are exam timetable searches (33,100/mo) and Springboard 2022 pages (2,400/mo). Two are already in your content plan.':'I can answer questions about your content, rankings, traffic, enquiries and invoices.'});render();const c=$('#chat');if(c)c.scrollTop=c.scrollHeight};
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('lead'))e.target.click();if(e.key==='Enter'&&e.target.id==='askin')ask(e.target.value.trim());if(e.key==='Escape')closePanel()});
+document.addEventListener('input',e=>{const id=e.target.id;if(id==='edtext')edUpdate();
+ if(id==='pq'||id==='aq'){S[id]=e.target.value;const pos=e.target.selectionStart;render();const el=$('#'+id);el.focus();el.setSelectionRange(pos,pos)}
+ if(id==='lim'){S.sendLimit=+e.target.value;render()}});
+document.addEventListener('change',e=>{const id=e.target.id,v=e.target.value;
+ const M={edst:()=>setSt(v),acl:()=>{S.acl=v;render()},polup:()=>{policies.push([e.target.files[0].name.replace(/\.[^.]+$/,''),'Document','New','All staff',0]);render();toast('Uploaded. Staff will be asked to confirm they have read it.')},
+ role:()=>{S.role=v;go(navs[v].find(i=>i[1]!=='grp')[1])},pcountry:()=>{S.pcountry=v;render()},pst:()=>{S.pst=v;render()},calc:()=>{S.calc=v;render()},dsel:()=>{S.dash=v;render()},asel:()=>{S.act=v;render()},
+ cmpA:()=>{S.cmpA=v;render()},cmpB:()=>{S.cmpB=v;render()},wfs:()=>{S.wf.s=v;render()},wft:()=>{S.wf.t=v;render()},rsort:()=>{S.revSort=v;render()},ut:()=>{S.uTag=v;render()},uk:()=>{S.uKind=v;render()},docc:()=>{S.docc=v;render()},
+ wkd:()=>{S.weekends=e.target.checked;toast(S.weekends?'Sending 7 days a week':'Weekdays only')},
+ fup:()=>{const f=e.target.files[0];if(f)$('#uout').innerHTML=`<div class="msg"><b>${f.name}</b>: columns matched (company, website, country, city, contact, email). Leads are checked for duplicates, then AI writes a proposal for each and they join the queue as "${$('#fut').value}".</div>`}};
+ if(e.target.dataset.act==='att'||e.target.dataset.act==='obatt'){const f=e.target.files[0];if(!f)return;const L=e.target.dataset.act==='att'?inbox:outbox;const m=L.find(x=>x.id==e.target.dataset.v);(m.att=m.att||[]).push(f.name);render();toast(f.name+' attached');return}
+ if(e.target.dataset.act==='reassign'){const m=inbox.find(x=>x.id==e.target.dataset.v);m.to=v;m.why='Reassigned';render();toast('Reassigned to '+v);return}
+ (M[id]||(()=>{}))()});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==S.view&&navs[S.role].some(i=>i[1]===h))go(h)});
+const h0=location.hash.slice(1);if(h0&&navs.admin.some(i=>i[1]===h0))S.view=h0;
+render();
+}
+</script>
+</body>
+</html>

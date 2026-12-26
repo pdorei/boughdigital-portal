@@ -20,6 +20,33 @@ class UpworkPromptBuilder
         return strtr($template, collect($variables)->mapWithKeys(fn ($value, $key) => ['{{'.$key.'}}' => $value])->all());
     }
 
+    /**
+     * Headings for the profile context added to a saved template that does
+     * not use its variable yet (saved before the variable existed).
+     */
+    private const CONTEXT_HEADINGS = [
+        'profile' => 'About me',
+        'won_proposals' => 'Proposals of mine that won work (match their tone, do not copy their wording)',
+        'samples' => 'Work samples I can mention by title (no links)',
+    ];
+
+    /**
+     * Renders a proposal template with the profile context. A context value
+     * the template has no variable for is appended under its heading, unless
+     * it is "none", so older saved prompts still get the profile.
+     *
+     * @param  array<string, string>  $variables  including profile, won_proposals and samples
+     */
+    public function renderWithContext(string $template, array $variables): string
+    {
+        $extra = collect(self::CONTEXT_HEADINGS)
+            ->filter(fn (string $heading, string $key) => ! str_contains($template, '{{'.$key.'}}') && ($variables[$key] ?? 'none') !== 'none')
+            ->map(fn (string $heading, string $key) => $heading.":\n".$variables[$key])
+            ->implode("\n\n");
+
+        return $this->render($template, $variables).($extra !== '' ? "\n\n".$extra : '');
+    }
+
     public function jobSummary(UpworkJob $job): string
     {
         $budget = $job->job_type === UpworkJobType::Hourly

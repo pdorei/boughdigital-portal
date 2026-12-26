@@ -52,7 +52,7 @@ export default function PillarFormModal({ client, pillar = null, onClose, onSave
                 <Textarea name="description" label="Description" rows={3} defaultValue={pillar?.description || ''} error={errors.description?.[0]} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save pillar'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save pillar</Button>
                 </div>
             </form>
         </Modal>

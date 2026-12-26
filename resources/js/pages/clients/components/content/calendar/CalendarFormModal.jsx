@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions';
 import React, { useEffect, useState } from 'react';
 import { CalendarDays, Save, Search } from 'lucide-react';
 import Input from '@/components/forms/Input';
@@ -11,6 +12,7 @@ import { createCalendarEntry, getArticles, updateCalendarEntry } from '@/api/con
 import { useWorkspace } from '@/hooks/useWorkspace';
 
 export default function CalendarFormModal({ client, entry = null, pillars, writers, onClose, onSaved }) {
+    const { can } = usePermissions();
     const { options, workspaceSlug } = useWorkspace();
     const [keywords, setKeywords] = useState(entry?.secondary_keywords || []);
     const [articles, setArticles] = useState([]);
@@ -21,6 +23,7 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
     const error = (key) => errors[key]?.[0];
 
     useEffect(() => {
+        if (!can('delivery.articles.view')) return;
         getArticles(workspaceSlug, client.id, { per_page: 100 })
             .then((response) => setArticles(response.data || []))
             .catch(() => setArticles([]));
@@ -43,9 +46,9 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
             content_type: form.get('content_type'),
             status: form.get('status'),
             search_intent: form.get('search_intent') || null,
-            content_pillar_id: form.get('content_pillar_id') || null,
+            ...(can('delivery.pillars.view') ? { content_pillar_id: form.get('content_pillar_id') || null } : {}),
             assigned_writer_id: form.get('assigned_writer_id') || null,
-            article_id: form.get('article_id') || null,
+            ...(can('delivery.articles.view') ? { article_id: form.get('article_id') || null } : {}),
             due_date: form.get('due_date') || null,
             publish_date: form.get('publish_date') || null,
             notes: form.get('notes') || null,
@@ -79,7 +82,7 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
                 </div>
                 <div className="form-row">
                     <Select
-                        name="content_pillar_id"
+                        disabled={!can('delivery.pillars.view')} name="content_pillar_id"
                         label="Content pillar"
                         defaultValue={entry?.content_pillar_id ?? ''}
                         options={[{ value: '', label: 'No pillar' }, ...pillarOptions.map((pillar) => ({ value: pillar.id, label: pillar.name }))]}
@@ -93,7 +96,7 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
                 </div>
                 <Select
                     key={articles.length}
-                    name="article_id"
+                    disabled={!can('delivery.articles.view')} name="article_id"
                     label="Linked article"
                     defaultValue={entry?.article_id ?? ''}
                     options={[{ value: '', label: 'No article yet' }, ...articles.map((article) => ({ value: article.id, label: article.title }))]}
@@ -102,7 +105,7 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
                 <Textarea name="notes" label="Notes" rows={4} defaultValue={entry?.notes || ''} error={error('notes')} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save entry'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save entry</Button>
                 </div>
             </form>
         </Modal>

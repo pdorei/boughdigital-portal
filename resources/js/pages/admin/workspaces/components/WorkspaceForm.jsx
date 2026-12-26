@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Save, X } from 'lucide-react';
+import Select from '@/components/forms/Select';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import ErrorState from '@/components/ui/ErrorState';
@@ -10,7 +11,7 @@ import WorkspaceDateTimeFields from '@/pages/admin/workspaces/components/Workspa
 import WorkspaceGeneralFields from '@/pages/admin/workspaces/components/WorkspaceGeneralFields';
 
 export default function WorkspaceForm({ workspace = null }) {
-    const { datePreferenceOptions } = useWorkspace();
+    const { datePreferenceOptions, pageData } = useWorkspace();
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState(null);
@@ -18,6 +19,7 @@ export default function WorkspaceForm({ workspace = null }) {
     const title = isEditing ? 'Edit Workspace' : 'Create Workspace';
 
     const defaults = useMemo(() => ({
+        id: workspace?.id,
         name: workspace?.name || '',
         slug: workspace?.slug || '',
         logo_url: workspace?.logo_url || '',
@@ -71,10 +73,11 @@ export default function WorkspaceForm({ workspace = null }) {
         <Card title={title} padded>
             {formError ? <ErrorState title="Could not save workspace" copy={formError} /> : null}
             <form className="form-stack" onSubmit={handleSubmit}>
+                {!isEditing && <Select label="Initial Admin (optional)" name="initial_admin_id" options={[{value:'',label:'No Admin'}, ...pageData.initial_admins]} error={errors.initial_admin_id?.[0]} />}
                 <WorkspaceGeneralFields defaults={defaults} errors={errors} />
                 <WorkspaceDateTimeFields settings={dateTimeSettings} options={datePreferenceOptions} errors={errors} />
                 <div className="inline-actions">
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save workspace'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save workspace</Button>
                     <Button icon={X} variant="secondary" href="/admin/workspaces">Cancel</Button>
                 </div>
             </form>

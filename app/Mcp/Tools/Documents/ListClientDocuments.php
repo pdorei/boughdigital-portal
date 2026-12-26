@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools\Documents;
 
 use App\Mcp\Tools\Concerns\SerializesModels;
+use App\Models\ClientDocument;
 use App\Services\Clients\ClientService;
 use App\Services\Documents\DocumentService;
 use App\Support\Tenancy\TenantContext;
@@ -24,9 +25,10 @@ class ListClientDocuments extends Tool
         $data = $request->validate(['client_id' => ['required', 'integer']]);
         $client = $clients->findInWorkspace($tenant->workspace(), (int) $data['client_id']);
         Gate::authorize('view', $client);
+        Gate::authorize('viewAny', [ClientDocument::class, $tenant->workspace()]);
 
         return Response::structured([
-            'documents' => $documents->listForClient($client)->map(fn ($document) => $this->documentPayload($document))->values()->all(),
+            'documents' => $documents->listForClient($client, auth()->user())->map(fn ($document) => $this->documentPayload($document))->values()->all(),
         ]);
     }
 }

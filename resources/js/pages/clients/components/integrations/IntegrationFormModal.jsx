@@ -95,7 +95,7 @@ export default function IntegrationFormModal({ client, provider, integration = n
                 <p className="field-hint">Encrypted before it is stored. It is never shown again after saving.</p>
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save Integration'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save Integration</Button>
                 </div>
             </form>
         </Modal>

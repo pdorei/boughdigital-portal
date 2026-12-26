@@ -27,7 +27,7 @@ class ProfileController extends Controller
         $user->update($data);
 
         if ($user->wasChanged()) {
-            $this->activity->log(ActivityEvent::UserProfileUpdated, $user->workspace, $user, $user, [
+            $this->activity->log(ActivityEvent::UserProfileUpdated, $request->attributes->get('workspace'), $user, $user, [
                 'name' => $user->name,
                 'fields' => array_values(array_diff(array_keys($user->getChanges()), ['updated_at'])),
             ]);
@@ -50,7 +50,7 @@ class ProfileController extends Controller
         Auth::logoutOtherDevices($data['password']);
         $user->tokens()->delete();
 
-        $this->activity->log(ActivityEvent::UserPasswordChanged, $user->workspace, $user, $user, ['name' => $user->name]);
+        $this->activity->log(ActivityEvent::UserPasswordChanged, $request->attributes->get('workspace'), $user, $user, ['name' => $user->name]);
 
         return back()->with('status', 'Password changed. Other sessions have been signed out.');
     }

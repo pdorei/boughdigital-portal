@@ -20,7 +20,10 @@ import ProposalDrawer from '@/pages/admin/upwork/components/ProposalDrawer';
 import { bidLabel, statusLabel } from '@/pages/admin/upwork/utils';
 import { tabFromUrl, writeTabToUrl } from '@/utils/tabs';
 
-const TABS = ['Pending', 'Approved', 'Submitting', 'Sent', 'Rejected', 'Expired'];
+const TABS = ['Pending', 'Approved', 'Submitting', 'Outcome unknown', 'Sent', 'Rejected', 'Expired'];
+// Sent through the API but Upwork's answer was unclear: check Upwork, then record it.
+const STATUS_FOR_TAB = { 'Outcome unknown': 'submission_unknown' };
+const statusFor = (label) => STATUS_FOR_TAB[label] || label.toLowerCase();
 
 export default function UpworkProposals() {
     const { options } = useWorkspace();
@@ -29,12 +32,12 @@ export default function UpworkProposals() {
     const [openId, setOpenId] = useState(() => Number(new URLSearchParams(window.location.search).get('proposal')) || null);
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
-    const list = usePaginatedList(getUpworkProposals, { initialFilters: { status: tab.toLowerCase() }, perPage: 20 });
+    const list = usePaginatedList(getUpworkProposals, { initialFilters: { status: statusFor(tab) }, perPage: 20, keepRows: false });
 
     function changeTab(next) {
         setTab(next);
         writeTabToUrl('tab', next);
-        list.setFilter('status', next.toLowerCase());
+        list.setFilter('status', statusFor(next));
     }
 
     function open(id) {
@@ -70,7 +73,7 @@ export default function UpworkProposals() {
         <div className="page-stack">
             <PageHeader
                 eyebrow="Upwork"
-                title="Proposals"
+                title="Proposals" count={list.meta?.total}
                 description="Drafts written by Claude. Approve or edit them, then copy each one into Upwork, or send it through the Upwork API when sending is switched on in Search settings. Every send is confirmed by a person."
             />
             <Toast message={message} />
@@ -96,7 +99,7 @@ export default function UpworkProposals() {
                                 { key: 'category', label: 'Category', render: (proposal) => proposal.job?.category?.name || '—' },
                                 { key: 'bid', label: 'Bid', render: bidLabel },
                                 { key: 'target_send_at', label: tab === 'Sent' ? 'Sent' : 'Send at', render: (proposal) => formatDateTime(tab === 'Sent' ? proposal.sent_at : proposal.target_send_at, '—') },
-                                { key: 'expires_at', label: 'Expires', render: (proposal) => formatDateTime(proposal.expires_at, '—') },
+                                { key: 'expires_at', label: 'Expires', cellClassName: 'cell-nowrap', render: (proposal) => formatDateTime(proposal.expires_at, '—') },
                                 {
                                     key: 'status',
                                     label: 'Status',
@@ -127,6 +130,7 @@ export default function UpworkProposals() {
                                                     },
                                                 } : null,
                                                 proposal.can.send ? { label: proposal.can.apply ? 'Review and send' : 'Copy and send', icon: Send, onClick: () => open(proposal.id) } : null,
+                                                proposal.can.resolve ? { label: 'Check outcome', icon: Eye, onClick: () => open(proposal.id) } : null,
                                                 proposal.can.reject ? {
                                                     label: 'Reject',
                                                     icon: X,
@@ -146,7 +150,7 @@ export default function UpworkProposals() {
                         />
                         <Pagination meta={list.meta} onPageChange={list.setPage} />
                     </Card>
-                ) : <EmptyState icon={Send} title={`No ${tab.toLowerCase()} proposals`} copy="Proposals appear here once Claude drafts them for accepted jobs." />
+                ) : <EmptyState icon={Send} title={tab === 'Outcome unknown' ? 'No proposals waiting for a check in Upwork' : `No ${tab.toLowerCase()} proposals`} copy="Proposals appear here once Claude drafts them for accepted jobs." />
             )}
             {openId ? (
                 <ProposalDrawer

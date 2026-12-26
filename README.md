@@ -52,7 +52,7 @@ For non-destructive seed updates, run:
 php artisan db:seed
 ```
 
-To restore the standard local development users without wiping PostgreSQL, run:
+To add missing standard local users while preserving existing accounts, run:
 
 ```bash
 php artisan db:seed --class=DevelopmentUserSeeder
@@ -63,6 +63,20 @@ Create the first production super admin without hard-coded credentials:
 ```bash
 php artisan bough:create-super-admin admin@example.com "Admin Name"
 ```
+
+## Workspace membership
+
+One login can open multiple workspaces. Use **Admin → Users → Workspace Memberships** to set each role, membership status and client assignments. The account status applies everywhere. Team administrators can add an existing email without changing the account. For new team accounts the email owner uses Forgot Password. Configure outgoing mail before onboarding.
+
+**Roles.** Super Admin is platform only. The six workspace roles are Admin, Sales, Team Leader, Writer, VA and Client. Every active membership can be selected in the workspace switcher. Sales opens an empty page until features are approved for it. Client opens a read-only directory showing only the names and websites of explicitly assigned clients. Use the client selector on the membership to grant access. Without grants the directory is empty. Employee remains supported on existing memberships only. See [permissions and approval boundaries](docs/permissions.md).
+
+After login, a permitted intended page takes priority. Otherwise a sole workspace with portal access opens directly. With several, the portal restores the last authorized workspace or shows `/choose-workspace`. Use the workspace button in the header to change dashboards. Each tab follows its own URL.
+
+See [workspace access](docs/workspaces.md), [token scope](docs/mcp.md) and the [cutover guide](docs/deployment.md).
+
+## Global workspace permissions
+
+Active Super Admins can review, save and reset role grants under **Admin → Roles & Permissions**. Changes apply to every workspace on subsequent requests. See [permissions, rollout and rollback](docs/global-permissions.md).
 
 ## Super Admin Access
 
@@ -96,7 +110,7 @@ php artisan bough:create-super-admin you@example.com "Your Name"
 
 The command asks for a password (at least 12 characters) and never stores it in shell history. It creates the account, or updates the existing one with that email.
 
-Updating an existing account **resets its password, makes it Super Admin, removes it from its workspace and reactivates it**. Check the email first (see above) so you don't promote a workspace user by mistake.
+Updating an existing account **resets its password, makes it Super Admin, removes all memberships and reactivates it**. Check the email first (see above) so you don't promote a workspace user by mistake.
 
 On a fresh copy of the portal (no `.env`), the web installer at `/install` creates the first Super Admin instead.
 
@@ -117,6 +131,19 @@ Never put real Super Admin emails or passwords in this README, `.env.example` or
 - REST API: `/{workspace}/api/clients`
 - MCP: `/mcp/{workspace}`
 
-See `docs/` for architecture, tenancy, permissions, database, MCP, integrations, and deployment notes.
+See `docs/` for architecture, tenancy, permissions, database, MCP, integrations, deployment and [interface](docs/ui.md) notes.
+
+Upwork:
+Public API Documentation:
+https://www.upwork.com/developer/documentation/graphql/api/docs/index.html
+
+Key:
+1156a9134cc30be846249c8183a07b7c
+
+Secret: 2604aae4560a8562
+
+Callback URL: https://portal.boughdigital.com/admin/upwork/oauth/callback
+
+API USage: 500 per day
 
 

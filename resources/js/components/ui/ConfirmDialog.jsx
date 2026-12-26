@@ -22,7 +22,7 @@ export default function ConfirmDialog({
             footer={(
                 <>
                     <Button variant="secondary" onClick={onCancel} disabled={loading}>{cancelLabel}</Button>
-                    <Button variant={variant} onClick={onConfirm} disabled={loading}>{loading ? 'Working...' : confirmLabel}</Button>
+                    <Button variant={variant} onClick={onConfirm} loading={loading}>{confirmLabel}</Button>
                 </>
             )}
         />

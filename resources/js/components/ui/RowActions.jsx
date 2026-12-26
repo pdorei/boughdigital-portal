@@ -1,9 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { EllipsisVertical } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import { useMountTransition } from '@/hooks/useMountTransition';
 
 const MENU_WIDTH = 210;
-const MENU_MAX_HEIGHT = 280;
+const EDGE = 12;
 
 function actionKey(action, index) {
     return action.key || action.label || String(index);
@@ -14,7 +16,8 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
     const triggerRef = useRef(null);
     const menuRef = useRef(null);
     const [open, setOpen] = useState(false);
-    const [position, setPosition] = useState({ top: 0, left: 0 });
+    const [position, setPosition] = useState({ top: 0, left: 0, origin: 'top right' });
+    const menu = useMountTransition(open);
     const [confirmAction, setConfirmAction] = useState(null);
     const [loading, setLoading] = useState(false);
     const visibleActions = actions.filter(Boolean);
@@ -30,33 +33,44 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
             setOpen(false);
         }
 
-        function handleEscape(event) {
-            if (event.key === 'Escape') {
-                setOpen(false);
-                setConfirmAction(null);
-            }
+        // The menu is fixed to the viewport, so it cannot follow its row.
+        function closeOnMove(event) {
+            if (open && !menuRef.current?.contains(event.target)) setOpen(false);
         }
 
         window.addEventListener('row-actions:open', closeOtherMenus);
         document.addEventListener('mousedown', closeFromOutside);
-        document.addEventListener('keydown', handleEscape);
+        window.addEventListener('scroll', closeOnMove, true);
+        window.addEventListener('resize', closeOnMove);
 
         return () => {
             window.removeEventListener('row-actions:open', closeOtherMenus);
             document.removeEventListener('mousedown', closeFromOutside);
-            document.removeEventListener('keydown', handleEscape);
+            window.removeEventListener('scroll', closeOnMove, true);
+            window.removeEventListener('resize', closeOnMove);
         };
     }, [id, open]);
 
-    useEffect(() => {
-        if (!open || !triggerRef.current) return;
+    useLayoutEffect(() => {
+        if (!open || !triggerRef.current || !menuRef.current) return;
 
         const rect = triggerRef.current.getBoundingClientRect();
+        const height = menuRef.current.offsetHeight;
+        const below = rect.bottom + 6;
+        const top = below + height <= window.innerHeight - EDGE ? below : Math.max(EDGE, rect.top - height - 6);
         setPosition({
-            top: Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - MENU_MAX_HEIGHT - 12)),
-            left: Math.max(12, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 12)),
+            top,
+            left: Math.max(EDGE, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - EDGE)),
+            // Grow out of the corner nearest the trigger.
+            origin: top < rect.bottom ? 'bottom right' : 'top right',
         });
+        menuRef.current.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     }, [open]);
+
+    function close() {
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+    }
 
     function toggle() {
         const next = !open;
@@ -68,13 +82,14 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
     }
 
     async function runAction(action) {
+        // Back to the trigger first, so a dialog returns focus there when it closes.
+        close();
+
         if (action.confirm) {
             setConfirmAction(action);
-            setOpen(false);
             return;
         }
 
-        setOpen(false);
         await action.onClick?.();
     }
 
@@ -112,6 +127,13 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
             event.preventDefault();
             focusMenuItem(-1);
         }
+
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            close();
+        }
+
+        if (event.key === 'Tab') close();
     }
 
     if (!visibleActions.length) {
@@ -137,19 +159,19 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
                     onKeyDown={(event) => {
                         if (event.key === 'ArrowDown') {
                             event.preventDefault();
-                            setOpen(true);
-                            requestAnimationFrame(() => focusMenuItem(1));
+                            if (!open) toggle();
                         }
                     }}
                 >
                     <EllipsisVertical size={18} />
                 </button>
-                {open ? (
+                {menu.mounted ? createPortal(
                     <div
                         ref={menuRef}
                         className="row-actions-menu"
                         role="menu"
-                        style={{ top: position.top, left: position.left }}
+                        data-motion={menu.motion}
+                        style={{ top: position.top, left: position.left, transformOrigin: position.origin }}
                         onKeyDown={handleMenuKeyDown}
                     >
                         {orderedActions.map((action, index) => {
@@ -180,7 +202,8 @@ export default function RowActions({ actions = [], label = 'Open actions' }) {
                                 </button>
                             );
                         })}
-                    </div>
+                    </div>,
+                    document.body,
                 ) : null}
             </div>
             {confirmAction ? (

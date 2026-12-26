@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, DollarSign, ExternalLink, Save, Send, X } from 'lucide-react';
+import { Check, CircleHelp, Copy, DollarSign, Download, ExternalLink, Save, Send, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Drawer from '@/components/ui/Drawer';
@@ -15,6 +15,7 @@ import {
     markUpworkProposalSent,
     rejectUpworkProposal,
     requestUpworkApplyToken,
+    resolveUpworkSubmission,
     updateUpworkProposal,
 } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
@@ -41,6 +42,10 @@ function isDirty(proposal, draft) {
  * - "Send to Upwork" (only when Apply is enabled in Upwork settings) asks the
  *   server for a single-use token, shows exactly what will be sent, and submits
  *   only after the person confirms. The server re-checks everything.
+ *
+ * When Upwork's answer was unclear (status "submission_unknown") sending is
+ * blocked: the person checks the job on Upwork and records "It was sent" or
+ * "It wasn't sent". Editing an approved proposal returns it to Pending.
  */
 export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
     const { options } = useWorkspace();
@@ -58,6 +63,8 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
     const [copied, setCopied] = useState(false);
     const [askApprove, setAskApprove] = useState(false);
     const [ticket, setTicket] = useState(null);
+    // 'sent' or 'not_sent' while the outcome dialog is open.
+    const [resolving, setResolving] = useState(null);
 
     useEffect(() => {
         getUpworkProposal(proposalId)
@@ -151,6 +158,13 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
         }
     };
 
+    const resolve = () => run('resolve', async () => {
+        const sent = resolving === 'sent';
+        apply(await resolveUpworkSubmission(proposal.id, sent, sent && connects !== '' ? Number(connects) : null));
+        setResolving(null);
+        setConnects('');
+    });
+
     const reject = () => run('reject', async () => {
         apply(await rejectUpworkProposal(proposal.id, rejectReason.trim() || null));
         setRejecting(false);
@@ -183,14 +197,16 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                 <div className="drawer-actions">
                     {can.edit ? <Button variant="secondary" icon={Save} onClick={save} disabled={!dirty || Boolean(busy)}>{busy === 'save' ? 'Saving...' : 'Save changes'}</Button> : null}
                     {can.approve ? <Button icon={Check} onClick={() => setAskApprove(true)} disabled={Boolean(busy)}>{busy === 'approve' ? 'Approving...' : dirty ? 'Save and approve' : 'Approve'}</Button> : null}
-                    {can.apply ? <Button icon={Send} onClick={requestSend} disabled={Boolean(busy) || dirty}>{busy === 'token' ? 'Checking...' : 'Send to Upwork'}</Button> : null}
+                    {can.apply ? <Button icon={Send} onClick={requestSend} disabled={Boolean(busy) || dirty || Boolean(proposal.apply_blocked_reason)} title={proposal.apply_blocked_reason || undefined}>{busy === 'token' ? 'Checking...' : 'Send to Upwork'}</Button> : null}
+                    {can.resolve ? <Button icon={Check} onClick={() => setResolving('sent')} disabled={Boolean(busy)}>It was sent</Button> : null}
+                    {can.resolve ? <Button variant="secondary" icon={X} onClick={() => setResolving('not_sent')} disabled={Boolean(busy)}>It wasn&apos;t sent</Button> : null}
                     {can.send ? <Button variant={can.apply ? 'secondary' : 'primary'} icon={Copy} onClick={copyAndOpen} disabled={Boolean(busy) || dirty}>Copy all and open in Upwork</Button> : null}
                     {can.reject ? <Button variant="danger" icon={X} onClick={() => setRejecting(true)} disabled={Boolean(busy)}>Reject</Button> : null}
                 </div>
             ) : null}
         >
             {loadError ? <ErrorState title="Could not load the proposal" copy={loadError} /> : null}
-            {!proposal && !loadError ? <LoadingState label="Loading proposal" /> : null}
+            {!proposal && !loadError ? <LoadingState label="Loading proposal" variant="lines" /> : null}
             {proposal && draft ? (
                 <div className="drawer-sections">
                     {error ? <div className="notice notice-error" role="alert">{error}</div> : null}
@@ -201,9 +217,24 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                             <ul className="flag-list">{proposal.quality_flags.map((flag) => <li key={flag}>{flag}</li>)}</ul>
                         </div>
                     ) : null}
-                    {proposal.submission_error ? (
+                    {proposal.status === 'submission_unknown' ? (
+                        <div className="notice notice-warning" role="status">
+                            <strong><CircleHelp size={16} aria-hidden="true" /> Upwork may already have this proposal.</strong>
+                            <p>{proposal.submission_error || 'We couldn\'t confirm whether Upwork received it.'}</p>
+                            <p>
+                                Sending is blocked until you check.{' '}
+                                {proposal.client_url ? <a className="strong-link" href={proposal.client_url} target="_blank" rel="noopener noreferrer">Open the job on Upwork <ExternalLink size={14} aria-hidden="true" /></a> : null}
+                                {proposal.upwork_proposal_id ? ` Upwork proposal ID: ${proposal.upwork_proposal_id}.` : ''}
+                            </p>
+                            <p>Then choose <strong>It was sent</strong> or <strong>It wasn&apos;t sent</strong> below.</p>
+                        </div>
+                    ) : proposal.submission_error ? (
                         <div className="notice notice-warning" role="status"><strong>The last send to Upwork did not go through.</strong> {proposal.submission_error}</div>
                     ) : null}
+                    {can.apply && proposal.apply_blocked_reason ? (
+                        <div className="notice notice-info" role="status"><strong>Send to Upwork is not available.</strong> {proposal.apply_blocked_reason}{can.send ? ' Copy all and open in Upwork still works.' : ''}</div>
+                    ) : null}
+                    {proposal.status === 'approved' && dirty ? <p className="field-hint" role="status">Saving changes returns this proposal to Pending; approve it again before sending.</p> : null}
                     {proposal.status === 'submitting' ? <div className="notice notice-info" role="status">Sending to Upwork. Refresh in a moment.</div> : null}
                     {can.send && dirty ? <p className="field-hint">Save your changes before copying or sending.</p> : null}
 
@@ -264,6 +295,22 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                         ))}
                         {errors.status?.[0] ? <div className="field-error">{errors.status[0]}</div> : null}
                     </section>
+
+                    {proposal.samples?.length ? (
+                        <section className="drawer-section">
+                            <h3>Samples to attach</h3>
+                            <p className="field-hint">Claude was given these client-safe samples. Attach the ones you mention when you send it in Upwork.</p>
+                            <ul className="plain-list">
+                                {proposal.samples.map((sample) => (
+                                    <li key={sample.id}>
+                                        <strong>{sample.title}</strong> ({sample.format_label}){sample.result ? `: ${sample.result}` : ''}{' '}
+                                        {sample.url ? <a className="strong-link" href={sample.url} target="_blank" rel="noopener noreferrer">Open link <ExternalLink size={14} aria-hidden="true" /></a> : null}{' '}
+                                        {sample.download_url ? <a className="strong-link" href={sample.download_url}>Download <Download size={14} aria-hidden="true" /></a> : null}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ) : null}
                 </div>
             ) : null}
 
@@ -327,7 +374,46 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                         <div><dt>Sent as</dt><dd>{ticket.summary.sends_as} (freelancer, no boost)</dd></div>
                         <div><dt>Confirm before</dt><dd>{formatDateTime(ticket.expires_at)}</dd></div>
                     </dl>
-                    <p className="field-hint">Upwork charges Connects for this job as usual. Check the cover letter before sending.</p>
+                    <section className="drawer-section" aria-label="What will be sent">
+                        <h3>Cover letter</h3>
+                        <p className="confirm-text">{ticket.summary.cover_letter}</p>
+                        {(ticket.summary.answers || []).map((item) => (
+                            <div key={item.question}>
+                                <h3>{item.question}</h3>
+                                <p className="confirm-text">{item.answer}</p>
+                            </div>
+                        ))}
+                    </section>
+                    <p className="field-hint">This is exactly what will be sent. Upwork charges Connects for this job as usual.</p>
+                </Modal>
+            ) : null}
+
+            {resolving ? (
+                <Modal
+                    title={resolving === 'sent' ? 'Upwork has this proposal?' : 'Upwork does not have this proposal?'}
+                    description={resolving === 'sent'
+                        ? 'Only confirm after you have seen the proposal on the job in Upwork.'
+                        : 'Only confirm after you have checked the job in Upwork. The proposal goes back to Approved and can be sent again.'}
+                    onClose={() => setResolving(null)}
+                    busy={busy === 'resolve'}
+                    role="alertdialog"
+                    footer={(
+                        <>
+                            <Button variant="secondary" onClick={() => setResolving(null)} disabled={busy === 'resolve'}>Cancel</Button>
+                            <Button icon={Check} onClick={resolve} disabled={busy === 'resolve'}>{busy === 'resolve' ? 'Saving...' : (resolving === 'sent' ? 'Yes, it was sent' : 'Yes, it wasn\'t sent')}</Button>
+                        </>
+                    )}
+                >
+                    {resolving === 'sent' ? (
+                        <Input
+                            type="number"
+                            min="0"
+                            label="Connects spent (optional)"
+                            value={connects}
+                            onChange={(event) => setConnects(event.target.value)}
+                            error={errors.connects_spent?.[0]}
+                        />
+                    ) : null}
                 </Modal>
             ) : null}
 

@@ -45,7 +45,7 @@ export default function DocumentManager({ base, clients = [], clientId = null, p
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search documents" />
                 <Select label="Folder" value={list.filters.folder} onChange={(event) => list.setFilter('folder', event.target.value)} options={[{ value: '', label: 'All folders' }, ...(options.document_folders || [])]} />
@@ -55,8 +55,8 @@ export default function DocumentManager({ base, clients = [], clientId = null, p
                 ) : null}
                 {canAdd ? (
                     <div className="inline-actions">
-                        <Button icon={Upload} variant="accent" onClick={() => setModal({ mode: 'upload' })}>Upload document</Button>
-                        <Button icon={Link2} variant="secondary" onClick={() => setModal({ mode: 'link' })}>Add link</Button>
+                        {can('operations.documents.upload') && <Button icon={Upload} variant="accent" onClick={() => setModal({ mode: 'upload' })}>Upload document</Button>}
+                        {can('operations.documents.link') && <Button icon={Link2} variant="secondary" onClick={() => setModal({ mode: 'link' })}>Add link</Button>}
                     </div>
                 ) : null}
             </FilterBar>

@@ -6,6 +6,9 @@ use Illuminate\Support\Str;
 
 enum ActivityEvent: string
 {
+    case PermissionsChanged = 'role.permissions_changed';
+    case PermissionsReset = 'role.permissions_reset';
+    case GrantsChanged = 'workspace.client_grants_changed';
     case UserLogin = 'user.login';
     case UserProfileUpdated = 'user.profile_updated';
     case UserPasswordChanged = 'user.password_changed';
@@ -25,6 +28,8 @@ enum ActivityEvent: string
     case WorkspaceLogoUploaded = 'workspace.logo_uploaded';
     case WorkspaceLogoReplaced = 'workspace.logo_replaced';
     case WorkspaceLogoRemoved = 'workspace.logo_removed';
+    case WorkspaceMemberActivated = 'workspace.member_activated';
+    case WorkspaceMemberDeactivated = 'workspace.member_deactivated';
     case WorkspaceMemberAdded = 'workspace.member_added';
     case WorkspaceMemberRemoved = 'workspace.member_removed';
     case WorkspaceMemberRoleChanged = 'workspace.member_role_changed';
@@ -78,6 +83,12 @@ enum ActivityEvent: string
     case UpworkProposalSent = 'upwork.proposal_sent';
     case UpworkProposalSubmitted = 'upwork.proposal_submitted';
     case UpworkProposalSubmitFailed = 'upwork.proposal_submit_failed';
+    case UpworkProposalSubmissionUnknown = 'upwork.proposal_submission_unknown';
+    case UpworkProposalSubmissionResolved = 'upwork.proposal_submission_resolved';
+    case UpworkProfileUpdated = 'upwork.profile_updated';
+    case UpworkSampleCreated = 'upwork.sample_created';
+    case UpworkSampleUpdated = 'upwork.sample_updated';
+    case UpworkSampleDeleted = 'upwork.sample_deleted';
     case UpworkSyncManual = 'upwork.sync_manual';
     case UpworkCategoryCreated = 'upwork.category_created';
     case UpworkCategoryUpdated = 'upwork.category_updated';
@@ -98,6 +109,8 @@ enum ActivityEvent: string
             self::UserLogin => 'Signed in',
             self::UserProfileUpdated => 'Updated their profile',
             self::UserPasswordChanged => 'Changed their password',
+            self::WorkspaceMemberActivated => 'Activated a team member',
+            self::WorkspaceMemberDeactivated => 'Deactivated a team member',
             self::WorkspaceMemberAdded => 'Added a team member',
             self::WorkspaceMemberRemoved => 'Removed a team member',
             self::WorkspaceMemberRoleChanged => 'Changed a team member role',
@@ -118,6 +131,12 @@ enum ActivityEvent: string
             self::UpworkProposalSent => 'Marked an Upwork proposal as sent',
             self::UpworkProposalSubmitted => 'Sent an Upwork proposal through the API',
             self::UpworkProposalSubmitFailed => 'Tried to send an Upwork proposal through the API',
+            self::UpworkProposalSubmissionUnknown => 'Sent an Upwork proposal whose outcome is unknown',
+            self::UpworkProposalSubmissionResolved => 'Recorded whether an Upwork proposal was sent',
+            self::UpworkProfileUpdated => 'Updated the Upwork profile',
+            self::UpworkSampleCreated => 'Added an Upwork work sample',
+            self::UpworkSampleUpdated => 'Updated an Upwork work sample',
+            self::UpworkSampleDeleted => 'Deleted an Upwork work sample',
             self::UpworkSyncManual => 'Checked Upwork for new jobs',
             self::UpworkCategoryCreated => 'Added an Upwork category',
             self::UpworkCategoryUpdated => 'Updated an Upwork category',

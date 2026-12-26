@@ -57,14 +57,14 @@ class SuperAdminRoleTest extends TestCase
     {
         $this->actingAs($this->superAdmin);
 
-        $this->postJson('/admin/api/users', ['name' => 'No Workspace', 'email' => 'nows@example.com', 'role' => 'employee'])
+        $this->postJson('/admin/api/users', ['name' => 'No Workspace', 'email' => 'nows@example.com', 'role' => 'va'])
             ->assertUnprocessable()->assertJsonValidationErrors(['workspace_id' => 'Choose a workspace for this role.']);
-        $this->postJson('/admin/api/users', ['name' => 'Null Workspace', 'email' => 'nullws@example.com', 'role' => 'employee', 'workspace_id' => null])
+        $this->postJson('/admin/api/users', ['name' => 'Null Workspace', 'email' => 'nullws@example.com', 'role' => 'va', 'workspace_id' => null])
             ->assertUnprocessable()->assertJsonValidationErrors(['workspace_id']);
-        $this->postJson('/admin/api/users', ['name' => 'Bad Workspace', 'email' => 'badws@example.com', 'role' => 'employee', 'workspace_id' => 99999])
+        $this->postJson('/admin/api/users', ['name' => 'Bad Workspace', 'email' => 'badws@example.com', 'role' => 'va', 'workspace_id' => 99999])
             ->assertUnprocessable()->assertJsonValidationErrors(['workspace_id']);
 
-        $this->postJson('/admin/api/users', ['name' => 'Good', 'email' => 'good@example.com', 'role' => 'employee', 'workspace_id' => $this->workspace->id])
+        $this->postJson('/admin/api/users', ['name' => 'Good', 'email' => 'good@example.com', 'role' => 'va', 'workspace_id' => $this->workspace->id])
             ->assertCreated()->assertJsonPath('data.workspace_id', $this->workspace->id)->assertJsonPath('data.is_platform_user', false);
     }
 
@@ -109,7 +109,7 @@ class SuperAdminRoleTest extends TestCase
             ['get', "/bough/team/{$id}"],
             ['get', "/bough/team/{$id}/edit"],
             ['getJson', "/admin/api/users/{$id}"],
-            ['patchJson', "/admin/api/users/{$id}", ['role' => 'employee', 'workspace_id' => $this->workspace->id]],
+            ['patchJson', "/admin/api/users/{$id}", ['role' => 'va', 'workspace_id' => $this->workspace->id]],
             ['postJson', "/admin/api/users/{$id}/deactivate"],
             ['deleteJson', "/admin/api/users/{$id}"],
         ] as $call) {
@@ -149,15 +149,15 @@ class SuperAdminRoleTest extends TestCase
         $this->assertEqualsCanonicalizing(['name' => $employee->name, 'from' => 'employee', 'to' => 'super_admin', 'from_workspace' => 'Bough Digital', 'to_workspace' => 'Platform', 'api_tokens_revoked' => 1], json_decode($details, true));
     }
 
-    public function test_promoting_the_last_active_admin_of_a_workspace_is_blocked(): void
+    public function test_promoting_the_last_admin_of_a_workspace_is_allowed(): void
     {
         $admin = $this->member(UserRole::Admin);
 
-        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$admin->id}", ['role' => 'super_admin'])
-            ->assertUnprocessable()->assertJsonValidationErrors(['user' => 'A workspace must keep at least one active admin.']);
+        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$admin->id}", ['role' => 'super_admin'])->assertOk();
 
-        $this->assertSame($this->workspace->id, $admin->refresh()->workspace_id);
-        $this->assertSame(UserRole::Admin, $admin->role);
+        $this->assertTrue($admin->refresh()->isSuperAdmin());
+        $this->assertSame(0, $admin->memberships()->count());
+        $this->assertTrue($this->workspace->refresh()->is_active);
     }
 
     public function test_demoting_a_super_admin_needs_a_workspace_in_the_same_request(): void
@@ -165,11 +165,11 @@ class SuperAdminRoleTest extends TestCase
         $other = User::factory()->create(['workspace_id' => null, 'role' => UserRole::SuperAdmin]);
         $this->actingAs($this->superAdmin);
 
-        $this->patchJson("/admin/api/users/{$other->id}", ['role' => 'employee'])
+        $this->patchJson("/admin/api/users/{$other->id}", ['role' => 'va'])
             ->assertUnprocessable()->assertJsonValidationErrors(['workspace_id' => 'Choose a workspace for this role.']);
         $this->assertSame(UserRole::SuperAdmin, $other->refresh()->role);
 
-        $this->patchJson("/admin/api/users/{$other->id}", ['role' => 'employee', 'workspace_id' => $this->workspace->id])
+        $this->patchJson("/admin/api/users/{$other->id}", ['role' => 'va', 'workspace_id' => $this->workspace->id])
             ->assertOk()->assertJsonPath('data.workspace_id', $this->workspace->id)->assertJsonPath('data.is_platform_user', false);
         $this->assertDatabaseHas('activity_log', ['action' => 'workspace.member_role_changed', 'entity_id' => $other->id]);
     }
@@ -183,7 +183,7 @@ class SuperAdminRoleTest extends TestCase
         $service = app(UserService::class);
 
         try {
-            $service->update($other, $this->superAdmin, ['role' => 'employee', 'workspace_id' => $this->workspace->id]);
+            $service->update($other, $this->superAdmin, ['role' => 'va', 'workspace_id' => $this->workspace->id]);
             $this->fail('The last active Super Admin was demoted.');
         } catch (ValidationException $exception) {
             $this->assertStringContainsString('last active Super Admin', $exception->errors()['user'][0]);
@@ -200,7 +200,7 @@ class SuperAdminRoleTest extends TestCase
 
         // With a second active Super Admin it is allowed.
         $this->superAdmin->update(['is_active' => true]);
-        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$other->id}", ['role' => 'employee', 'workspace_id' => $this->workspace->id])->assertOk();
+        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$other->id}", ['role' => 'va', 'workspace_id' => $this->workspace->id])->assertOk();
     }
 
     // --- API tokens follow the membership ----------------------------------------------
@@ -216,7 +216,7 @@ class SuperAdminRoleTest extends TestCase
         $other->createToken('one');
         $other->createToken('two');
 
-        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$other->id}", ['role' => 'employee', 'workspace_id' => $this->workspace->id])->assertOk();
+        $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$other->id}", ['role' => 'va', 'workspace_id' => $this->workspace->id])->assertOk();
 
         $this->assertSame(0, $other->tokens()->count());
         $details = $this->loggedDetails('workspace.member_role_changed', $other->id);
@@ -228,7 +228,7 @@ class SuperAdminRoleTest extends TestCase
     public function test_moving_a_user_to_another_workspace_revokes_their_api_tokens(): void
     {
         $other = Workspace::query()->create(['name' => 'Agency Two', 'slug' => 'agency-two']);
-        $employee = $this->member();
+        $employee = $this->member(UserRole::Va);
         $employee->createToken('mcp');
 
         $this->actingAs($this->superAdmin)->patchJson("/admin/api/users/{$employee->id}", ['workspace_id' => $other->id])->assertOk();

@@ -1,3 +1,4 @@
+import { usePermissions } from '@/hooks/usePermissions';
 import React, { useEffect, useState } from 'react';
 import { CalendarRange, List, Plus } from 'lucide-react';
 import FilterBar from '@/components/forms/FilterBar';
@@ -22,6 +23,7 @@ import CalendarTable, { calendarActions } from '@/pages/clients/components/conte
  * as a table or grouped by publish month.
  */
 export default function CalendarManager({ client, base, writers, canCreateArticle }) {
+    const { can: allowed } = usePermissions();
     const { options, workspaceSlug } = useWorkspace();
     const [view, setView] = useState('agenda');
     const [pillars, setPillars] = useState([]);
@@ -34,6 +36,7 @@ export default function CalendarManager({ client, base, writers, canCreateArticl
     const articleUrl = (articleId) => `${base}/clients/${client.slug}/articles/${articleId}`;
 
     useEffect(() => {
+        if (!allowed('delivery.pillars.view')) return;
         getPillars(workspaceSlug, client.id).then((response) => setPillars(response.data || [])).catch(() => setPillars([]));
     }, [workspaceSlug, client.id]);
 
@@ -65,7 +68,7 @@ export default function CalendarManager({ client, base, writers, canCreateArticl
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search titles and keywords" />
                 <Select label="Status" value={list.filters.status} onChange={(event) => list.setFilter('status', event.target.value)} options={[{ value: '', label: 'Any status' }, ...(options.content_calendar_statuses || [])]} />

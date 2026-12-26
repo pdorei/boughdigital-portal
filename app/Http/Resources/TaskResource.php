@@ -11,7 +11,7 @@ class TaskResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        return [
+        $data = [
             'id' => $this->id,
             'client_id' => $this->client_id,
             'title' => $this->title,
@@ -40,5 +40,10 @@ class TaskResource extends JsonResource
                 'delete' => $request->user()->can('delete', $this->resource),
             ]),
         ];
+        if (! $request->user()?->hasPermission('workspace.clients.view', $this->workspace_id ?? $this->client->workspace_id)) {
+            unset($data['client'],$data['client_id']);
+        }
+
+        return $data;
     }
 }

@@ -19,26 +19,31 @@ class ClientIntegrationPolicy
 
     public function viewAny(User $user, Client $client): bool
     {
-        return $user->belongsToWorkspace($client->workspace_id) && $user->canAccessClient($client->id);
+        return $user->hasPermission('operations.integrations.view', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function view(User $user, ClientIntegration $integration): bool
     {
-        return $this->viewAny($user, $integration->client);
+        return $user->hasPermission('operations.integrations.view', $integration->client->workspace_id) && $user->canAccessClient($integration->client->id, $integration->client->workspace_id);
     }
 
     public function create(User $user, Client $client): bool
     {
-        return $user->belongsToWorkspace($client->workspace_id) && $user->role->canManageWorkspace();
+        return $user->hasPermission('operations.integrations.create', $client->workspace_id) && $user->canAccessClient($client->id, $client->workspace_id);
     }
 
     public function update(User $user, ClientIntegration $integration): bool
     {
-        return $this->create($user, $integration->client);
+        return $user->hasPermission('operations.integrations.update', $integration->client->workspace_id) && $user->canAccessClient($integration->client->id, $integration->client->workspace_id);
     }
 
     public function delete(User $user, ClientIntegration $integration): bool
     {
-        return $this->update($user, $integration);
+        return $user->hasPermission('operations.integrations.delete', $integration->client->workspace_id) && $user->canAccessClient($integration->client->id, $integration->client->workspace_id);
+    }
+
+    public function disconnect(User $user, ClientIntegration $integration): bool
+    {
+        return $this->view($user, $integration) && $user->hasPermission('operations.integrations.disconnect', $integration->client->workspace_id);
     }
 }

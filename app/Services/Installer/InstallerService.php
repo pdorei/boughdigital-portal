@@ -206,7 +206,7 @@ class InstallerService
     }
 
     /**
-     * Portal roles live on users.role (UserRole enum). The Super Admin is a
+     * Only platform access is determined by users.role. The Super Admin is a
      * platform user with no workspace. An existing workspace user is never
      * promoted or has their password reset by the installer.
      *

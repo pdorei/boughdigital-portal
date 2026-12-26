@@ -16,6 +16,7 @@ use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -86,20 +87,27 @@ class UpworkJobService
      */
     public function review(UpworkJob $job, bool $approve, User $user, ?string $reason = null): UpworkJob
     {
-        if ($job->status !== UpworkJobStatus::Review) {
-            throw ValidationException::withMessages(['status' => 'This job is no longer awaiting review.']);
-        }
-
         $outcome = $approve ? UpworkDecisionOutcome::Accept : UpworkDecisionOutcome::Reject;
 
-        $job->decisions()->create([
-            'stage' => UpworkDecisionStage::Human,
-            'outcome' => $outcome,
-            'reason' => $reason ?: ($approve ? 'Approved in the review queue.' : 'Declined in the review queue.'),
-            'decided_by' => $user->id,
-            'decided_at' => now(),
-        ]);
-        $job->forceFill(['status' => $outcome->jobStatus()])->save();
+        // Locked so two clicks (or Yes and No at once) record one decision.
+        DB::transaction(function () use ($job, $outcome, $approve, $reason, $user): void {
+            $locked = UpworkJob::query()->lockForUpdate()->findOrFail($job->id);
+
+            if ($locked->status !== UpworkJobStatus::Review) {
+                throw ValidationException::withMessages(['status' => 'This job is no longer awaiting review.']);
+            }
+
+            $locked->decisions()->create([
+                'stage' => UpworkDecisionStage::Human,
+                'outcome' => $outcome,
+                'reason' => $reason ?: ($approve ? 'Approved in the review queue.' : 'Declined in the review queue.'),
+                'decided_by' => $user->id,
+                'decided_at' => now(),
+            ]);
+            $locked->forceFill(['status' => $outcome->jobStatus()])->save();
+        });
+
+        $job->refresh();
 
         $this->activity->log(ActivityEvent::UpworkJobReviewed, null, $user, $job, [
             'job_title' => $job->title,
@@ -121,7 +129,9 @@ class UpworkJobService
     {
         $allowed = [UpworkJobStatus::New, UpworkJobStatus::Skipped, UpworkJobStatus::Rejected, UpworkJobStatus::Expired, UpworkJobStatus::Accepted];
 
-        if (! in_array($job->status, $allowed, true) || $job->proposal()->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved, UpworkProposalStatus::Sent])->exists()) {
+        $active = [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved, UpworkProposalStatus::Submitting, UpworkProposalStatus::SubmissionUnknown, UpworkProposalStatus::Sent];
+
+        if (! in_array($job->status, $allowed, true) || $job->proposal()->whereIn('status', $active)->exists()) {
             throw ValidationException::withMessages(['status' => 'This job cannot be sent to review.']);
         }
 
@@ -183,6 +193,8 @@ class UpworkJobService
             $jobs++;
         }
 
+        // Only Pending and Approved expire. Submitting and submission_unknown
+        // never do: Upwork may have them, and a person must check first.
         $proposals = UpworkProposal::query()
             ->with('job')
             ->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved])

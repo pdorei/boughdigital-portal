@@ -16,15 +16,15 @@ export default function Dashboard({ base }) {
         <div className="page-stack">
             <PageHeader eyebrow={workspaceName} title="Dashboard" description="Your open work and the clients you can access." />
             <StatsGrid stats={[
-                { label: 'Clients', value: stats.clients, trend: 'Visible to you' },
-                { label: 'Open tasks', value: stats.open_tasks, trend: 'Across your clients' },
-                { label: 'Assigned to you', value: stats.my_open_tasks, trend: 'Open tasks' },
-                { label: 'Documents', value: stats.documents, trend: 'Files and links' },
-            ]} />
+                { permission:'workspace.clients.view', label: 'Clients', value: stats.clients, trend: 'Visible to you' },
+                { permission:'operations.tasks.view', label: 'Open tasks', value: stats.open_tasks, trend: 'Across your clients' },
+                { permission:'operations.tasks.view', label: 'Assigned to you', value: stats.my_open_tasks, trend: 'Open tasks' },
+                { permission:'operations.documents.view', label: 'Documents', value: stats.documents, trend: 'Files and links' },
+            ].filter(item => can(item.permission))} />
             <div className="grid-two">
-                <Card title="My open tasks" padded>
+                {can('operations.tasks.view') && <Card title="My open tasks" padded>
                     <TaskManager base={base} fixedFilters={{ assigned_to: 'me', open: 1 }} perPage={5} emptyCopy="Nothing is assigned to you right now." />
-                </Card>
+                </Card>}
                 {can('activity.view') ? (
                     <Card title="Recent activity">
                         <ActivityFeed base={base} perPage={6} paginate={false} />

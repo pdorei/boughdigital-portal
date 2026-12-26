@@ -12,7 +12,9 @@ Middleware order for workspace routes:
 
 ## Membership
 
-A user belongs to at most one workspace (`users.workspace_id`); Super Admins have none. "Remove from workspace" clears `workspace_id` and client access but keeps the account and every record it owns. "Delete user" (Super Admin only) deletes the account; ownership columns on tasks and documents become null. A workspace must always keep one active admin.
+A global account can belong to many workspaces. An active account, active workspace and active `workspace_user` row are required for regular access. A Super Admin has platform access without membership. The last dashboard preference only affects redirects. Successful page visits update it, API calls and queued jobs do not. A full dashboard navigation refreshes branding, abilities, date preferences and data. A disabled membership stays available to administrators for reactivation.
+
+"Remove from workspace" deletes the selected membership and revokes that workspace's grants and tokens. The account, its other memberships and every owned record stay intact. "Delete user" (Super Admin only) deletes the account; ownership columns on tasks and documents become null. A workspace does not need an Admin.
 
 ## Lifecycle
 
@@ -32,3 +34,11 @@ workspaces/{workspace_id}/clients/{client_id}/documents/<uuid>.<ext>  (private d
 ## Settings
 
 `workspaces.settings` (JSONB) holds `timezone`, `date_format` and `datetime_format`. Updates only touch known keys, so unknown keys survive. Workspace admins may change these settings; name, slug and branding are Super Admin only.
+
+## Restricted memberships
+
+The switcher, chooser and login redirects include every active membership in an active workspace. Role, permissions, client grants and the presence of an Admin do not matter. Client memberships open the assigned-client directory. Sales memberships, and Clients whose directory permission is revoked, open a landing page without business data. An account may have internal access in another tab. The URL determines which policy and response apply on every request.
+
+## Optional Admin and client access
+
+Super Admins manage every workspace, so a workspace can be active without an Admin or without members. `initial_admin_id` optionally assigns an existing active non-platform account at creation. An Admin reaches every client in the workspace automatically. Other roles need client grants. Role grants are global. See [permission behavior](global-permissions.md).

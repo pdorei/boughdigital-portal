@@ -45,7 +45,8 @@ class UpworkOverviewService
                 // Every Upwork call today (discovery, tokens, tests, checks, Apply), not just runs.
                 'api_calls_today' => $this->budget->usage()['calls'],
                 'awaiting_review' => UpworkJob::query()->where('status', UpworkJobStatus::Review)->count(),
-                'open_proposals' => UpworkProposal::query()->whereIn('status', [UpworkProposalStatus::Pending, UpworkProposalStatus::Approved])->count(),
+                'open_proposals' => UpworkProposal::query()->whereIn('status', UpworkProposalStatus::open())->count(),
+                'unknown_proposals' => UpworkProposal::query()->where('status', UpworkProposalStatus::SubmissionUnknown)->count(),
                 'sent_today' => UpworkProposal::query()->where('status', UpworkProposalStatus::Sent)->where('sent_at', '>=', $startOfDay)->count(),
                 'connects_used_today' => $this->proposals->connectsUsedToday(),
             ],

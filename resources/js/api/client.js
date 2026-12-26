@@ -63,6 +63,10 @@ export async function request(path, options = {}) {
     return payload;
 }
 
-export function workspaceRequest(workspaceSlug, path, options = {}) {
+export async function workspaceRequest(workspaceSlug, path, options = {}) {
+    const pageSlug = window.__BOUGH_APP__?.workspace?.slug;
+    if (!workspaceSlug || (pageSlug && workspaceSlug !== pageSlug)) {
+        throw new ApiError('Workspace changed. Reload this page before continuing.');
+    }
     return request(`/${workspaceSlug}/api${path}`, options);
 }

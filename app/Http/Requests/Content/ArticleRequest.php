@@ -20,6 +20,7 @@ class ArticleRequest extends FormRequest
     public static function fieldRules(bool $creating): array
     {
         return [
+            ...array_fill_keys(['reviewer_id', 'assigned_reviewer_id', 'internal_score', 'score', 'scores', 'score_type', 'overall_score', 'category_scores', 'client_approved', 'client_approved_at', 'client_approval_status', 'approved_by', 'approved_at', 'metadata', 'workspace_id', 'client_id', 'workflow_status', 'is_client_visible'], ['missing']),
             'title' => [$creating ? 'required' : 'sometimes', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:255'],
             'content_pillar_id' => ['nullable', 'integer'],

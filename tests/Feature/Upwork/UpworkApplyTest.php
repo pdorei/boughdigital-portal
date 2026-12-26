@@ -4,6 +4,7 @@ namespace Tests\Feature\Upwork;
 
 use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkProposalStatus;
+use App\Jobs\Upwork\ExpireUpworkItems;
 use App\Models\PlatformIntegration;
 use App\Models\UpworkJob;
 use App\Models\UpworkProposal;
@@ -41,6 +42,8 @@ class UpworkApplyTest extends TestCase
     /** @var array<string, mixed> */
     private array $mutationResult = ['newProposalId' => 'prop-777', 'status' => 'SUCCESS', 'error' => null];
 
+    private bool $mutationFails = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -56,16 +59,21 @@ class UpworkApplyTest extends TestCase
     {
         $job = UpworkJob::query()->create([
             'upwork_job_id' => '~01'.$id, 'title' => 'SEO writer '.$id, 'url' => 'https://www.upwork.com/jobs/~01'.$id, 'track' => 'content',
-            'job_type' => 'hourly', 'hourly_max' => 50, 'first_seen_at' => now(), 'posted_at' => now(), 'status' => UpworkJobStatus::Accepted,
+            'job_type' => 'hourly', 'contract_type' => 'hourly', 'hourly_max' => 50, 'first_seen_at' => now(), 'posted_at' => now(), 'status' => UpworkJobStatus::Accepted,
             'details_fetched_at' => now(), 'raw' => ['id' => $id, 'ciphertext' => '~01'.$id],
         ]);
 
-        return UpworkProposal::query()->create([
+        $proposal = UpworkProposal::query()->create([
             'upwork_job_id' => $job->id, 'bid_type' => 'hourly', 'proposal_type' => 'hourly', 'bid_amount' => 45,
             'cover_letter' => 'I write long-form SEO articles. Email me at rob@example.com.',
             'screening_answers' => [['question' => 'Rate?', 'answer' => 'Call +61 412 345 678']],
             'status' => UpworkProposalStatus::Approved, 'approved_at' => now(), 'expires_at' => now()->addHours(2),
         ]);
+
+        // Approval binds the exact content that may be sent.
+        $proposal->forceFill(['approved_content_hash' => $proposal->contentHash()])->save();
+
+        return $proposal;
     }
 
     private function enableApply(bool $enabled = true): void
@@ -81,6 +89,10 @@ class UpworkApplyTest extends TestCase
             }
 
             if (str_contains($request['query'], 'createJobProposal')) {
+                if ($this->mutationFails) {
+                    return Http::failedConnection('cURL error 28: Operation timed out')($request);
+                }
+
                 return Http::response(['data' => ['createJobProposal' => $this->mutationResult]]);
             }
 
@@ -117,7 +129,7 @@ class UpworkApplyTest extends TestCase
 
         $this->actingAs($admin)->getJson("/admin/api/upwork/proposals/{$this->proposal->id}")->assertOk()->assertJsonPath('data.can.apply', false);
         $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
-            ->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+            ->assertUnprocessable()->assertJsonPath('errors.apply.0', fn (string $message) => str_contains($message, 'Search settings'));
 
         Http::assertNothingSent();
     }
@@ -195,39 +207,212 @@ class UpworkApplyTest extends TestCase
         $this->assertCount(0, $this->mutationRequests());
     }
 
-    public function test_failure_and_pending_are_never_marked_sent(): void
+    public function test_an_explicit_upwork_refusal_returns_the_proposal_to_approved(): void
+    {
+        $this->enableApply();
+        $this->mutationResult = ['newProposalId' => null, 'status' => 'FAILURE', 'error' => 'JOB_IS_NOT_ACTIVE'];
+
+        $this->send($this->token())->assertUnprocessable()->assertJsonPath('data.status', 'approved');
+
+        $proposal = $this->proposal->refresh();
+        $this->assertSame(UpworkProposalStatus::Approved, $proposal->status);
+        $this->assertNull($proposal->upwork_proposal_id);
+        $this->assertStringContainsString('JOB_IS_NOT_ACTIVE', $proposal->submission_error);
+        $this->assertDatabaseHas('activity_log', ['action' => 'upwork.proposal_submit_failed']);
+        $this->assertSame(UpworkJobStatus::Accepted, $proposal->job->refresh()->status);
+
+        // Upwork said no, so sending again is allowed.
+        $this->mutationResult = ['newProposalId' => 'prop-777', 'status' => 'SUCCESS', 'error' => null];
+        $this->send($this->token())->assertOk()->assertJsonPath('data.status', 'sent');
+    }
+
+    public function test_pending_or_an_unconfirmed_success_is_never_marked_sent_and_never_resent(): void
     {
         $this->enableApply();
 
         foreach ([
-            ['newProposalId' => null, 'status' => 'FAILURE', 'error' => 'JOB_IS_NOT_ACTIVE'],
-            ['newProposalId' => 'p-1', 'status' => 'PENDING', 'error' => null],
-            ['newProposalId' => null, 'status' => 'SUCCESS', 'error' => null],
-        ] as $result) {
+            [['newProposalId' => 'p-1', 'status' => 'PENDING', 'error' => null], 'p-1'],
+            [['newProposalId' => null, 'status' => 'SUCCESS', 'error' => null], null],
+            [['newProposalId' => null, 'status' => null, 'error' => null], null],
+        ] as $index => [$result, $keptId]) {
+            $proposal = $index === 0 ? $this->proposal : $this->approvedProposal('40'.$index);
             $this->mutationResult = $result;
-            $this->send($this->token())->assertUnprocessable()->assertJsonPath('data.status', 'approved');
 
-            $proposal = $this->proposal->refresh();
-            $this->assertSame(UpworkProposalStatus::Approved, $proposal->status);
-            $this->assertNull($proposal->upwork_proposal_id);
-            $this->assertNotNull($proposal->submission_error);
+            $this->send($this->token($proposal), $proposal)->assertUnprocessable()->assertJsonPath('data.status', 'submission_unknown');
+
+            $proposal->refresh();
+            $this->assertSame(UpworkProposalStatus::SubmissionUnknown, $proposal->status, json_encode($result));
+            $this->assertSame($keptId, $proposal->upwork_proposal_id);
+            $this->assertStringContainsString('couldn\'t confirm', $proposal->submission_error);
+            $this->assertSame(UpworkJobStatus::Accepted, $proposal->job->refresh()->status);
+
+            // A resend is refused until someone checks Upwork.
+            $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$proposal->id}/apply-token")
+                ->assertUnprocessable()->assertJsonPath('errors.apply.0', fn (string $message) => str_contains($message, 'Upwork may already have this proposal'));
+            $this->actingAs($this->superAdmin())->getJson("/admin/api/upwork/proposals/{$proposal->id}")
+                ->assertJsonPath('data.can.apply', false)->assertJsonPath('data.can.resolve', true);
         }
 
-        $this->assertDatabaseHas('activity_log', ['action' => 'upwork.proposal_submit_failed']);
-        $this->assertSame(UpworkJobStatus::Accepted, $this->proposal->job->refresh()->status);
+        $this->assertDatabaseHas('activity_log', ['action' => 'upwork.proposal_submission_unknown']);
+        $this->assertCount(3, $this->mutationRequests());
+    }
+
+    public function test_a_timeout_is_an_unknown_outcome_not_a_refusal(): void
+    {
+        $this->enableApply();
+        $token = $this->token();
+        $this->mutationFails = true;
+
+        $response = $this->send($token)->assertUnprocessable()->assertJsonPath('data.status', 'submission_unknown');
+
+        $this->assertStringContainsString('We couldn\'t confirm whether Upwork received it', $response->json('message'));
+        $this->assertStringNotContainsString('did not accept', $response->json('message'));
+        $this->assertSame(UpworkProposalStatus::SubmissionUnknown, $this->proposal->refresh()->status);
+
+        $this->mutationFails = false;
+        $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
+            ->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+        $this->assertCount(1, $this->mutationRequests());
+    }
+
+    public function test_an_unknown_outcome_is_resolved_by_a_person(): void
+    {
+        $this->enableApply();
+        $this->mutationResult = ['newProposalId' => 'p-9', 'status' => 'PENDING', 'error' => null];
+        $this->send($this->token())->assertUnprocessable();
+        $admin = $this->superAdmin();
+
+        // "It was sent", with the Connects Upwork charged.
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/resolve-submission", ['sent' => true, 'connects_spent' => 12])
+            ->assertOk()->assertJsonPath('data.status', 'sent');
+        $proposal = $this->proposal->refresh();
+        $this->assertSame(UpworkProposalStatus::Sent, $proposal->status);
+        $this->assertSame('p-9', $proposal->upwork_proposal_id);
+        $this->assertSame(12, $proposal->connects_spent);
+        $this->assertSame($admin->id, $proposal->submission_checked_by);
+        $this->assertNotNull($proposal->submission_checked_at);
+        $this->assertSame(UpworkJobStatus::ProposalSent, $proposal->job->refresh()->status);
+        $this->assertDatabaseHas('activity_log', ['action' => 'upwork.proposal_submission_resolved']);
+
+        // A resolved proposal cannot be resolved again.
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/resolve-submission", ['sent' => false])
+            ->assertUnprocessable();
+
+        // "It wasn't sent": back to Approved, and it can be sent.
+        $other = $this->approvedProposal('5005');
+        $this->send($this->token($other), $other)->assertUnprocessable();
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$other->id}/resolve-submission", ['sent' => false])
+            ->assertOk()->assertJsonPath('data.status', 'approved');
+        $this->assertSame(UpworkProposalStatus::Approved, $other->refresh()->status);
+        $this->mutationResult = ['newProposalId' => 'prop-5', 'status' => 'SUCCESS', 'error' => null];
+        $this->send($this->token($other), $other)->assertOk()->assertJsonPath('data.status', 'sent');
+    }
+
+    public function test_only_an_unknown_outcome_can_be_resolved(): void
+    {
+        $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/resolve-submission", ['sent' => true])
+            ->assertUnprocessable();
+        $this->assertSame(UpworkProposalStatus::Approved, $this->proposal->refresh()->status);
+    }
+
+    public function test_expiry_never_touches_an_unknown_outcome(): void
+    {
+        $this->proposal->forceFill(['status' => UpworkProposalStatus::SubmissionUnknown, 'expires_at' => now()->subHour()])->save();
+        $this->proposal->job->forceFill(['first_seen_at' => now()->subDays(30), 'posted_at' => now()->subDays(30)])->save();
+
+        app()->call([new ExpireUpworkItems, 'handle']);
+
+        $this->assertSame(UpworkProposalStatus::SubmissionUnknown, $this->proposal->refresh()->status);
     }
 
     public function test_only_one_proposal_is_sent_at_a_time(): void
     {
         $this->enableApply();
-        $this->approvedProposal('3003')->forceFill(['status' => UpworkProposalStatus::Submitting, 'submission_started_at' => now()])->save();
+        $stuck = $this->approvedProposal('3003');
+        $stuck->forceFill(['status' => UpworkProposalStatus::Submitting, 'submission_started_at' => now()])->save();
 
         $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
             ->assertUnprocessable()->assertJsonValidationErrors(['apply']);
 
-        // A send left "submitting" by a crash is released after 15 minutes.
+        // A send left "submitting" by a crash may have reached Upwork: after
+        // 15 minutes it becomes an unknown outcome, never Approved again.
         $this->travel(UpworkApplyService::STALE_MINUTES + 1)->minutes();
         $this->send($this->token())->assertOk();
+
+        $stuck->refresh();
+        $this->assertSame(UpworkProposalStatus::SubmissionUnknown, $stuck->status);
+        $this->assertStringContainsString('couldn\'t confirm', $stuck->submission_error);
+        $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$stuck->id}/apply-token")
+            ->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+    }
+
+    public function test_the_confirm_summary_shows_the_full_letter_and_answers(): void
+    {
+        $this->enableApply();
+
+        $summary = $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
+            ->assertOk()->json('data.summary');
+
+        $this->assertSame($this->proposal->cover_letter, $summary['cover_letter']);
+        $this->assertSame([['question' => 'Rate?', 'answer' => 'Call +61 412 345 678']], $summary['answers']);
+    }
+
+    public function test_editing_an_approved_proposal_needs_a_new_approval(): void
+    {
+        $this->enableApply();
+        $admin = $this->superAdmin();
+        $token = $this->token();
+
+        $this->actingAs($admin)->patchJson("/admin/api/upwork/proposals/{$this->proposal->id}", ['bid_amount' => 55])
+            ->assertOk()->assertJsonPath('data.status', 'pending');
+
+        $proposal = $this->proposal->refresh();
+        $this->assertSame(UpworkProposalStatus::Pending, $proposal->status);
+        $this->assertNull($proposal->approved_at);
+        $this->assertNull($proposal->approved_content_hash);
+        $this->assertNull($proposal->submit_token_hash);
+
+        // The token issued before the edit is dead, even after a new approval.
+        $this->send($token)->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$proposal->id}/approve")->assertOk();
+        $this->send($token)->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+        $this->send($this->token())->assertOk();
+        $this->assertCount(1, $this->mutationRequests());
+    }
+
+    public function test_an_approval_without_a_recorded_text_must_be_repeated(): void
+    {
+        $this->enableApply();
+        $this->proposal->forceFill(['approved_content_hash' => null])->save();
+        $admin = $this->superAdmin();
+
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
+            ->assertUnprocessable()->assertJsonPath('errors.apply.0', fn (string $message) => str_contains($message, 'Approve it again'));
+
+        $this->actingAs($admin)->getJson("/admin/api/upwork/proposals/{$this->proposal->id}")->assertJsonPath('data.can.approve', true);
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/approve")->assertOk();
+        $this->actingAs($admin)->getJson("/admin/api/upwork/proposals/{$this->proposal->id}")->assertJsonPath('data.can.approve', false);
+        $this->send($this->token())->assertOk();
+    }
+
+    public function test_saving_unchanged_content_keeps_the_approval(): void
+    {
+        $this->actingAs($this->superAdmin())->patchJson("/admin/api/upwork/proposals/{$this->proposal->id}", ['bid_amount' => 45])
+            ->assertOk()->assertJsonPath('data.status', 'approved');
+    }
+
+    public function test_a_token_is_bound_to_the_approved_content(): void
+    {
+        $this->enableApply();
+        $token = $this->token();
+
+        // Changed behind the app's back: the stored approval no longer matches.
+        $this->proposal->forceFill(['cover_letter' => 'Something else entirely.'])->save();
+
+        $this->send($token)->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+        $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
+            ->assertUnprocessable()->assertJsonPath('errors.apply.0', fn (string $message) => str_contains($message, 'changed after it was approved'));
+        $this->assertCount(0, $this->mutationRequests());
     }
 
     public function test_an_agency_only_or_ambiguous_account_cannot_send(): void
@@ -264,7 +449,10 @@ class UpworkApplyTest extends TestCase
         $this->proposal->forceFill(['proposal_type' => null])->save();
 
         $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
-            ->assertUnprocessable()->assertJsonValidationErrors(['apply']);
+            ->assertUnprocessable()->assertJsonPath('errors.apply.0', fn (string $message) => str_contains($message, 'Job type not confirmed by Upwork'));
+        $this->actingAs($this->superAdmin())->getJson("/admin/api/upwork/proposals/{$this->proposal->id}")
+            ->assertJsonPath('data.apply_blocked_reason', fn (string $message) => str_contains($message, 'Job type not confirmed by Upwork'))
+            ->assertJsonPath('data.can.send', true);
 
         $this->proposal->forceFill(['proposal_type' => 'fixed'])->save();
         $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")

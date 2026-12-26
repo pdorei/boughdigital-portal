@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Database, Save, TestTube2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import Card from '@/components/ui/Card';
 import ErrorState from '@/components/ui/ErrorState';
 import Toast from '@/components/ui/Toast';
 import Checkbox from '@/components/forms/Checkbox';
@@ -73,8 +72,8 @@ export default function StorageSettingsSection() {
             <Toast message={message} />
             {formError ? <ErrorState title="Storage settings error" copy={formError} /> : null}
             <form className="form-stack" onSubmit={handleSubmit}>
-                <Card title="Storage Driver" padded>
-                    <div className="form-grid">
+                <section className="form-section">
+                    <div className="field-grid">
                         <Select
                             name="driver"
                             label="Storage Driver"
@@ -88,11 +87,12 @@ export default function StorageSettingsSection() {
                         />
                     </div>
                     <p className="section-copy">Changing storage affects new uploads. Existing files are not migrated automatically.</p>
-                </Card>
+                </section>
 
                 {driver === 's3' ? (
-                    <Card title="S3 Configuration" padded>
-                        <div className="form-grid">
+                    <section className="form-section">
+                        <h3>S3 configuration</h3>
+                        <div className="field-grid">
                             <Input icon={Database} name="access_key_id" label="Access Key ID" defaultValue="" autoComplete="off" error={errors['s3.access_key_id']?.[0]} />
                             <Input icon={Database} name="secret_access_key" type="password" label="Secret Access Key" defaultValue="" autoComplete="new-password" error={errors['s3.secret_access_key']?.[0]} />
                             <Input icon={Database} name="region" label="Region" defaultValue={s3.region || ''} error={errors['s3.region']?.[0]} />
@@ -102,11 +102,11 @@ export default function StorageSettingsSection() {
                         </div>
                         <Checkbox name="use_path_style_endpoint" defaultChecked={Boolean(s3.use_path_style_endpoint)}>Use path-style endpoint</Checkbox>
                         <p className="section-copy">Saved keys are encrypted and never displayed back in plaintext. Current saved values: {s3.access_key_id || 'No access key saved'} / {s3.secret_access_key || 'No secret saved'}.</p>
-                    </Card>
+                    </section>
                 ) : null}
 
                 <div className="inline-actions">
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save Storage Settings'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save Storage Settings</Button>
                     <Button icon={TestTube2} variant="secondary" type="button" disabled={testing} onClick={handleTest}>{testing ? 'Testing...' : 'Test Connection'}</Button>
                 </div>
             </form>

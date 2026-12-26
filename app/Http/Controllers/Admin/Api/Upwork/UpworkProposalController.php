@@ -78,6 +78,24 @@ class UpworkProposalController extends Controller
     }
 
     /**
+     * After an unknown outcome: the person checked Upwork and records whether
+     * the proposal was sent.
+     */
+    public function resolveSubmission(Request $request, UpworkProposal $upworkProposal): JsonResponse
+    {
+        $this->authorize('manage-upwork');
+
+        $data = $request->validate([
+            'sent' => ['required', 'boolean'],
+            'connects_spent' => ['nullable', 'integer', 'min:0', 'max:1000'],
+        ]);
+
+        $proposal = $this->proposals->resolveSubmission($upworkProposal, $request->user(), (bool) $data['sent'], $data['connects_spent'] ?? null);
+
+        return $this->respond($proposal, $data['sent'] ? 'Proposal marked as sent.' : 'Proposal is approved again and can be sent.');
+    }
+
+    /**
      * Apply step 1: checks every gate and returns a single-use token plus what
      * the confirm modal shows. Nothing is sent.
      */
@@ -102,6 +120,7 @@ class UpworkProposalController extends Controller
 
         $proposal = $apply->apply($upworkProposal, $data['token'], $request->user());
 
+        // Not sent: refused (back to Approved) or outcome unknown (submission_unknown).
         return $proposal->status === UpworkProposalStatus::Sent
             ? $this->respond($proposal, 'Proposal sent to Upwork.')
             : response()->json([

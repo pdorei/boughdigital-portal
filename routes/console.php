@@ -1,11 +1,11 @@
 <?php
 
-use App\Enums\UserRole;
 use App\Jobs\Upwork\DiscoverUpworkJobs;
 use App\Jobs\Upwork\ExpireUpworkItems;
-use App\Models\User;
 use App\Services\Upwork\UpworkJobDiscoveryService;
+use App\Services\Upwork\UpworkManualCheckService;
 use App\Services\Upwork\UpworkOAuthService;
+use App\Services\Users\UserService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -21,16 +21,7 @@ Artisan::command('bough:create-super-admin {email} {name}', function (string $em
         validate: fn (string $value) => strlen($value) >= 12 ? null : 'Use at least 12 characters.',
     );
 
-    User::query()->updateOrCreate(
-        ['email' => $email],
-        [
-            'workspace_id' => null,
-            'name' => $name,
-            'password' => $password,
-            'role' => UserRole::SuperAdmin,
-            'is_active' => true,
-        ],
-    );
+    app(UserService::class)->promoteFromConsole($email, $name, $password);
 
     $this->info("Super admin {$email} is ready.");
 
@@ -50,6 +41,15 @@ Schedule::call(function (): void {
 })->everyMinute()->name('upwork:discover')->withoutOverlapping();
 
 Schedule::job(new ExpireUpworkItems)->everyFiveMinutes()->name('upwork:expire')->withoutOverlapping();
+
+/*
+| A manual check nobody picked up within 30 minutes is marked failed
+| ("worker not running"), so it stops blocking new checks. This runs in the
+| scheduler itself, not on the queue, because a stuck queue is the problem.
+*/
+Schedule::call(function (): void {
+    app(UpworkManualCheckService::class)->abandonStale();
+})->everyFiveMinutes()->name('upwork:abandon-stale-checks')->withoutOverlapping();
 
 /*
 | Upwork refresh tokens expire two weeks after their last use. With automation

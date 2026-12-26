@@ -7,7 +7,29 @@ import Table from '@/components/ui/Table';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import RoleBadge from '@/pages/team/components/RoleBadge';
 
-export default function UserTable({ users, base, showWorkspace = false, onToggle, onRemoveFromWorkspace, onDelete }) {
+const SHOWN_MEMBERSHIPS = 3;
+
+/** Every workspace the account belongs to with its role there, or the platform role. */
+function Access({ user }) {
+    const memberships = user.memberships || [];
+
+    if (user.is_platform_user) return <RoleBadge role={user.role} />;
+    if (!memberships.length) return user.workspace_label || <span className="table-muted">No workspace</span>;
+
+    return (
+        <ul className="access-list">
+            {memberships.slice(0, SHOWN_MEMBERSHIPS).map((membership) => (
+                <li key={membership.workspace_id}>
+                    <span>{membership.name}{membership.is_active ? '' : ' (inactive)'}</span>
+                    <RoleBadge role={membership.role} />
+                </li>
+            ))}
+            {memberships.length > SHOWN_MEMBERSHIPS ? <li className="table-muted">and {memberships.length - SHOWN_MEMBERSHIPS} more</li> : null}
+        </ul>
+    );
+}
+
+export default function UserTable({ users, base, showWorkspace = false, highlightKey = null, onToggle, onRemoveFromWorkspace, onDelete }) {
     const { formatDateTime } = useDateFormatter();
 
     if (!users.length) {
@@ -17,12 +39,17 @@ export default function UserTable({ users, base, showWorkspace = false, onToggle
     return (
         <Table
             columns={[
-                { key: 'name', label: 'Name', render: (user) => <a className="client-link" href={`${base}/${user.id}`}>{user.name}</a> },
-                { key: 'email', label: 'Email' },
-                ...(showWorkspace ? [{ key: 'workspace', label: 'Workspace', render: (user) => (user.is_platform_user ? <Badge status="platform">Platform</Badge> : (user.workspace_label || user.workspace?.name || '—')) }] : []),
-                { key: 'role', label: 'Role', cellClassName: 'table-role-cell', render: (user) => <RoleBadge role={user.role} /> },
+                {
+                    key: 'name',
+                    label: 'Name',
+                    cellClassName: 'cell-break',
+                    render: (user) => <><a className="client-link" href={`${base}/${user.id}`}>{user.name}</a><span className="cell-sub">{user.email}</span></>,
+                },
+                showWorkspace
+                    ? { key: 'access', label: 'Workspace and role', render: (user) => <Access user={user} /> }
+                    : { key: 'role', label: 'Role', render: (user) => <RoleBadge role={user.role} /> },
                 { key: 'is_active', label: 'Status', render: (user) => <Badge status={user.is_active ? 'active' : 'on_hold'}>{user.is_active ? 'Active' : 'Inactive'}</Badge> },
-                { key: 'last_login', label: 'Last sign-in', render: (user) => formatDateTime(user.last_login, 'Never') },
+                { key: 'last_login', label: 'Last sign-in', cellClassName: 'cell-nowrap', render: (user) => formatDateTime(user.last_login, 'Never') },
                 {
                     key: 'actions',
                     label: 'Actions',
@@ -39,8 +66,8 @@ export default function UserTable({ users, base, showWorkspace = false, onToggle
                                     variant: 'danger',
                                     confirm: {
                                         title: `Deactivate ${user.name}?`,
-                                        description: 'They are signed out immediately and cannot sign in until reactivated. Their work and history are kept.',
-                                        confirmLabel: 'Deactivate user',
+                                        description: !showWorkspace ? 'They lose access to this workspace until reactivated. Other memberships are unchanged.' : 'They are signed out immediately and cannot sign in until reactivated. Their work and history are kept.',
+                                        confirmLabel: showWorkspace ? 'Deactivate user' : 'Deactivate membership',
                                     },
                                     onClick: () => onToggle(user),
                                 } : null,
@@ -73,6 +100,7 @@ export default function UserTable({ users, base, showWorkspace = false, onToggle
             ]}
             rows={users}
             rowKey={(user) => user.id}
+            highlightKey={highlightKey}
         />
     );
 }

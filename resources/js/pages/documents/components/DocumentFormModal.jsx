@@ -80,7 +80,7 @@ export default function DocumentFormModal({ mode, document = null, clients = [],
                 {isLink ? <p className="muted text-sm">The link is stored as a reference. The portal does not read or sync the document's contents.</p> : null}
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save document'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save document</Button>
                 </div>
             </form>
         </Modal>

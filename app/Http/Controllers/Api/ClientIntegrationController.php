@@ -54,7 +54,7 @@ class ClientIntegrationController extends Controller
 
     public function disconnect(Request $request, string $workspace, int $client, int $integration): ClientIntegrationResource
     {
-        $integration = $this->integration('update', $client, $integration);
+        $integration = $this->integration('disconnect', $client, $integration);
 
         return new ClientIntegrationResource($this->integrations->disconnect($integration, $request->user()));
     }

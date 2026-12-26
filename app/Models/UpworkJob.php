@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  */
 #[Fillable([
     'workspace_id', 'upwork_run_id', 'upwork_job_id', 'title', 'description', 'url', 'track', 'upwork_category_id', 'search_key', 'match_rule', 'keyword',
-    'job_type', 'hourly_min', 'hourly_max', 'fixed_budget', 'experience_level', 'duration', 'skills', 'proposals_count',
+    'job_type', 'contract_type', 'hourly_min', 'hourly_max', 'fixed_budget', 'experience_level', 'duration', 'skills', 'proposals_count',
     'client_country', 'client_payment_verified', 'client_total_spent', 'client_hire_rate', 'client_rating',
     'client_reviews_count', 'screening_questions', 'details_fetched_at', 'raw', 'posted_at', 'first_seen_at', 'status',
 ])]

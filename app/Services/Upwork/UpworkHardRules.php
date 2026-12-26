@@ -18,6 +18,8 @@ use App\Models\UpworkJob;
  *   country (Search settings, "accept any budget") is not skipped; it goes
  *   to review with UpworkSearchFilters::FOCUS_FLAG. The hourly floor has no
  *   exception.
+ * - Hourly floor: the search minimum (min_hourly_rate in the job's search
+ *   filters), the same value the search filter and the bid rules use.
  */
 class UpworkHardRules
 {
@@ -39,11 +41,13 @@ class UpworkHardRules
             return new HardRuleResult("{$job->proposals_count} proposals already (limit {$fit['max_proposals']}).");
         }
 
-        if ($job->job_type === UpworkJobType::Hourly) {
+        $floor = $filters['min_hourly_rate'] ?? null;
+
+        if ($job->job_type === UpworkJobType::Hourly && filled($floor)) {
             $top = $job->topHourlyRate();
 
-            if ($top !== null && $top > 0 && $top < (float) $fit['min_hourly_rate']) {
-                return new HardRuleResult("Top hourly rate \${$top} is below the \${$fit['min_hourly_rate']} minimum.");
+            if ($top !== null && $top > 0 && $top < (float) $floor) {
+                return new HardRuleResult("Top hourly rate \${$top} is below the \${$floor} minimum.");
             }
         }
 

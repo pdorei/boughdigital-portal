@@ -38,7 +38,7 @@ export default function JobDrawer({ jobId, onClose }) {
             onClose={onClose}
         >
             {error ? <ErrorState title="Could not load the job" copy={error} /> : null}
-            {!job && !error ? <LoadingState label="Loading job" /> : null}
+            {!job && !error ? <LoadingState label="Loading job" variant="lines" /> : null}
             {job ? (
                 <div className="drawer-sections">
                     <JobFacts job={job} />

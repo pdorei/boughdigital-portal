@@ -15,8 +15,8 @@ import SearchFiltersFields from '@/pages/admin/upwork/components/SearchFiltersFi
 
 const PROMPTS = [
     { key: 'fit_check', label: 'Fit check', hint: 'Variables: {{categories}} (the enabled categories), {{job}}. Claude must answer with the JSON fit result, including category_slug.' },
-    { key: 'cover_letter', label: 'Cover letter', hint: 'Variables: {{category}}, {{guidance}} (the category\'s proposal guidance), {{bid}}, {{fit_reason}}, {{job}}.' },
-    { key: 'screening_answers', label: 'Screening answers', hint: 'Variables: {{job}}, {{questions}}.' },
+    { key: 'cover_letter', label: 'Cover letter', hint: 'Variables: {{category}}, {{guidance}} (the category\'s proposal guidance), {{bid}}, {{fit_reason}}, {{job}}, and from Upwork > Profile: {{profile}} (your summary), {{won_proposals}} (up to 2, the job\'s category first), {{samples}} (up to 3 client-safe samples matched by the category\'s sample tags). Profile items the prompt does not use are added at the end.' },
+    { key: 'screening_answers', label: 'Screening answers', hint: 'Variables: {{job}}, {{questions}}, {{profile}}, {{won_proposals}}, {{samples}}. Profile items the prompt does not use are added at the end.' },
 ];
 
 // The sections this form owns. Other stored keys are kept by the server.
@@ -55,7 +55,7 @@ export default function UpworkAutomationForm() {
     }, []);
 
     if (loadError) return <ErrorState title="Could not load Upwork settings" copy={loadError} />;
-    if (!form) return <LoadingState label="Loading Upwork settings" />;
+    if (!form) return <LoadingState label="Loading Upwork settings" variant="lines" />;
 
     const error = (key) => errors[key]?.[0];
     const update = (path, value) => {
@@ -138,9 +138,8 @@ export default function UpworkAutomationForm() {
 
             <Card title="Fit rules">
                 <div className="card-pad form-stack">
-                    <p className="section-copy">Hard rules run in code before Claude and skip a job outright. The score cut-offs then decide accept, review or skip.</p>
+                    <p className="section-copy">Hard rules run in code before Claude and skip a job outright. The score cut-offs then decide accept, review or skip. The hourly floor is the minimum hourly rate under Search (or a category&apos;s own): one value for searching, these rules and bids.</p>
                     <div className="field-grid">
-                        <NumberField icon={DollarSign} label="Hourly floor: skip when the top rate is under" value={form.fit.min_hourly_rate} onChange={(value) => update('fit.min_hourly_rate', value)} error={error('fit.min_hourly_rate')} />
                         <NumberField icon={DollarSign} label="Fixed floor: skip when the budget is under" value={form.fit.min_fixed_budget} onChange={(value) => update('fit.min_fixed_budget', value)} error={error('fit.min_fixed_budget')} />
                         <NumberField label="Maximum proposals already sent" min={1} value={form.fit.max_proposals} onChange={(value) => update('fit.max_proposals', value)} error={error('fit.max_proposals')} />
                         <NumberField icon={Clock} label="Maximum job age (minutes)" min={15} value={form.fit.max_job_age_minutes} onChange={(value) => update('fit.max_job_age_minutes', value)} error={error('fit.max_job_age_minutes')} />
@@ -197,7 +196,7 @@ export default function UpworkAutomationForm() {
             </Card>
 
             <div className="inline-actions action-group-end sticky-actions">
-                <Button type="submit" icon={Save} disabled={saving}>{saving ? 'Saving...' : 'Save Upwork settings'}</Button>
+                <Button type="submit" icon={Save} loading={saving}>Save Upwork settings</Button>
             </div>
         </form>
     );

@@ -60,7 +60,7 @@ export default function ScoreFormModal({ client, article, onClose, onSaved }) {
                 <Textarea name="feedback" label="Feedback" rows={5} error={errors.feedback?.[0]} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
-                    <Button icon={Save} type="submit" disabled={submitting}>{submitting ? 'Saving...' : 'Save score'}</Button>
+                    <Button icon={Save} type="submit" loading={submitting}>Save score</Button>
                 </div>
             </form>
         </Modal>

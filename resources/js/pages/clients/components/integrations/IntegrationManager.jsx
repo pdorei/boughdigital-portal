@@ -62,7 +62,7 @@ export default function IntegrationManager({ client }) {
 
     return (
         <div className="form-stack">
-            <Toast message={feedback.message} tone={feedback.tone} />
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             {integrations.length ? (
                 <IntegrationTable
                     integrations={integrations}

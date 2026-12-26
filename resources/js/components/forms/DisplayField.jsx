@@ -1,14 +1,14 @@
 import React from 'react';
 
-// Read-only counterpart to Input/Textarea: same label and control geometry, but the value is plain content.
-export default function DisplayField({ label, icon: Icon = null, multiline = false, children }) {
+/**
+ * A read-only value beside its label. Multiline values go under the label and
+ * keep their line breaks. For a plain list of values use DetailList.
+ */
+export default function DisplayField({ label, multiline = false, children }) {
     return (
-        <div className="field-label">
-            <span>{label}</span>
-            <div className={`field-shell field-shell-readonly${multiline ? ' field-shell-textarea' : ''}`}>
-                {Icon ? <Icon size={17} aria-hidden="true" /> : null}
-                <div className="field-value">{children}</div>
-            </div>
+        <div className={`detail-item${multiline ? ' detail-item-block' : ''}`}>
+            <span className="detail-label">{label}</span>
+            <div className="detail-value">{children}</div>
         </div>
     );
 }

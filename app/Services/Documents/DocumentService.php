@@ -34,7 +34,7 @@ class DocumentService
         $query = ClientDocument::query()
             ->with(['workspace:id,slug', 'client:id,name,slug', 'creator:id,name'])
             ->whereBelongsTo($workspace)
-            ->visibleTo($user)
+            ->visibleTo($user, $workspace)
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->whereLike('title', "%{$search}%")
                 ->orWhereLike('original_name', "%{$search}%")
@@ -47,8 +47,10 @@ class DocumentService
         return Pagination::paginate($query, $filters);
     }
 
-    public function listForClient(Client $client): Collection
+    public function listForClient(Client $client, User $user): Collection
     {
+        abort_unless($user->can('view', $client) && $user->hasPermission('operations.documents.view', $client->workspace_id), 403);
+
         return $client->documents()->with('workspace:id,slug')->orderBy('folder')->orderBy('title')->get();
     }
 
@@ -59,6 +61,7 @@ class DocumentService
 
     public function upload(Client $client, User $user, UploadedFile $file, array $data, string $source = 'portal'): ClientDocument
     {
+        abort_unless($user->can('create', [ClientDocument::class, $client]), 403);
         $stored = $this->storage->storeClientDocument($client, $file);
 
         try {
@@ -96,6 +99,7 @@ class DocumentService
      */
     public function link(Client $client, User $user, array $data, string $source = 'portal', ?DocumentSource $as = null): ClientDocument
     {
+        abort_unless($user->can('link', [ClientDocument::class, $client]), 403);
         $document = ClientDocument::query()->create([
             ...$this->metadata($data),
             'workspace_id' => $client->workspace_id,
@@ -117,6 +121,7 @@ class DocumentService
 
     public function update(ClientDocument $document, User $user, array $data, string $source = 'portal'): ClientDocument
     {
+        abort_unless($user->can('update', $document), 403);
         $fields = $document->isUpload() ? ['title', 'folder', 'document_type'] : ['title', 'folder', 'document_type', 'external_url'];
 
         $document->fill(Arr::only($data, $fields));
@@ -133,6 +138,7 @@ class DocumentService
 
     public function delete(ClientDocument $document, User $user, string $source = 'portal'): void
     {
+        abort_unless($user->can('delete', $document), 403);
         DB::transaction(function () use ($document, $user, $source): void {
             $this->activity->log(ActivityEvent::DocumentDeleted, $document->workspace, $user, $document, [
                 'title' => $document->title,
@@ -149,8 +155,10 @@ class DocumentService
         }
     }
 
-    public function download(ClientDocument $document): Response
+    public function download(ClientDocument $document, User $user): Response
     {
+        abort_unless($user->can('download', $document), 403);
+
         return $this->storage->download($document);
     }
 

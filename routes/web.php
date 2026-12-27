@@ -96,7 +96,7 @@ Route::prefix('admin')
             Route::post('/api/roles/{role}/reset', [RolePermissionController::class, 'reset']);
         });
 
-        foreach (['dashboard', 'workspaces', 'users', 'clients', 'documents', 'tasks', 'activity', 'integrations', 'mcp', 'system', 'profile'] as $page) {
+        foreach (['dashboard', 'sales', 'workspaces', 'users', 'clients', 'documents', 'tasks', 'activity', 'integrations', 'mcp', 'system', 'profile'] as $page) {
             Route::get("/{$page}", [AdminPageController::class, 'page'])->defaults('page', $page)->name("admin.{$page}");
         }
 

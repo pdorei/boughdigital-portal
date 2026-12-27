@@ -23,7 +23,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | `/admin/dashboard` |
-| **Menu** | Platform menu: workspaces, users, connections, operations, MCP, Upwork, roles, activity, system. Inside a workspace the Admin menu. |
+| **Menu** | Platform menu: Sales (with a workspace picker), workspaces, users, connections, operations, MCP, Upwork, roles, activity, system. Inside a workspace the Admin menu. |
 | **May do** | Everything, except approving something for a client. Only this role manages roles, prompts, connections and Upwork, and approves policies and writer payments. |
 | **Reaches** | All workspaces and clients |
 | **Never reaches** | Approval for a client, which belongs to the client's own Team Leader |

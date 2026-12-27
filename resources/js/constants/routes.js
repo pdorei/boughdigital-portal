@@ -74,7 +74,7 @@ const PAGES = {
 
 // The menu of each role, in the order of its work. A word in capitals starts a group.
 const MENUS = {
-    admin: ['dashboard', 'SALES', 'leads', 'queue', 'finder', 'OPERATIONS', 'inbox', 'actionPlans', 'DELIVERY', 'clients', 'calendar', 'editor', 'documents', 'contentTypes', 'PERFORMANCE', 'performance', 'accounting', 'reviews', 'TEAM', 'writers', 'training', 'updates', 'settings'],
+    admin: ['dashboard', 'SALES', 'salesOverview', 'leads', 'queue', 'finder', 'OPERATIONS', 'inbox', 'actionPlans', 'DELIVERY', 'clients', 'calendar', 'editor', 'documents', 'contentTypes', 'PERFORMANCE', 'performance', 'accounting', 'reviews', 'TEAM', 'writers', 'training', 'updates', 'settings'],
     sales: ['salesOverview', 'leads', 'queue', 'finder', 'inbox', 'updates'],
     team_leader: ['dashboard', 'inbox', 'actionPlans', 'clients', 'calendar', 'editor', 'documents', 'contentTypes', 'performance', 'reviews', 'writers', 'training', 'updates'],
     writer: ['myWork', 'editor', 'myFeedback', 'onboarding', 'training', 'updates', 'myPay'],
@@ -110,6 +110,11 @@ export const PORTAL_NAV_ITEMS = [
 
 export const ADMIN_NAV_ITEMS = [
     { slug: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { type: 'section', label: 'Sales' },
+    PAGES.salesOverview,
+    PAGES.leads,
+    PAGES.queue,
+    PAGES.finder,
     { type: 'section', label: 'Platform' },
     { slug: 'workspaces', label: 'Workspaces', icon: BriefcaseBusiness, active: ['workspaces', 'workspace-create', 'workspace-show', 'workspace-edit'] },
     { slug: 'users', label: 'Users', icon: Users, active: ['users', 'user-create', 'user-show', 'user-edit'] },

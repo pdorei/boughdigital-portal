@@ -35,10 +35,11 @@ class ActivityLogger
         ?Model $subject = null,
         array $details = [],
         string $source = 'portal',
-    ): ActivityLog {
+    ): void {
         $request = request();
 
-        return ActivityLog::query()->create([
+        // Inserted without reading it back: many people may add a line that they may not read.
+        $line = (new ActivityLog)->fill([
             'workspace_id' => $workspace?->id,
             'user_id' => $actor?->id,
             'client_id' => $this->clientIdFor($subject, $details),
@@ -51,6 +52,16 @@ class ActivityLogger
             'user_agent' => $request instanceof Request ? $request->userAgent() : null,
             'request_id' => $request instanceof Request ? $request->headers->get('X-Request-Id') : null,
         ]);
+        $line->setCreatedAt($line->freshTimestamp());
+        ActivityLog::query()->toBase()->insert($line->getAttributes());
+    }
+
+    /** A status that moved, by a person or by itself: who, when, from what to what. Nothing is written when it stayed the same. */
+    public function moved(ActivityEvent $event, Workspace $workspace, ?User $actor, Model $subject, \BackedEnum $from, \BackedEnum $to, array $details = []): void
+    {
+        if ($from !== $to) {
+            $this->log($event, $workspace, $actor, $subject, [...$details, 'from' => $from->value, 'to' => $to->value, 'automatic' => $actor === null]);
+        }
     }
 
     private function clientIdFor(?Model $subject, array $details): ?int

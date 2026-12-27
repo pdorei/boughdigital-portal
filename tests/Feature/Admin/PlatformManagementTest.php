@@ -130,6 +130,7 @@ class PlatformManagementTest extends TestCase
         ActivityLog::query()->create(['workspace_id' => $workspaceA->id, 'action' => 'client.created', 'source' => 'portal']);
         ActivityLog::query()->create(['workspace_id' => $workspaceB->id, 'action' => 'mcp.request.failed', 'source' => 'mcp']);
         DB::table('client_integrations')->insert([
+            'workspace_id' => $clientA->workspace_id,
             'client_id' => $clientA->id,
             'provider' => 'google',
             'status' => 'error',

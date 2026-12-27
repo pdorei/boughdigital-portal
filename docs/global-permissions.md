@@ -1,6 +1,8 @@
 # Global role permissions
 
-Implementation and release report · 24 December 2026
+Implementation and release report · 24 December 2026, updated for Portal 2027 on 26 December 2026
+
+The permissions added for 2027, and every current grant, are in the [2027 matrix](2027-role-permission-matrix.md). The verification, files and first matrix below describe the 24 December release.
 
 ## How to use the editor
 
@@ -18,11 +20,11 @@ Laravel policies enforce workspace, client and record restrictions in addition t
 
 ### Authentication, API and MCP
 
-- An active account, active workspace and active eligible membership are required for ordinary users. Login checks authorized intended routes, then the existing home and chooser logic. The last visited workspace is only a preference. Every active membership in an active workspace is listed in the chooser and switcher, whatever its role or permissions. Sales, and Clients whose directory permission is revoked, open a landing page without business data. All their other requests return 403.
+- An active account, active workspace and active eligible membership are required for ordinary users. Login checks authorized intended routes, then the existing home and chooser logic. The last visited workspace is only a preference. Every active membership in an active workspace is listed in the chooser and switcher, whatever its role or permissions. A Sales or Client account without permissions opens a landing page without business data. Every page outside its own allowlist returns 403.
 - The admin page and session API require the active Super Admin gate. GET `/admin/api/roles/{role}` returns available items, selected configurable keys, revision, role choices and history. PUT the complete configurable list as `permissions` with the same `revision`. POST `/admin/api/roles/{role}/reset` with the revision to restore defaults. Use the existing CSRF client. A stale save returns 409. Invalid, duplicate, ineligible or incomplete selections return 422. Platform and legacy roles are excluded.
 - Writes take a PostgreSQL transaction advisory lock per role. The revision covers the role, catalogue and selected set. The transaction records actor, time, role and before/after keys in activity_log. Client grant changes log old/new IDs with workspace and user. No credentials are recorded.
 - Portal routes and APIs resolve the URL workspace and apply the same rules as scoped MCP tools. Existing Sanctum tokens still require the mcp ability or wildcard and their original workspace scope. Adding a membership never extends an ordinary token. Inactivity blocks access and removal revokes scoped tokens. Client and Sales are excluded. No new external REST endpoints, article MCP or Upwork MCP tools were introduced.
-- Client directory responses remain limited to explicitly granted names and sanitized websites. No client-visible content, staff data, internal scores, confidential files, invoices or approval actions are exposed.
+- Directory responses (`/api/clients`) remain limited to explicitly granted names and sanitized websites. Client portal pages use their own API (`/api/portal/*`) with a fixed list of fields. Internal scores, comments, costs and unfinished text are never sent.
 
 ## Security corrections
 
@@ -31,7 +33,7 @@ Laravel policies enforce workspace, client and record restrictions in addition t
 **Client scope and action permission are separate checks.** A user has exactly one role per workspace membership and may belong to several workspaces. The role always comes from the membership in the requested workspace.
 
 - An active Admin membership reaches every client in that workspace, including new ones, without `user_client_access` rows. `UserRole::canAccessAllWorkspaceClients` defines this once. `User::canAccessClient`, the `visibleTo` query scopes and `User::assignableToClient` use it for the portal, API and MCP.
-- Team Leader, Writer and VA need explicit grants. Client sees the directory of granted clients only. Sales can select its workspace but has no features.
+- Team Leader, Writer and VA need explicit grants. Client reaches granted clients only, through the client portal. Sales has the sales pages and its own inbox messages, and no client records.
 - Reaching a client does not permit an action. If a Super Admin revokes `workspace.clients.update` from Admin, Admins can still open clients but cannot edit them.
 - Changing a role to Admin creates no grants, and client selections submitted for an Admin are ignored. Stored grants are kept, do not restrict an Admin and apply again when the role changes. Without stored grants, a former Admin has no clients until some are assigned.
 - Upwork stays Super Admin only.
@@ -39,20 +41,25 @@ Laravel policies enforce workspace, client and record restrictions in addition t
 **Article updates.** Assignment, publication URL and date, scoring and status changes require distinct permissions. Protected input is checked before persistence. Updates lock and reauthorize the current article. The existing statuses remain unchanged.
 
 - Assigned Writers, VAs and legacy contributors with client access may edit draft content and submit it for review. They cannot edit submitted, approved or published work. Returning an article to draft permits further edits.
-- Team Leaders with access can return review or approved work to draft, approve work in review, record scores, assign eligible writers, mark approved work published and archive work. There is no external publishing integration. The existing Admin direct publication path remains available when permitted.
-- Score history and recording are separate from article editing. An AI score is a supplied result. No automated scoring engine was added. Reviewer assignment, client approval, visibility and upload workflow fields do not exist. Generic writes cannot create them. Client approvals and VA publication or uploads remain unavailable.
+- Team Leaders with access can return review or approved work to draft, approve work in review, record scores, assign eligible writers, mark approved work published and archive work. There is no external publishing integration. Once an article is in delivery, only `DeliveryWorkflowService` moves it. The existing Admin direct publication path remains available when permitted.
+- Score history and recording are separate from article editing. An AI score is a supplied result. Automatic scoring, client approval and the VA upload queue were added in 2027 and have their own permissions and steps. Generic article writes cannot set them. See [workflows](2027-workflow-documentation.md).
 - Contributor clients that previously sent null assignment or publication fields must now omit them. The React form does this and receives allowed statuses from the server.
 
 ## Module boundaries
 
-| Group | Available today | Deferred |
+| Group | Available | Not built or not connected |
 |---|---|---|
-| Sales | No configurable actions | Leads, finder, general proposals, generation, queues and scheduling |
-| Delivery | Pillars, calendar, article editing, assignment, internal workflow, score history and recording | Briefs, automated scoring, client approvals, dedicated revision and VA upload flows |
-| Operations | Tasks, documents, client activity, competitors, client AI settings and integration records | Inbox, email approval, action plans and keyword reporting |
-| People | Team administration is protected separately. Global profile preferences remain personal | Writer profiles, onboarding, matching, feedback, training, policies and updates |
-| Money | No controls, routes or tables added | Xero, client and writer invoices, multi-currency amounts, AUD conversion and revenue reporting need separate ownership, approval and export policies |
-| Reporting | Existing dashboard counts follow source permissions. Provider configuration remains under Operations | Live GA4, Search Console, Semrush, reviews, surveys, dashboards for external clients and exports |
+| Sales | Leads, import, proposal pages, schedule, lead finder dry run | Google Places, Semrush |
+| Inbox | Messages, labels, client email with Team Leader approval | Gmail, WhatsApp, Upwork messages |
+| Delivery | Planning, briefs, editor, scoring, client approval, upload queue, action plans | Google Docs, WordPress, live collaboration |
+| Commercial | Terms, writer offers, client logins | — |
+| Operations | Tasks, documents, client activity, competitors, client AI settings, integration records | Provider connections |
+| People | Writer profiles, matching, training, policies, updates | Daily news pull |
+| Money | Client and writer invoices, exchange rates, revenue | Xero |
+| Reporting | Agency performance, keyword positions, satisfaction, surveys, AI costs | GA4, Search Console, Semrush |
+| Client portal | Dashboard, content approval, action plan, requests, Ask Bough, survey, reports | — |
+
+`Portal2027Grants` lists the 2027 permissions with their default roles. `OPTIONAL` holds those that a role may be given but does not receive by default. The migration has its own frozen copy, so a change to the list needs a new migration.
 
 Upwork stays outside the registry and bulk selection. Dedicated platform tables, OAuth state checks, connections, credentials, job search, proposals, samples, usage, logs, queue and scheduler remain in their existing platform context. All 39 Upwork paths require platform gates. No workspace Sales or shared proposal listing was introduced. Workers continue through system authorization. Live providers and automated submissions were not exercised.
 
@@ -85,7 +92,7 @@ Use only a confirmed isolated PostgreSQL testing database. Check phpunit.xml, th
 
 Concurrency evidence covers lock contention using a second database connection, stale administrative operations and role revision conflicts. No sustained load test was run. Review query volume on larger policy-heavy lists before adding a request-local cache. Future external delivery requires explicit publication and visibility fields. Any extension of role eligibility or Upwork delegation requires separate review.
 
-## Initial grant matrix
+## Initial grant matrix (24 December)
 
 Each row is a registered identifier. Yes denotes initial eligibility and grant. Protected capabilities are enforced in code. A checked action never overrides resource policy.
 

@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Upwork;
 
+use App\Contracts\RunsOnPlatform;
 use App\Models\UpworkJob;
 use App\Services\Upwork\UpworkProposalService;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -11,7 +12,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * Drafts a proposal for an accepted job. The draft waits for a person to
  * approve it; nothing is submitted to Upwork.
  */
-class GenerateUpworkProposal implements ShouldQueue
+class GenerateUpworkProposal implements RunsOnPlatform, ShouldQueue
 {
     use Queueable;
 

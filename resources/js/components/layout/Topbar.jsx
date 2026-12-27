@@ -1,6 +1,7 @@
 import React from 'react';
 import { Menu } from 'lucide-react';
 import Breadcrumbs from '@/components/layout/Breadcrumbs';
+import NotificationBell from '@/components/layout/NotificationBell';
 import WorkspaceSwitcher from './WorkspaceSwitcher';
 import UserMenu from '@/components/layout/UserMenu';
 import IconButton from '@/components/ui/IconButton';
@@ -16,7 +17,8 @@ export default function Topbar({ title, workspace, section, base, onMenu }) {
             </div>
             <div className="top-actions">
                 {workspace && <WorkspaceSwitcher />}
-                <UserMenu workspace={workspace} base={base} />
+                {workspace && section !== 'admin' ? <NotificationBell base={base} /> : null}
+                <UserMenu workspace={workspace} base={base} showProfile={section !== 'portal'} />
             </div>
         </header>
     );

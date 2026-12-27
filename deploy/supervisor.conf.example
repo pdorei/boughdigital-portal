@@ -1,0 +1,38 @@
+; Example for Supervisor: /etc/supervisor/conf.d/portal.conf. Starts the long-running parts after a
+; reboot and again whenever one stops. For staging see docs/staging.md.
+
+[program:portal-horizon]
+command=php /srv/portal/current/artisan horizon
+user=portal
+autostart=true
+autorestart=true
+startretries=10
+; The longest job runs for 600 seconds and may finish before a restart.
+stopwaitsecs=620
+stdout_logfile=/var/log/portal/horizon.log
+redirect_stderr=true
+stdout_logfile_maxbytes=0
+
+[program:portal-reverb]
+command=php /srv/portal/current/artisan reverb:start --host=127.0.0.1 --port=8080
+user=portal
+autostart=true
+autorestart=true
+startretries=10
+stdout_logfile=/var/log/portal/reverb.log
+redirect_stderr=true
+stdout_logfile_maxbytes=0
+
+; Exactly one of these. Two would each keep their own copy of a piece.
+; COLLABORATION_SECRET comes from a file only this user can read, not from here.
+[program:portal-collaboration]
+command=/bin/sh -c 'set -a; . /etc/portal/collaboration.env; exec node /srv/portal/current/collaboration/server.mjs'
+user=portal
+autostart=true
+autorestart=true
+startretries=10
+stopsignal=TERM
+stopasgroup=true
+stdout_logfile=/var/log/portal/collaboration.log
+redirect_stderr=true
+stdout_logfile_maxbytes=0

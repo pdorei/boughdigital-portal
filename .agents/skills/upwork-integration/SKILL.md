@@ -28,6 +28,14 @@ Code map: `app/Services/Upwork/` (client in `Client/`, interface
      proposal** in the UI.
    Anything else (messaging clients, editing profile, contracts, withdrawals…)
    is out of scope — stop and ask.
+   **Locked, read-only functions** exist for message rooms, results of our own
+   proposals and contract states (`UpworkActivityClient`, `UpworkCapabilities`),
+   and for automatic job checking. They are off by default and make no call.
+   A read opens only with the server setting (`UPWORK_READ_*`), the permission
+   granted by Upwork, a passed schema check and a passed access check. Never
+   switch a setting on without the owner's written approval, never open one from
+   the browser, and never add a mutation. They share the 500 calls (at most 60 a
+   day, inside the 450). Message text is never stored.
 3. **Budget: at most 500 API calls per day** across all runs. One client
    method call = one request; count every call, stop the run when the budget
    or an Upwork rate limit (`UpworkRateLimitedException`) is hit, and record why.

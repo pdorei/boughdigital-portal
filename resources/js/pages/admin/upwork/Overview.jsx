@@ -1,18 +1,20 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ClipboardCheck, FileText, ListChecks, RefreshCw, Send, ShieldCheck, TriangleAlert } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
-import MetricCard from '@/components/ui/MetricCard';
+import StatsGrid from '@/components/ui/StatsGrid';
 import Table from '@/components/ui/Table';
 import PageHeader from '@/components/layout/PageHeader';
 import { getUpworkOverview } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
+import { useLive } from '@/hooks/useLive';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import CheckForJobs from '@/pages/admin/upwork/components/CheckForJobs';
+import ConnectionStatus from '@/pages/admin/upwork/components/ConnectionStatus';
 import { statusLabel } from '@/pages/admin/upwork/utils';
 import { formatNumber } from '@/utils/formatNumber';
 
@@ -39,6 +41,8 @@ export default function UpworkOverview() {
         load();
     }, [load]);
 
+    useLive('upwork', load);
+
     if (error && !data) return <ErrorState title="Could not load the Upwork overview" copy={error} />;
     if (!data) return <LoadingState label="Loading Upwork overview" variant="cards" />;
 
@@ -62,7 +66,7 @@ export default function UpworkOverview() {
             <PageHeader
                 eyebrow="Upwork"
                 title="Overview"
-                description="Upwork is checked when you press Check for new jobs. Automatic checking is coming later." 
+                description={automation.enabled && automation.automatic_available ? 'Upwork is checked at most once an hour, and when you press Check for new jobs.' : 'Upwork is checked when you press Check for new jobs.'}
                 action={(
                     <div className="inline-actions check-header-actions">
                         <Button variant="secondary" icon={RefreshCw} onClick={load} disabled={refreshing}>{refreshing ? 'Refreshing...' : 'Refresh'}</Button>
@@ -76,13 +80,17 @@ export default function UpworkOverview() {
                 </div>
             ))}
 
-            <div className="grid-stats">
-                <MetricCard label="Jobs found today" value={formatNumber(stats.jobs_found_today)} note={`${stats.runs_today} checks, ${stats.api_calls_today}${budget ? ` of ${budget.daily_limit}` : ''} Upwork API calls`} />
-                <MetricCard label="Awaiting review" value={formatNumber(stats.awaiting_review)} note="Yes / No decisions" />
-                <MetricCard label="Open proposals" value={formatNumber(stats.open_proposals)} note="Pending or approved" />
-                <MetricCard label="Sent today" value={formatNumber(stats.sent_today)} note={`${stats.connects_used_today} Connects recorded`} />
-                <MetricCard label="Errors today" value={formatNumber(stats.errors_today)} note="Failed, partial or rate-limited checks" />
-            </div>
+            <StatsGrid
+                stats={[
+                    { label: 'Jobs found today', value: formatNumber(stats.jobs_found_today), trend: `${stats.runs_today} checks, ${stats.api_calls_today}${budget ? ` of ${budget.daily_limit}` : ''} Upwork API calls`, icon: ListChecks, variant: 'indigo' },
+                    { label: 'Awaiting review', value: formatNumber(stats.awaiting_review), trend: 'Yes / No decisions', icon: ClipboardCheck, variant: 'orange' },
+                    { label: 'Open proposals', value: formatNumber(stats.open_proposals), trend: 'Pending or approved', icon: FileText, variant: 'violet' },
+                    { label: 'Sent today', value: formatNumber(stats.sent_today), trend: `${stats.connects_used_today} Connects recorded`, icon: Send, variant: 'blue' },
+                    { label: 'Errors today', value: formatNumber(stats.errors_today), trend: 'Failed, partial or rate-limited checks', icon: stats.errors_today ? TriangleAlert : ShieldCheck, variant: stats.errors_today ? 'danger' : 'success', state: stats.errors_today ? 'Needs attention' : 'Healthy', urgent: Boolean(stats.errors_today) },
+                ]}
+            />
+
+            <ConnectionStatus data={data.connection} onChanged={load} />
 
             <Card title="Recent checks">
                 {data.recent_runs.length ? (

@@ -8,6 +8,8 @@ enum IntegrationAuthType: string
     case ApiKey = 'api_key';
     case AccessToken = 'access_token';
     case Other = 'other';
+    /** Not a secret: where the client's side of a service is, for the people who work on the account. */
+    case Reference = 'reference';
 
     public function label(): string
     {
@@ -16,6 +18,7 @@ enum IntegrationAuthType: string
             self::ApiKey => 'API key',
             self::AccessToken => 'Access token',
             self::Other => 'Other credential',
+            self::Reference => 'Link or ID',
         };
     }
 
@@ -30,6 +33,7 @@ enum IntegrationAuthType: string
             self::ApiKey => 'api_key',
             self::AccessToken => 'access_token',
             self::Other => 'secret',
+            self::Reference => 'reference',
         };
     }
 

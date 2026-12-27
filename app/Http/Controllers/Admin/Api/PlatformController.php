@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Admin\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mcp\Servers\WorkspaceServer;
 use App\Models\ActivityLog;
 use App\Models\Client;
 use App\Models\ClientDocument;
+use App\Models\McpCall;
 use App\Models\Task;
 use App\Models\Workspace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -195,7 +198,7 @@ class PlatformController extends Controller
     {
         $this->authorize('create', Workspace::class);
         $filters = $this->filters($request);
-        $toolNames = ['list_clients', 'search_clients', 'get_client', 'create_client', 'update_client', 'list_client_documents', 'link_google_doc', 'list_tasks'];
+        $toolNames = array_map(fn (string $tool) => app($tool)->name(), WorkspaceServer::TOOLS);
 
         $workspaces = Workspace::query()
             ->withCount(['users', 'clients'])
@@ -212,6 +215,8 @@ class PlatformController extends Controller
             ->latest('created_at')
             ->get()
             ->groupBy('workspace_id');
+        $calls = McpCall::query()->whereIn('workspace_id', $workspaces->getCollection()->pluck('id'))->toBase()
+            ->selectRaw("workspace_id, max(created_at) as last_call, count(*) filter (where result = 'failed') as failed")->groupBy('workspace_id')->get()->keyBy('workspace_id');
 
         return response()->json($this->paginated($workspaces, fn (Workspace $workspace) => [
             'id' => $workspace->id,
@@ -220,8 +225,8 @@ class PlatformController extends Controller
             'tools' => $toolNames,
             'users_count' => $workspace->users_count,
             'clients_count' => $workspace->clients_count,
-            'last_activity' => $activityByWorkspace->get($workspace->id)?->first()?->created_at?->toISOString(),
-            'errors_count' => $activityByWorkspace->get($workspace->id)?->filter(fn (ActivityLog $log) => Str::contains($log->action, ['error', 'failed']))->count() ?? 0,
+            'last_activity' => collect([$activityByWorkspace->get($workspace->id)?->first()?->created_at, ($last = $calls->get($workspace->id)?->last_call) ? Carbon::parse($last) : null])->filter()->max()?->toISOString(),
+            'errors_count' => ($calls->get($workspace->id)->failed ?? 0) + (int) $activityByWorkspace->get($workspace->id)?->filter(fn (ActivityLog $log) => Str::contains($log->action, ['error', 'failed']))->count(),
         ]));
     }
 

@@ -98,6 +98,10 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:outreach' => 120,
+        'redis:ai' => 300,
+        'redis:reports' => 900,
+        'redis:'.env('UPWORK_QUEUE', 'upwork') => 1800,
     ],
 
     /*
@@ -197,25 +201,66 @@ return [
     */
 
     'defaults' => [
+        // Quick work people are waiting for, and outreach, which must leave on time.
         'supervisor-1' => [
             'connection' => 'redis',
-            'queue' => ['default'],
+            'queue' => ['default', 'outreach'],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
-            'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
+            'maxProcesses' => 2,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
             'memory' => 128,
             'tries' => 1,
-            'timeout' => 60,
+            'sleep' => 1,
+            'timeout' => 180,
             'nice' => 0,
+        ],
+        // Claude calls take a while, so they never hold up the work above.
+        'supervisor-ai' => [
+            'connection' => 'redis',
+            'queue' => ['ai'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'maxTime' => 3600,
+            'maxJobs' => 200,
+            'memory' => 192,
+            'tries' => 1,
+            'sleep' => 1,
+            'timeout' => 300,
+            'nice' => 0,
+        ],
+        'supervisor-reports' => [
+            'connection' => 'redis',
+            'queue' => ['reports'],
+            'balance' => 'simple',
+            'maxProcesses' => 1,
+            'maxTime' => 3600,
+            'maxJobs' => 200,
+            'memory' => 192,
+            'tries' => 3,
+            'timeout' => 300,
+            'nice' => 5,
+        ],
+        // Google, Xero and the lead finder. Reading several trackers can take minutes.
+        'supervisor-connectors' => [
+            'connection' => 'redis',
+            'queue' => ['connectors'],
+            'balance' => 'simple',
+            'maxProcesses' => 2,
+            'maxTime' => 3600,
+            'maxJobs' => 200,
+            'memory' => 256,
+            'tries' => 3,
+            'timeout' => 600,
+            'nice' => 5,
         ],
         // Upwork discovery, fit checks and proposal drafts. One process keeps
         // Upwork API calls sequential; jobs are not retried (tries 1) so a
         // rate limit waits for the next scheduled run.
         'supervisor-upwork' => [
             'connection' => 'redis',
-            'queue' => ['upwork'],
+            'queue' => [env('UPWORK_QUEUE', 'upwork')],
             'balance' => 'simple',
             'maxProcesses' => 1,
             'maxTime' => 0,
@@ -229,18 +274,18 @@ return [
 
     'environments' => [
         'production' => [
-            'supervisor-1' => [
-                'maxProcesses' => 10,
-                'balanceMaxShift' => 1,
-                'balanceCooldown' => 3,
-            ],
+            'supervisor-1' => ['maxProcesses' => 6, 'balanceMaxShift' => 1, 'balanceCooldown' => 3],
+            'supervisor-ai' => ['maxProcesses' => 3],
+            'supervisor-reports' => [],
+            'supervisor-connectors' => [],
             'supervisor-upwork' => [],
         ],
 
-        'local' => [
-            'supervisor-1' => [
-                'maxProcesses' => 3,
-            ],
+        '*' => [
+            'supervisor-1' => [],
+            'supervisor-ai' => [],
+            'supervisor-reports' => [],
+            'supervisor-connectors' => [],
             'supervisor-upwork' => [],
         ],
     ],

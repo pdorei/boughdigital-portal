@@ -45,6 +45,7 @@ return [
         'version' => '2026-10-21',
         'timeout' => 120,
         'default_model' => 'claude-sonnet-5-5',
+        'default_strong_model' => 'claude-opus-5-5',
         'default_fit_model' => 'claude-haiku-5-5',
         'default_monthly_cap_usd' => 50,
         'models' => [

@@ -1,6 +1,7 @@
-import React from 'react';
-import { KeyRound, Mail, Save, User } from 'lucide-react';
+import React, { useState } from 'react';
+import { AtSign, KeyRound, Mail, MapPin, Phone, Save, User } from 'lucide-react';
 import Input from '@/components/forms/Input';
+import NotificationCopies from '@/components/forms/NotificationCopies';
 import PasswordInput from '@/components/forms/PasswordInput';
 import Select from '@/components/forms/Select';
 import Button from '@/components/ui/Button';
@@ -14,7 +15,10 @@ import { optionLabel } from '@/utils/options';
 
 export default function Profile({ base }) {
     const { csrf, errors, old, status, user } = useAuth();
-    const { datePreferenceOptions, datePreferences, options, userDatePreferences, workspaceName } = useWorkspace();
+    const { datePreferenceOptions, datePreferences, options, pageData, userDatePreferences, workspaceName } = useWorkspace();
+    const { contact } = pageData;
+    const [email, setEmail] = useState(old.email || user?.email || '');
+    const changesEmail = email.trim().toLowerCase() !== (user?.email || '').toLowerCase();
 
     return (
         <div className="page-stack">
@@ -25,7 +29,15 @@ export default function Profile({ base }) {
                     <form className="form-stack" method="post" action={`${base}/profile`}>
                         <input type="hidden" name="_token" value={csrf} />
                         <Input icon={User} name="name" label="Name" defaultValue={old.name || user?.name || ''} autoComplete="name" error={errors.name?.[0]} />
-                        <Input icon={Mail} name="email" type="email" label="Email" defaultValue={old.email || user?.email || ''} autoComplete="email" error={errors.email?.[0]} />
+                        <Input icon={Mail} name="email" type="email" label="Email" defaultValue={old.email || user?.email || ''} autoComplete="email" onChange={(event) => setEmail(event.target.value)} error={errors.email?.[0]} />
+                        {changesEmail ? <PasswordInput icon={KeyRound} name="current_password" label="Your password, to change the email address" autoComplete="current-password" required error={errors.current_password?.[0]} /> : null}
+                        {contact ? <Input icon={Phone} name="phone" type="tel" label="Phone" defaultValue={old.phone ?? contact.phone ?? ''} autoComplete="tel" maxLength={40} error={errors.phone?.[0]} /> : null}
+                        {contact?.details ? (
+                            <div className="form-row">
+                                <Input icon={MapPin} name="location" label="Location" defaultValue={old.location ?? contact.details.location ?? ''} maxLength={120} error={errors.location?.[0]} />
+                                <Input icon={AtSign} name="slack" label="Slack name" defaultValue={old.slack ?? contact.details.slack ?? ''} maxLength={80} error={errors.slack?.[0]} />
+                            </div>
+                        ) : null}
                         <Input icon={User} name="avatar_url" label="Avatar URL" defaultValue={old.avatar_url || user?.avatar_url || ''} error={errors.avatar_url?.[0]} />
                         <Button icon={Save} type="submit">Save profile</Button>
                     </form>
@@ -60,6 +72,7 @@ export default function Profile({ base }) {
                         <Button icon={Save} type="submit">Save date preferences</Button>
                     </form>
                 </Card>
+                <NotificationCopies base={base} />
                 <Card title="Change Password" padded>
                     <form id="password" className="form-stack" method="post" action={`${base}/password`}>
                         <input type="hidden" name="_token" value={csrf} />

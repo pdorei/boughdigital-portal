@@ -9,6 +9,7 @@ use App\Models\UpworkCategory;
 use App\Models\UpworkJob;
 use App\Models\UpworkRun;
 use App\Services\Integrations\PlatformIntegrationService;
+use App\Services\Retention\ProviderRetention;
 use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
 use App\Services\Upwork\Client\UpworkBudgetExceededException;
@@ -22,7 +23,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * One discovery run (a manual "Check for new jobs"; automatic runs are off),
+ * One discovery run (a manual "Check for new jobs"; automatic runs are off by default),
  * in two phases:
  *
  * 1. Search: for each enabled category (or the one chosen), either one
@@ -72,6 +73,11 @@ class UpworkJobDiscoveryService
             return $problem;
         }
 
+        // Fixtures are invented, so the terms of Upwork do not apply to them.
+        if (! UpworkDriver::usesFixtures() && $reason = ProviderRetention::blocked(ProviderRetention::UPWORK)) {
+            return $reason;
+        }
+
         if ($until = $this->budget->coolingDownUntil()) {
             return 'Upwork rate limit: no run until '.$until->setTimezone(config('upwork.timezone'))->format('H:i').'.';
         }
@@ -88,7 +94,7 @@ class UpworkJobDiscoveryService
      */
     public function isDue(): bool
     {
-        // Automatic checking is not available yet: only manual checks run.
+        // Off on the server by default: only manual checks run.
         if (! config('upwork.automatic_checking', false)) {
             return false;
         }
@@ -130,7 +136,7 @@ class UpworkJobDiscoveryService
 
     /**
      * Runs one check. $run is the queued row of a manual check; without it a
-     * new row is created (tests, a future scheduler).
+     * new row is created (tests, the scheduler).
      *
      * @return array{run: UpworkRun, new_job_ids: list<int>}
      */
@@ -432,15 +438,15 @@ class UpworkJobDiscoveryService
 
                 return;
             } catch (UpworkApiException $exception) {
-                $run->addError('details_error', $exception->getMessage(), ['upwork_job_id' => $job->upwork_job_id]);
+                $run->addError('details_error', $exception->getMessage(), ['job' => $job->id]);
 
                 continue;
             }
 
-            $this->recordWarnings($run, ['upwork_job_id' => $job->upwork_job_id]);
+            $this->recordWarnings($run, ['job' => $job->id]);
 
             if ($details === null) {
-                $run->addError('details_missing', 'Job details were not returned.', ['upwork_job_id' => $job->upwork_job_id]);
+                $run->addError('details_missing', 'Job details were not returned.', ['job' => $job->id]);
 
                 continue;
             }

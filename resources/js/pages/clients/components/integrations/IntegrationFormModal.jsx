@@ -31,7 +31,7 @@ export default function IntegrationFormModal({ client, provider, integration = n
         const form = new FormData(event.currentTarget);
         const payload = {
             name: form.get('name') || null,
-            credentials: { [auth.credential_field]: form.get('credential') || null },
+            credentials: { [auth.credential_field]: form.get('credential') || null, ...Object.fromEntries(provider.extras.map((extra) => [extra.name, form.get(extra.name) || null])) },
         };
 
         try {
@@ -84,15 +84,24 @@ export default function IntegrationFormModal({ client, provider, integration = n
                     defaultValue={integration?.name || ''}
                     error={errors.name?.[0]}
                 />
-                <PasswordInput
+                {provider.reference ? <Input icon={Link2} name="credential" label={`${auth?.label} *`} defaultValue={integration?.reference || ''} required error={errors[`credentials.${auth?.credential_field}`]?.[0]} /> : <PasswordInput
                     name="credential"
                     label={`${auth?.label} *`}
                     autoComplete="new-password"
                     placeholder={keepsSavedCredential ? 'Saved. Leave blank to keep the current value.' : ''}
                     required={!keepsSavedCredential}
                     error={errors[`credentials.${auth?.credential_field}`]?.[0]}
-                />
-                <p className="field-hint">Encrypted before it is stored. It is never shown again after saving.</p>
+                />}
+                {provider.extras.length ? (
+                    <div className="field-grid">
+                        {provider.extras.map((extra) => (extra.secret ? (
+                            <PasswordInput key={extra.name} name={extra.name} label={extra.label} autoComplete="new-password" placeholder={integration?.saved_secrets.includes(extra.name) ? 'Saved. Leave blank to keep it.' : ''} error={errors[`credentials.${extra.name}`]?.[0]} />
+                        ) : (
+                            <Input key={extra.name} icon={Tag} name={extra.name} label={`${extra.label} (optional)`} autoComplete="off" placeholder={extra.placeholder} defaultValue={integration?.extras[extra.name] || ''} error={errors[`credentials.${extra.name}`]?.[0]} />
+                        )))}
+                    </div>
+                ) : null}
+                <p className="field-hint">{provider.reference ? `${provider.reference.hint}. Staff of this client can see the link or ID, so never enter a password there.${provider.extras.some((extra) => extra.secret) ? ' The application password is encrypted and never shown again.' : ''}` : 'Encrypted before it is stored. It is never shown again after saving.'}</p>
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>
                     <Button icon={Save} type="submit" loading={submitting}>Save Integration</Button>

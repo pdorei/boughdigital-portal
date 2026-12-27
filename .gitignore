@@ -3,6 +3,8 @@
 .env
 .env.backup
 .env.production
+.env.*
+!.env.example
 .phpactor.json
 .phpunit.result.cache
 /.codex
@@ -27,3 +29,16 @@ Homestead.yaml
 Thumbs.db
 /project_requirements
 /.claude/settings.local.json
+
+# Database copies, archives and keys never belong in the repository.
+*.sql
+!/deploy/*.sql
+*.dump
+*.dump.sha256
+*.pgsql
+*.tar.enc
+*.sql.gz
+*.pem
+*.p12
+/storage/app/private/*
+!/storage/app/private/.gitignore

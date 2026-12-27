@@ -62,3 +62,40 @@ Identify legacy Employees with `workspace_user.role = 'employee'`. Regular `user
 ## Role grants
 
 Migration 2026_12_24_000300 creates role_permissions. Its primary key is (role, permission). PostgreSQL checks both identifiers. Empty sets intentionally deny configurable actions. Never reseed them during deployment. See [release guidance](global-permissions.md).
+
+## Portal 2027
+
+Migrations `2026_12_26_000100` to `000900`. They only add. `down()` throws, so repair forward.
+
+| Migration | Adds |
+|---|---|
+| `000100` | The 2027 permission keys in the `role_permissions` check, and their default grants. Existing grants are kept. |
+| `000200` | `magic_links`, `sales_types`, `client_commercials`, `client_access_details`, `document_types`, `prompts`, `prompt_versions`, `ai_runs`, `user_notifications`; columns on `users`, `clients`, `documents` and `tasks` |
+| `000300` | `leads`, `lead_messages`, `lead_proposals`, `outreach_sends`, `email_suppressions`, `inbox_messages`, `outbox_messages`, `outbox_approvals` |
+| `000400` | `article_transitions`, `article_versions`, `article_comments`, `writer_profiles`, `training_modules`, `training_results`, `policies`, `policy_versions`, `policy_reads`, `update_sources`, `news_items`; columns on `articles` and `article_scores` |
+| `000500` | `fx_rates`, `invoices`, `invoice_lines`, `writer_invoices`, `writer_invoice_events`, `client_metrics`, `tracked_keywords`, `keyword_positions`, `surveys`, `client_reviews`, `ask_messages` |
+| `000600` | `users.two_factor_grace_from`: when the time to set up two-factor began |
+| `000700` | The email trigger also needs an active Team Leader with access to the client |
+| `000800` | `article_collaborations`: the shared state of a piece that is being edited |
+| `000900` | `content_types`: a workspace's own types, and changes to the standard ones |
+
+- The trigger `outbox_requires_approval` refuses to mark a client email as sent without a valid approval.
+- `client_access_details` logins are encrypted with the application key. Losing `APP_KEY` loses them.
+- `client_metrics` exists but nothing fills it until GA4 and Search Console are connected.
+- Row-level security is on in development and off in production. Every new table needs a rule. See [postgresql-rls.md](postgresql-rls.md).
+
+Migrations of 27 December. They only add, too.
+
+| Migration | Adds |
+|---|---|
+| `26_001000` to `26_001300` | `message_files`, `service_usage`, `cost_entries`, `message_decisions`, `page_metrics`, `client_releases` |
+| `27_000100` to `27_050000` | `brief_versions`, `content_generations`, `invoice_settings`, `xero_records`, `client_syncs`, `invitation_tokens`; columns for sales, clients, inbox and people |
+| `27_060100` | `upwork_proposals`: `upwork_state`, `upwork_room_id`, `upwork_contract_id`, `upwork_contract_state`, `client_replied_at` |
+| `27_060200` | `email_templates`, `lead_import_profiles`; columns on `leads`, `clients` and `email_suppressions` |
+| `27_070000` | `domain_snapshots`; when a connection last worked, failed and was tested |
+| `27_080000` | Questionnaire, folders and upload switch on `clients`; calendar fields; the permission `portal.documents.upload` |
+| `27_080100` | `site_crawls`, `crawl_pages` |
+| `27_090000` | Rules on `content_types`, checks on `articles`; costs per client and piece |
+| `27_100000` | `mcp_calls`, `writer_steps`, `writer_awards` |
+| `27_110000` | `link_prospects`, `link_records` |
+| `27_120000` | `last_error_from` on `platform_integrations`: which check reported a problem |

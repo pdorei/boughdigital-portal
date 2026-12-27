@@ -48,7 +48,7 @@ enum UserRole: string
     /** @return list<self> Roles with approved features. Other roles can still select their workspace. */
     public static function portalRoles(): array
     {
-        return [...self::internalRoles(), self::Client];
+        return [...self::internalRoles(), self::Sales, self::Client];
     }
 
     public function hasInternalAccess(): bool

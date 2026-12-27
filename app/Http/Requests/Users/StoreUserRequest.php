@@ -4,6 +4,7 @@ namespace App\Http\Requests\Users;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Services\Users\StaffDetailsService;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -42,6 +43,8 @@ class StoreUserRequest extends FormRequest
             'email' => [$member ? 'sometimes' : 'required', 'email', 'max:255', ...($admin ? [Rule::unique('users', 'email')->ignore($member?->id)] : []), ...($teamEdit ? [Rule::in([$member->email])] : [])],
             'password' => $teamEdit ? ['prohibited'] : ['nullable', 'string', 'min:10'],
             'avatar_url' => $teamEdit ? ['prohibited'] : ['nullable', 'url', 'max:2048'],
+            'phone' => $teamEdit ? ['prohibited'] : ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[0-9+()\-. ]+$/'],
+            ...$admin ? array_fill_keys(StaffDetailsService::FIELDS, ['prohibited']) : StaffDetailsService::rules(),
             'role' => [$multiple && ! $platform ? 'missing' : ($member || $multiple ? 'sometimes' : 'required'), $admin ? $accountRole : $workspaceRole],
             'is_active' => ['sometimes', 'boolean'],
             'client_ids' => [Rule::excludeIf($platform), $multiple ? 'missing' : 'array'],
@@ -64,7 +67,7 @@ class StoreUserRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['workspace_id.required' => 'Choose a workspace for this role.'];
+        return ['workspace_id.required' => 'Choose a workspace for this role.', 'phone.regex' => 'Use only digits, spaces, + ( ) - and dots.'];
     }
 
     public function fromAdmin(): bool

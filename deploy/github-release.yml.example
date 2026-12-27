@@ -1,0 +1,70 @@
+# Example. It does nothing here. To use it, replace .github/workflows/deploy.yml with it.
+# It starts only by hand. Make two environments in GitHub, "staging" and "production", and let
+# "production" require an approval. Each has its own server and secrets:
+# DEPLOY_HOST, DEPLOY_USER, DEPLOY_KEY, DEPLOY_KNOWN_HOSTS (the server's key, checked by you).
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to
+        type: choice
+        options: [staging, production]
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_USER: boughdigital, POSTGRES_PASSWORD: testing, POSTGRES_DB: boughdigital_testing }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.5', extensions: 'bcmath, intl, pcntl, pdo_pgsql, redis, zip' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: composer install --no-interaction
+      - run: npm ci && npm run build
+      - run: cp .env.example .env && php artisan key:generate
+      - run: vendor/bin/pint --test
+      - run: composer audit && npm audit --omit=dev
+      - run: composer test && composer test:rls
+        env: { DB_HOST: 127.0.0.1, DB_USERNAME: boughdigital, DB_PASSWORD: testing }
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.5' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: deploy/build.sh out
+      - name: Copy and release
+        env:
+          KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET: ${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}
+          # The folder and settings of each environment, see docs/staging.md.
+          NAME: ${{ inputs.target == 'production' && 'portal' || 'portal-staging' }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
+          build="$(basename out/*.tar.gz)"
+          scp -i ~/.ssh/id out/* "$TARGET:/srv/$NAME/incoming/"
+          ssh -i ~/.ssh/id "$TARGET" "/srv/$NAME/tools/release.sh /etc/$NAME/release.conf /srv/$NAME/incoming/$build"

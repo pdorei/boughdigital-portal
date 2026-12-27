@@ -5,6 +5,7 @@ namespace App\Services\Upwork;
 use App\Enums\PlatformIntegrationProvider;
 use App\Services\Integrations\PlatformIntegrationService;
 use App\Services\Upwork\Client\GraphqlUpworkClient;
+use App\Services\Upwork\Client\UpworkActivityClient;
 use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
 use App\Services\Upwork\Client\UpworkBudgetExceededException;
@@ -27,6 +28,8 @@ use Illuminate\Support\Str;
  * - discovery: search, job details and the connection test (fields cited on
  *   GraphqlUpworkClient).
  * - apply: createJobProposal and the identity lookup (UpworkProposalSubmitter::SCHEMA).
+ * - messages, outcomes, contracts: only when the server setting allows them
+ *   (UpworkCapabilities). They lock only themselves, never the two above.
  *
  * Fixture mode makes no calls and needs no check.
  */
@@ -67,7 +70,7 @@ class UpworkSchemaCheck
      */
     public static function groups(): array
     {
-        return ['discovery' => self::DISCOVERY, 'apply' => UpworkProposalSubmitter::SCHEMA];
+        return ['discovery' => self::DISCOVERY, 'apply' => UpworkProposalSubmitter::SCHEMA, ...array_intersect_key(UpworkActivityClient::SCHEMA, array_flip(UpworkCapabilities::allowed()))];
     }
 
     /**
@@ -150,7 +153,7 @@ class UpworkSchemaCheck
 
         $this->integrations->putUpworkSetting('schema_check', $result);
 
-        $locked = collect($result['groups'])->reject(fn (array $group) => $group['ok'])->keys();
+        $locked = collect($result['groups'])->only(['discovery', 'apply'])->reject(fn (array $group) => $group['ok'])->keys();
         if ($locked->isNotEmpty()) {
             $this->integrations->recordProblem(PlatformIntegrationProvider::Upwork, 'Schema check: '.$locked->implode(' and ').' locked. '.($result['error'] ?? 'Missing: '.Str::limit(collect($result['groups'])->flatMap(fn (array $group) => $group['missing'])->unique()->implode(', '), 300)));
         }

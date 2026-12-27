@@ -19,6 +19,9 @@ class ClientIntegrationTest extends TestCase
 
     private const API_KEY = 'semrush-live-key-8f3a91c2d7e4';
 
+    /** WordPress is the service a client still has a secret for. */
+    private const LOGIN = ['reference' => 'https://acorn.example/wp-admin', 'app_password' => self::API_KEY];
+
     public function test_admin_can_connect_list_and_view_an_api_key_integration_without_exposing_the_key(): void
     {
         $workspace = $this->workspace();
@@ -26,15 +29,16 @@ class ClientIntegrationTest extends TestCase
         $this->actingAs($this->member($workspace));
 
         $created = $this->postJson($this->url($client), [
-            'provider' => 'semrush',
+            'provider' => 'wordpress',
             'name' => 'Main account',
-            'credentials' => ['api_key' => self::API_KEY],
+            'credentials' => self::LOGIN,
         ])->assertCreated()
-            ->assertJsonPath('data.provider', 'semrush')
-            ->assertJsonPath('data.provider_label', 'Semrush')
-            ->assertJsonPath('data.auth_type', 'api_key')
+            ->assertJsonPath('data.provider', 'wordpress')
+            ->assertJsonPath('data.provider_label', 'WordPress')
+            ->assertJsonPath('data.auth_type', 'reference')
             ->assertJsonPath('data.status', 'connected')
             ->assertJsonPath('data.credential_configured', true)
+            ->assertJsonPath('data.saved_secrets', ['app_password'])
             ->assertJsonMissingPath('data.credentials');
         $this->assertStringNotContainsString(self::API_KEY, $created->getContent());
 
@@ -65,14 +69,14 @@ class ClientIntegrationTest extends TestCase
         $client = $this->client($workspace);
         $this->actingAs($this->member($workspace));
 
-        $id = $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['api_key' => self::API_KEY]])->json('data.id');
+        $id = $this->postJson($this->url($client), ['provider' => 'wordpress', 'credentials' => self::LOGIN])->json('data.id');
 
         $stored = DB::table('client_integrations')->where('id', $id)->value('credentials');
         $this->assertStringNotContainsString(self::API_KEY, $stored);
-        $this->assertSame(['api_key' => self::API_KEY], json_decode(Crypt::decryptString($stored), true));
+        $this->assertSame(self::LOGIN, json_decode(Crypt::decryptString($stored), true));
 
         $integration = ClientIntegration::query()->findOrFail($id);
-        $this->assertSame(['api_key' => self::API_KEY], $integration->credentials);
+        $this->assertSame(self::LOGIN, $integration->credentials);
         $this->assertArrayNotHasKey('credentials', $integration->toArray());
     }
 
@@ -82,16 +86,16 @@ class ClientIntegrationTest extends TestCase
         $client = $this->client($workspace);
         $this->actingAs($this->member($workspace));
 
-        $id = $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['api_key' => self::API_KEY]])->json('data.id');
+        $id = $this->postJson($this->url($client), ['provider' => 'wordpress', 'credentials' => self::LOGIN])->json('data.id');
 
-        $this->patchJson($this->url($client, $id), ['name' => 'Agency account', 'credentials' => ['api_key' => '']])
+        $this->patchJson($this->url($client, $id), ['name' => 'Agency account', 'credentials' => ['app_password' => '']])
             ->assertOk()
             ->assertJsonPath('data.name', 'Agency account')
             ->assertJsonPath('data.credential_configured', true);
-        $this->assertSame(['api_key' => self::API_KEY], ClientIntegration::query()->findOrFail($id)->credentials);
+        $this->assertSame(self::LOGIN, ClientIntegration::query()->findOrFail($id)->credentials);
 
-        $this->patchJson($this->url($client, $id), ['credentials' => ['api_key' => 'replacement-key-5521']])->assertOk();
-        $this->assertSame(['api_key' => 'replacement-key-5521'], ClientIntegration::query()->findOrFail($id)->credentials);
+        $this->patchJson($this->url($client, $id), ['credentials' => ['app_password' => 'replacement-key-5521']])->assertOk();
+        $this->assertSame([...self::LOGIN, 'app_password' => 'replacement-key-5521'], ClientIntegration::query()->findOrFail($id)->credentials);
 
         $this->patchJson($this->url($client, $id), ['provider' => 'facebook'])->assertUnprocessable()->assertJsonValidationErrors('provider');
 
@@ -106,7 +110,7 @@ class ClientIntegrationTest extends TestCase
         $client = $this->client($workspace);
         $this->actingAs($this->member($workspace));
 
-        $id = $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['api_key' => self::API_KEY]])->json('data.id');
+        $id = $this->postJson($this->url($client), ['provider' => 'wordpress', 'credentials' => self::LOGIN])->json('data.id');
 
         $this->postJson($this->url($client, $id).'/disconnect')
             ->assertOk()
@@ -118,7 +122,7 @@ class ClientIntegrationTest extends TestCase
         // Renaming a disconnected integration does not reconnect it.
         $this->patchJson($this->url($client, $id), ['name' => 'Paused'])->assertOk()->assertJsonPath('data.status', 'disconnected');
 
-        $this->patchJson($this->url($client, $id), ['credentials' => ['api_key' => 'new-key-7781']])
+        $this->patchJson($this->url($client, $id), ['credentials' => [...self::LOGIN, 'app_password' => 'new-key-7781']])
             ->assertOk()
             ->assertJsonPath('data.status', 'connected')
             ->assertJsonPath('data.credential_configured', true);
@@ -130,26 +134,62 @@ class ClientIntegrationTest extends TestCase
         $this->assertSame(['integration.connected', 'integration.disconnected', 'integration.updated', 'integration.connected', 'integration.deleted'], $actions);
     }
 
+    public function test_an_integration_from_before_google_used_ids_can_still_be_edited(): void
+    {
+        $workspace = $this->workspace();
+        $client = $this->client($workspace);
+        $this->actingAs($this->member($workspace));
+        $old = $client->integrations()->create(['provider' => 'google_analytics', 'auth_type' => 'oauth', 'status' => 'disconnected', 'credentials' => ['access_token' => 'old']]);
+
+        $this->patchJson($this->url($client, $old->id), ['credentials' => ['reference' => '123456789']])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'connected')
+            ->assertJsonPath('data.reference', '123456789');
+        $this->assertSame(['reference' => '123456789'], $old->refresh()->credentials);
+    }
+
+    public function test_semrush_holds_a_project_id_and_an_old_key_stays_out_of_sight(): void
+    {
+        $workspace = $this->workspace();
+        $client = $this->client($workspace);
+        $this->actingAs($this->member($workspace));
+        $old = $this->integration($client);
+
+        $this->assertStringNotContainsString(self::API_KEY, $this->getJson($this->url($client))->assertOk()->getContent());
+        $this->patchJson($this->url($client, $old->id), ['credentials' => ['reference' => self::API_KEY]])->assertUnprocessable()->assertJsonValidationErrors('credentials.reference');
+        $this->patchJson($this->url($client, $old->id), ['credentials' => ['reference' => '7654321']])->assertOk()->assertJsonPath('data.reference', '7654321')->assertJsonPath('data.auth_type', 'reference');
+        $this->assertSame(['reference' => '7654321'], $old->refresh()->credentials);
+    }
+
     public function test_provider_rules_are_enforced(): void
     {
         $workspace = $this->workspace();
         $client = $this->client($workspace);
         $this->actingAs($this->member($workspace));
 
-        $this->postJson($this->url($client), ['provider' => 'google_analytics', 'credentials' => ['access_token' => 'x']])
+        // Not built yet, so it cannot be saved.
+        $this->postJson($this->url($client), ['provider' => 'facebook', 'credentials' => ['access_token' => 'x']])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('provider');
 
+        // Google is read with the agency's own account: a client has an ID here and never a token.
+        $this->postJson($this->url($client), ['provider' => 'google_analytics', 'credentials' => ['access_token' => 'x']])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('credentials.reference');
+
         $this->postJson($this->url($client), ['provider' => 'semrush'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('credentials.api_key');
+            ->assertJsonValidationErrors('credentials.reference');
+        $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['api_key' => self::API_KEY]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('credentials.reference');
 
         $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['password' => 'x']])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('credentials');
 
-        $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['api_key' => self::API_KEY]])->assertCreated();
-        $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['api_key' => 'second']])
+        $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['reference' => '7654321']])->assertCreated();
+        $this->postJson($this->url($client), ['provider' => 'semrush', 'credentials' => ['reference' => '1234567']])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('provider');
 
@@ -165,9 +205,9 @@ class ClientIntegrationTest extends TestCase
         $workspace = $this->workspace();
         $client = $this->client($workspace);
         $integration = $this->integration($client);
-        $payload = ['provider' => 'semrush', 'credentials' => ['api_key' => 'x']];
+        $payload = ['provider' => 'semrush', 'credentials' => ['reference' => '1']];
 
-        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client))->assertForbidden();
+        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client))->assertNoAccess();
 
         foreach ([UserRole::Writer, UserRole::TeamLeader] as $role) {
             $member = $this->member($workspace, $role);
@@ -179,10 +219,10 @@ class ClientIntegrationTest extends TestCase
                 ->assertJsonPath('meta.can_create', false)
                 ->assertJsonPath('data.0.can.update', false)
                 ->assertJsonPath('data.0.can.delete', false);
-            $this->postJson($this->url($client), $payload)->assertForbidden();
-            $this->patchJson($this->url($client, $integration->id), ['name' => 'Changed'])->assertForbidden();
-            $this->postJson($this->url($client, $integration->id).'/disconnect')->assertForbidden();
-            $this->deleteJson($this->url($client, $integration->id))->assertForbidden();
+            $this->postJson($this->url($client), $payload)->assertNoAccess();
+            $this->patchJson($this->url($client, $integration->id), ['name' => 'Changed'])->assertNoAccess();
+            $this->postJson($this->url($client, $integration->id).'/disconnect')->assertNoAccess();
+            $this->deleteJson($this->url($client, $integration->id))->assertNoAccess();
         }
 
         $this->assertSame(['api_key' => self::API_KEY], $integration->refresh()->credentials);
@@ -202,7 +242,7 @@ class ClientIntegrationTest extends TestCase
 
         $this->getJson($foreign)->assertNotFound();
         $this->getJson("{$foreign}/{$integration->id}")->assertNotFound();
-        $this->postJson($foreign, ['provider' => 'semrush', 'credentials' => ['api_key' => 'planted']])->assertNotFound();
+        $this->postJson($foreign, ['provider' => 'semrush', 'credentials' => ['reference' => '1']])->assertNotFound();
         $this->patchJson("{$foreign}/{$integration->id}", ['credentials' => ['api_key' => 'hijacked']])->assertNotFound();
         $this->postJson("{$foreign}/{$integration->id}/disconnect")->assertNotFound();
         $this->deleteJson("{$foreign}/{$integration->id}")->assertNotFound();

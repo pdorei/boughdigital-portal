@@ -2,7 +2,7 @@ import React from 'react';
 import FormField from '@/components/forms/FormField';
 
 export default function Select({ name, label, options = [], defaultValue = '', error, disabled = false, value, onChange, className = '' }) {
-    const controlProps = value === undefined ? { defaultValue } : { value, onChange };
+    const controlProps = value === undefined ? { defaultValue, onChange } : { value, onChange };
 
     return (
         <FormField label={label} error={error} className={className}>

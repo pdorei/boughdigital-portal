@@ -150,9 +150,9 @@ class UpworkProfileTest extends TestCase
         $workspace = Workspace::query()->create(['name' => 'Bough Digital', 'slug' => 'bough']);
         $admin = User::factory()->create(['workspace_id' => $workspace->id, 'role' => UserRole::Admin]);
 
-        $this->actingAs($admin)->postJson("/admin/api/upwork/samples/{$sample->id}", ['title' => 'Hacked'])->assertForbidden();
-        $this->actingAs($admin)->deleteJson("/admin/api/upwork/samples/{$sample->id}")->assertForbidden();
-        $this->actingAs($admin)->get("/admin/api/upwork/samples/{$sample->id}/download")->assertForbidden();
+        $this->actingAs($admin)->postJson("/admin/api/upwork/samples/{$sample->id}", ['title' => 'Hacked'])->assertNoAccess();
+        $this->actingAs($admin)->deleteJson("/admin/api/upwork/samples/{$sample->id}")->assertNoAccess();
+        $this->actingAs($admin)->get("/admin/api/upwork/samples/{$sample->id}/download")->assertNoAccess();
 
         $this->assertSame('Private', $sample->refresh()->title);
     }

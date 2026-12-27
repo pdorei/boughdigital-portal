@@ -14,6 +14,10 @@ final class ArticleWorkflow
     public static function statuses(User $user, int $workspaceId, ?Article $article): array
     {
         $current = $article?->status ?? ArticleStatus::Draft;
+        // Delivery work moves through DeliveryWorkflowService only, so approvals cannot be skipped here.
+        if ($article?->stage) {
+            return [$current->value];
+        }
         $permissions = WorkspacePermissions::abilities($user, $workspaceId);
         $admin = in_array($user->roleInWorkspace($workspaceId), [UserRole::Admin, UserRole::SuperAdmin], true);
         $allowed = [$current->value];
@@ -43,6 +47,16 @@ final class ArticleWorkflow
 
     public static function authorize(User $user, int $workspaceId, array $data, ?Article $article = null): void
     {
+        if ($article?->stage) {
+            foreach (['status', 'published_at', 'published_url', 'assigned_writer_id'] as $field) {
+                $now = $article->{$field};
+                $now = $now instanceof \BackedEnum ? $now->value : $now;
+                $same = $field === 'published_at' ? (blank($data[$field] ?? null) ? $now === null : $now?->equalTo($data[$field])) : (string) ($data[$field] ?? '') === (string) $now;
+                abort_if(array_key_exists($field, $data) && ! $same, 403, 'This piece is in the delivery workflow. Use its workflow actions.');
+            }
+
+            return;
+        }
         if (array_key_exists('assigned_writer_id', $data)) {
             abort_unless($user->hasPermission('delivery.articles.assign', $workspaceId), 403);
         }

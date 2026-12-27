@@ -1,0 +1,90 @@
+# Example for one server. Copy it to /etc/nginx/sites-available/portal, replace portal.example.com,
+# and test with `nginx -t` before reloading. For staging see docs/staging.md.
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name portal.example.com;
+
+    # Certbot answers here when it renews the certificate.
+    location ^~ /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 301 https://$host$request_uri; }
+}
+
+server {
+    # Nginx 1.24, as in Ubuntu 24.04, has no separate "http2 on".
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name portal.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/portal.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/portal.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:portal_tls:10m;
+    ssl_session_timeout 1d;
+    server_tokens off;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    # Nobody may show the portal inside their own page.
+    add_header X-Frame-Options "SAMEORIGIN" always;
+
+    access_log /var/log/nginx/portal.access.log;
+    error_log /var/log/nginx/portal.error.log warn;
+    gzip on;
+    gzip_types text/css text/javascript application/javascript application/json image/svg+xml;
+
+    # Only this folder is public. Never point it at the portal folder itself.
+    root /srv/portal/current/public_html;
+    index index.php;
+
+    # Uploads are limited to 20 MB by the portal; several files can come together.
+    client_max_body_size 64m;
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    # Built files have a new name whenever they change.
+    location /build/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        # A location with its own headers does not take over the ones above.
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        try_files $uri =404;
+    }
+
+    # $realpath_root follows the "current" link, so a new release is used at once.
+    location = /index.php {
+        fastcgi_pass unix:/run/php/portal.sock;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_read_timeout 120s;
+        fastcgi_buffers 16 16k;
+        fastcgi_buffer_size 32k;
+    }
+
+    location ~ \.php$ { return 404; }
+    location ~ /\.(?!well-known) { return 404; }
+
+    # Live updates (Reverb).
+    location /app {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 120s;
+    }
+
+    # Writing together. The address /collaboration/ belongs to the portal and is only for this server.
+    location /collaborate {
+        proxy_pass http://127.0.0.1:6402;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 120s;
+    }
+}

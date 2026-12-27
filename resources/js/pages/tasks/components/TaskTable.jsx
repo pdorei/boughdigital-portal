@@ -19,7 +19,7 @@ export default function TaskTable({ tasks, base, showClient = true, emptyCopy = 
     return (
         <Table wide
             columns={[
-                { key: 'title', label: 'Task', render: (task) => <button type="button" className="client-link link-button" onClick={() => onView(task)}>{task.title}</button> },
+                { key: 'title', label: 'Task', render: (task) => <button type="button" className="client-link link-button" onClick={() => onView(task)}>{task.title}{task.category ? <span className="cell-sub pillar-name"><i className="pillar-swatch" style={{ backgroundColor: task.category.colour }} aria-hidden="true" />{task.category.name}</span> : null}</button> },
                 ...(showClient ? [{
                     key: 'client',
                     label: 'Client',

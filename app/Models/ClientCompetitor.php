@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CompetitorTier;
 use App\Enums\CompetitorType;
+use App\Models\Concerns\RecordsOrigin;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable(['client_id', 'competitor_name', 'competitor_domain', 'description', 'industry', 'notes', 'contact', 'social_media', 'keywords', 'location', 'competitor_type', 'tier'])]
 class ClientCompetitor extends Model
 {
+    use RecordsOrigin;
+
     public const CONTACT_FIELDS = ['name', 'email', 'phone'];
 
     public const SOCIAL_NETWORKS = ['facebook', 'instagram', 'linkedin', 'youtube', 'x'];

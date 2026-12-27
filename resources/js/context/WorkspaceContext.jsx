@@ -13,6 +13,7 @@ export function WorkspaceProvider({ bootstrap, children }) {
             page: bootstrap.page || 'welcome',
             pageData: bootstrap.pageData || {},
             section: bootstrap.section || null,
+            notificationCopies: bootstrap.notificationCopies || null,
             userDatePreferences: bootstrap.userDatePreferences || {},
             workspace,
             workspaceBusinessDatePreferences: bootstrap.workspaceBusinessDatePreferences || {},

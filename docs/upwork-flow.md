@@ -46,7 +46,7 @@ flowchart TD
 
 ## 1. Trigger
 
-- **Manual only.** Super Admin presses **Check for new jobs** on Overview or Jobs. The dialog offers all enabled categories or one category, plus **Compare search modes** (one category only). It shows the estimated calls and the calls left today.
+- **By hand.** A Super Admin presses **Check for new jobs** on Overview or Jobs. The dialog offers all enabled categories or one category, plus **Compare search modes** (one category only). It shows the estimated calls and the calls left today.
 - The server refuses to start when:
   - Upwork is not connected;
   - a check is already queued or running;
@@ -55,16 +55,16 @@ flowchart TD
   - the last manual check was under 5 minutes ago;
   - no category is enabled, or the enabled categories have no keywords.
 - The check is queued as `DiscoverUpworkJobs`. The scheduler's queue worker (every minute) runs it, and the page polls every 3 s.
-- **Automatic checking is off and cannot be switched on.**
-  - `automatic_checking` is hardcoded `false` in config, and `isDue()` returns false.
-  - The settings request rejects `automation_enabled`.
-  - The UI checkbox is disabled ("coming later").
-- The scheduler has five entries:
+- **Automatic checking is off, and the page cannot switch it on.**
+  - It needs the server setting `UPWORK_AUTOMATIC_CHECKING=true` (default `false`), after Upwork approved regular checks and you decided for them.
+  - Without it `isDue()` returns false, the settings request rejects `automation_enabled` and the checkbox is disabled with the reason.
+- The scheduler has six entries:
   - `queue:drain`: the worker, every minute.
   - `upwork:token-keepalive`: token refresh, 03:15 daily.
   - `upwork:expire`: every 5 min.
   - `upwork:abandon-stale-checks`: every 5 min, marks checks queued for more than 30 min as `failed`. It runs in the scheduler itself, not on the queue, because a stuck queue is the problem it catches.
   - `upwork:discover`: every minute, but it does nothing while automatic checking is off.
+  - `upwork:activity`: every 15 min, reads rooms, results and contracts. It does nothing until the locks in [integrations.md](integrations.md) are open; all are closed by default.
 - **Run status:** `queued → running → completed | partial | rate_limited | failed`.
 
 Files: `routes/web.php`, `app/Http/Controllers/Admin/Api/Upwork/UpworkCheckController.php`, `app/Services/Upwork/UpworkManualCheckService.php`, `app/Jobs/Upwork/DiscoverUpworkJobs.php`, `config/upwork.php`, `routes/console.php`, `resources/js/pages/admin/upwork/components/CheckForJobs.jsx`.
@@ -385,7 +385,7 @@ Files: `app/Jobs/Upwork/ExpireUpworkItems.php`, `app/Services/Upwork/UpworkJobSe
 
 | Setting | Default | Where to change |
 |---|---|---|
-| Automatic checking | off (cannot be turned on) | `config/upwork.php` (code) |
+| Automatic checking | off | Server: `UPWORK_AUTOMATIC_CHECKING`, then Search settings |
 | Send through Upwork (`apply.enabled`) | off | Search settings |
 | Category keywords, combined search, guidance, good / not a fit | seeded per category | Categories |
 | Payment type | both | Search settings / Categories |

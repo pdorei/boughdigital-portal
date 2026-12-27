@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, ExternalLink, FileText, Pencil, Trash2 } from 'lucide-react';
+import { Download, ExternalLink, FileText, Pencil, Share2, Trash2 } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
 import RowActions from '@/components/ui/RowActions';
@@ -9,7 +9,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatBytes } from '@/utils/formatNumber';
 import { optionLabel } from '@/utils/options';
 
-export default function DocumentTable({ documents, base, showClient = true, onEdit, onDelete }) {
+export default function DocumentTable({ documents, base, showClient = true, onEdit, onShare = null, onDelete }) {
     const { formatDate } = useDateFormatter();
     const { options } = useWorkspace();
 
@@ -26,6 +26,8 @@ export default function DocumentTable({ documents, base, showClient = true, onEd
                     render: (document) => (
                         <a className="client-link" href={document.open_url} {...(document.download_url ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>
                             {document.title}
+                            {document.from_client ? <span className="cell-sub">Sent by the client</span> : null}
+                            {document.visible_to_client ? <span className="cell-sub">Shown to the client</span> : null}
                         </a>
                     ),
                 },
@@ -45,6 +47,7 @@ export default function DocumentTable({ documents, base, showClient = true, onEd
                                     ? { label: 'Download', icon: Download, href: document.download_url }
                                     : { label: 'Open link', icon: ExternalLink, href: document.external_url, external: true },
                                 document.can?.update ? { label: 'Edit details', icon: Pencil, onClick: () => onEdit(document) } : null,
+                                document.can?.update && onShare ? { label: 'Type and sharing', icon: Share2, onClick: () => onShare(document) } : null,
                                 document.can?.delete ? {
                                     label: 'Delete',
                                     icon: Trash2,

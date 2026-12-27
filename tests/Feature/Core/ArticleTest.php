@@ -175,14 +175,14 @@ class ArticleTest extends TestCase
 
         $this->actingAs($writer);
         $this->getJson($this->url($client))->assertOk()->assertJsonPath('meta.can_create', false);
-        $this->postJson($this->url($client), ['title' => 'New'])->assertForbidden();
+        $this->postJson($this->url($client), ['title' => 'New'])->assertNoAccess();
         $this->patchJson($this->url($client, $own->id), ['content_body' => 'First draft'])->assertOk()->assertJsonPath('data.word_count', 2);
-        $this->patchJson($this->url($client, $others->id), ['content_body' => 'Not mine'])->assertForbidden();
-        $this->postJson($this->scoresUrl($own), ['score_type' => 'human', 'overall_score' => 99])->assertForbidden();
+        $this->patchJson($this->url($client, $others->id), ['content_body' => 'Not mine'])->assertNoAccess();
+        $this->postJson($this->scoresUrl($own), ['score_type' => 'human', 'overall_score' => 99])->assertNoAccess();
         $this->getJson($this->scoresUrl($own))->assertOk();
-        $this->deleteJson($this->url($client, $own->id))->assertForbidden();
+        $this->deleteJson($this->url($client, $own->id))->assertNoAccess();
 
-        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client, $own->id))->assertForbidden();
+        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client, $own->id))->assertNoAccess();
     }
 
     public function test_articles_and_scores_are_isolated_between_workspaces_and_clients(): void

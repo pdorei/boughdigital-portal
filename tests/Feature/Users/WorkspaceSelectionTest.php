@@ -47,9 +47,9 @@ class WorkspaceSelectionTest extends TestCase
         $this->assertCount(1, $payload['user']['memberships']);
         $this->assertFalse($payload['abilities']['workspace.clients.view']);
         foreach (['clients', "clients/$client->id", 'tasks', 'documents'] as $path) {
-            $this->getJson("/bough/api/$path")->assertForbidden();
+            $this->getJson("/bough/api/$path")->assertNoAccess();
         }
-        $this->getJson('/admin/upwork/jobs')->assertForbidden();
+        $this->getJson('/admin/upwork/jobs')->assertNoAccess();
     }
 
     public function test_all_roles_are_listed_and_each_workspace_resolves_its_own_role(): void
@@ -89,20 +89,29 @@ class WorkspaceSelectionTest extends TestCase
         $this->getJson('/w-admin/dashboard')->assertUnauthorized();
     }
 
-    public function test_a_sales_member_opens_only_the_landing_page(): void
+    public function test_a_sales_member_opens_only_sales_pages(): void
     {
         $workspace = $this->workspace();
         $client = $this->client($workspace);
         $user = $this->member($workspace, UserRole::Sales);
         $this->grantClientAccess($user, $client);
         $payload = $this->actingAs($user)->get('/bough/dashboard')->assertOk()->viewData('boughPayload');
-        $this->assertSame('workspace-landing', $payload['page']);
-        $this->assertArrayNotHasKey('pageData', $payload);
-        $this->assertNotContains(true, $payload['abilities']);
-        foreach (['clients', "clients/$client->slug", 'tasks', 'documents', 'activity', 'team', 'settings', 'profile', 'reports', 'api/clients', "api/clients/$client->id"] as $path) {
+        $this->assertSame('sales', $payload['page']);
+        $this->assertSame([], $payload['pageData']);
+        $this->assertNotEmpty(array_filter($payload['abilities']));
+        foreach (array_keys(array_filter($payload['abilities'])) as $ability) {
+            $this->assertMatchesRegularExpression('/^(sales|inbox\.messages|people\.(training|policies|updates))\./', $ability);
+        }
+        foreach (['clients', "clients/$client->slug", 'tasks', 'documents', 'activity', 'team', 'settings', 'reports', 'accounting', 'writers', 'action-plans', 'uploads', 'content-plan', 'api/portal/overview', 'api/delivery/plan', 'api/money/invoices', 'api/people/writers', 'api/outbox', 'api/clients', "api/clients/$client->id"] as $path) {
             $this->get("/bough/$path")->assertForbidden();
         }
         $this->postJson('/bough/api/clients', ['name' => 'No'])->assertForbidden();
+        $this->get('/bough/profile')->assertOk();
+        // Without its permissions the role still opens the workspace, with nothing in it.
+        DB::table('role_permissions')->where('role', 'sales')->delete();
+        $payload = $this->get('/bough/dashboard')->assertOk()->viewData('boughPayload');
+        $this->assertSame('workspace-landing', $payload['page']);
+        $this->assertArrayNotHasKey('pageData', $payload);
         // A blocked intended page falls back to the workspace instead of an error.
         $this->post('/logout');
         $this->withSession(['url.intended' => '/bough/tasks'])->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/bough/dashboard');

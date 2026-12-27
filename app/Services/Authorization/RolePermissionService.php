@@ -39,9 +39,8 @@ final class RolePermissionService
             DB::select('select pg_advisory_xact_lock(48173, hashtext(?))', [$role->value]);
             $current = $this->read($actor, $role);
             abort_unless(hash_equals($current['revision'], $revision), 409, 'Permissions changed. Reload before saving.');
-            $defaults = PermissionRegistry::keys($role, true);
-            $next = $permissions ?? $defaults;
-            if (array_diff($next, $defaults) || count($next) !== count(array_unique($next))) {
+            $next = $permissions ?? PermissionRegistry::defaultKeys($role);
+            if (array_diff($next, PermissionRegistry::keys($role, true)) || count($next) !== count(array_unique($next))) {
                 throw ValidationException::withMessages(['permissions' => 'Select only eligible workspace permissions.']);
             }
             foreach ($next as $key) {

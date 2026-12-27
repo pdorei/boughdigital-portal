@@ -2,15 +2,19 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import { BrandLockup } from '@/components/layout/Brand';
+import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useNavBadges } from '@/hooks/useNavBadges';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { TAB_CHANGED } from '@/utils/tabs';
 
 export default function Sidebar({ nav, base, workspace, section, onClose = null }) {
     const navRef = useRef(null);
     const { page } = useWorkspace();
     const { can } = usePermissions();
-    const navBadges = useNavBadges(section === 'admin' && can('upwork.manage'));
+    const { user } = useAuth();
+    const navBadges = useNavBadges(section === 'admin' ? can('upwork.manage') : section === 'workspace', section === 'workspace' ? workspace?.slug : null);
+    const tab = useCurrentTab();
     const bumps = useBadgeBumps(navBadges);
 
     // The navigation scrolls on its own; start with the current page in view.
@@ -29,17 +33,17 @@ export default function Sidebar({ nav, base, workspace, section, onClose = null 
                 {onClose ? <IconButton icon={X} label="Close navigation" onClick={onClose} /> : null}
             </div>
             <nav ref={navRef} className="nav-list" aria-label="Main">
-                {nav.filter((item) => !item.ability || can(item.ability)).map(({ type, slug, active, label, icon: Icon, badge }) => {
+                {visibleItems(nav, can, user?.role === 'super_admin').map(({ type, slug, tab: itemTab, first, active, label, icon: Icon, badge }) => {
                     if (type === 'section') {
                         return <div key={`section-${label}`} className="nav-section-label">{label}</div>;
                     }
 
-                    const isActive = (active || [slug]).includes(page);
-                    // Counts come from the server (/admin/api/nav-badges), never computed here.
+                    const isActive = (active || [slug]).includes(page) && (!itemTab || (tab ? itemTab === tab : first));
+                    // Counts come from the server (nav-badges), never computed here.
                     const count = badge ? Number(navBadges?.[badge] || 0) : 0;
 
                     return (
-                        <a key={slug} className={`nav-link${isActive ? ' is-active' : ''}`} href={`${base}/${slug}`} aria-current={isActive ? 'page' : undefined}>
+                        <a key={label} className={`nav-link${isActive ? ' is-active' : ''}`} href={`${base}/${slug}${itemTab ? `?tab=${itemTab}` : ''}`} aria-current={isActive ? 'page' : undefined}>
                             <Icon size={18} aria-hidden="true" />
                             <span>{label}</span>
                             {count > 0 ? (
@@ -51,6 +55,28 @@ export default function Sidebar({ nav, base, workspace, section, onClose = null 
             </nav>
         </aside>
     );
+}
+
+/** The section in the address, for menu items that open one section of a page. */
+function useCurrentTab() {
+    const read = () => new URLSearchParams(window.location.search).get('tab');
+    const [tab, setTab] = useState(read);
+
+    useEffect(() => {
+        const update = () => setTab(read());
+        window.addEventListener(TAB_CHANGED, update);
+
+        return () => window.removeEventListener(TAB_CHANGED, update);
+    }, []);
+
+    return tab;
+}
+
+/** Drops links the user cannot open, then section labels left without a link. */
+function visibleItems(nav, can, isPlatform) {
+    const allowed = nav.filter((item) => (!item.personal || !isPlatform) && (!item.ability || [item.ability].flat().some(can)));
+
+    return allowed.filter((item, index) => item.type !== 'section' || (allowed[index + 1] && allowed[index + 1].type !== 'section'));
 }
 
 /**

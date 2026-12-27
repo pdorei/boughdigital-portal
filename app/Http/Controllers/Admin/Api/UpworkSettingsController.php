@@ -15,7 +15,7 @@ class UpworkSettingsController extends Controller
     {
         $this->authorize('manage-platform-settings');
 
-        return response()->json(['data' => $this->settings->settings()]);
+        return response()->json(['data' => $this->payload($this->settings->settings())]);
     }
 
     public function update(UpworkSettingsRequest $request): JsonResponse
@@ -23,8 +23,14 @@ class UpworkSettingsController extends Controller
         $this->authorize('manage-platform-settings');
 
         return response()->json([
-            'data' => $this->settings->update($request->validated(), $request->user()),
+            'data' => $this->payload($this->settings->update($request->validated(), $request->user())),
             'message' => 'Upwork settings saved.',
         ]);
+    }
+
+    /** Whether the server allows automatic checking; the page cannot change it. */
+    private function payload(array $settings): array
+    {
+        return [...$settings, 'automatic_available' => (bool) config('upwork.automatic_checking', false)];
     }
 }

@@ -8,7 +8,7 @@ import AuthLayout from '@/layouts/AuthLayout';
 import { useAuth } from '@/hooks/useAuth';
 
 export default function Login() {
-    const { csrf, errors, old } = useAuth();
+    const { csrf, errors, googleSignIn, old } = useAuth();
 
     return (
         <AuthLayout title="Sign in" subtitle="Use your Bough Digital account to continue.">
@@ -21,6 +21,8 @@ export default function Login() {
                     <a className="link" href="/forgot-password">Forgot password?</a>
                 </div>
                 <Button type="submit" full>Sign in</Button>
+                {googleSignIn ? <Button href="/auth/google" variant="secondary" full>Sign in with Google</Button> : null}
+                <a className="link text-center" href="/client-login">Client? Get a sign-in link by email</a>
             </form>
         </AuthLayout>
     );

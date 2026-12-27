@@ -25,7 +25,7 @@ class ClientController extends Controller
         }
         $this->authorize('viewAny', [Client::class, $workspace]);
 
-        return ClientResource::collection($this->clients->list($workspace, $request->user(), $request->only(['search', 'status', 'page', 'per_page'])));
+        return ClientResource::collection($this->clients->list($workspace, $request->user(), $request->only(['search', 'status', 'billing', 'team_leader', 'page', 'per_page'])));
     }
 
     public function store(ClientRequest $request): ClientResource
@@ -44,7 +44,7 @@ class ClientController extends Controller
         $client = $this->clients->findInWorkspace($this->tenant->workspace(), $client);
         $this->authorize('view', $client);
 
-        return new ClientResource($client);
+        return new ClientResource($client->load(['teamLeader:id,name', 'leadWriter:id,name', 'salesType:id,name']));
     }
 
     public function update(ClientRequest $request, string $workspace, int $client): ClientResource

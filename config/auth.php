@@ -99,6 +99,13 @@ return [
             'expire' => 60,
             'throttle' => 60,
         ],
+        // Links for new people. They last longer, so they have their own table and never extend an ordinary reset link.
+        'invitations' => [
+            'provider' => 'users',
+            'table' => 'invitation_tokens',
+            'expire' => 3 * 24 * 60,
+            'throttle' => 60,
+        ],
     ],
 
     /*

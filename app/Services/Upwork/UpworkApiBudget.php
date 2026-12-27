@@ -21,6 +21,10 @@ use InvalidArgumentException;
  *   schema_check             the schema-check lock
  *   identity                 the freelancer identity used by Apply
  *   submit                   Apply (createJobProposal)
+ *   rooms, stories, outcomes, contracts
+ *                            reading after a proposal was sent (at most
+ *                            activity_daily_calls, 60). They count towards the
+ *                            450 as well, so the last 50 stay for people.
  *
  * All kinds share daily_calls (500). The day is the business day in
  * config('upwork.timezone'). The counter row is locked while it is checked and
@@ -33,7 +37,9 @@ class UpworkApiBudget
 {
     public const DISCOVERY_KINDS = ['search', 'details'];
 
-    public const KINDS = ['search', 'details', 'token', 'account', 'connection_test', 'schema_check', 'identity', 'submit'];
+    public const KINDS = ['search', 'details', 'token', 'account', 'connection_test', 'schema_check', 'identity', 'submit', ...self::ACTIVITY_KINDS];
+
+    public const ACTIVITY_KINDS = ['rooms', 'stories', 'outcomes', 'contracts'];
 
     public function __construct(private PlatformIntegrationService $integrations) {}
 
@@ -54,9 +60,10 @@ class UpworkApiBudget
         }
 
         $day = $this->today();
-        $discovery = in_array($kind, self::DISCOVERY_KINDS, true);
+        $activity = in_array($kind, self::ACTIVITY_KINDS, true);
+        $discovery = $activity || in_array($kind, self::DISCOVERY_KINDS, true);
 
-        DB::transaction(function () use ($day, $kind, $discovery): void {
+        DB::transaction(function () use ($day, $kind, $discovery, $activity): void {
             DB::table('upwork_api_usage')->insertOrIgnore([
                 'day' => $day, 'calls' => 0, 'discovery_calls' => 0, 'by_kind' => null, 'created_at' => now(), 'updated_at' => now(),
             ]);
@@ -68,10 +75,13 @@ class UpworkApiBudget
             }
 
             if ($discovery && (int) $row->discovery_calls >= $this->discoveryLimit()) {
-                throw new UpworkBudgetExceededException("Discovery stopped at {$this->discoveryLimit()} Upwork API calls today; the rest of the daily budget is kept for other calls.");
+                throw new UpworkBudgetExceededException("Searching and reading stopped at {$this->discoveryLimit()} Upwork API calls today; the rest of the daily budget is kept for other calls.");
             }
 
             $byKind = json_decode((string) ($row->by_kind ?? '{}'), true) ?: [];
+            if ($activity && $this->activityCalls($byKind) >= $this->activityLimit()) {
+                throw new UpworkBudgetExceededException("Reading from Upwork stopped at {$this->activityLimit()} calls today. It continues tomorrow.");
+            }
             $byKind[$kind] = (int) ($byKind[$kind] ?? 0) + 1;
 
             DB::table('upwork_api_usage')->where('day', $day)->update([
@@ -96,8 +106,12 @@ class UpworkApiBudget
         $usage = $this->usage();
         $remaining = $this->dailyLimit() - $usage['calls'];
 
-        if (in_array($kind, self::DISCOVERY_KINDS, true)) {
+        if (in_array($kind, [...self::DISCOVERY_KINDS, ...self::ACTIVITY_KINDS], true)) {
             $remaining = min($remaining, $this->discoveryLimit() - $usage['discovery_calls']);
+        }
+
+        if (in_array($kind, self::ACTIVITY_KINDS, true)) {
+            $remaining = min($remaining, $this->activityLimit() - $this->activityCalls($usage['by_kind']));
         }
 
         return max(0, $remaining);
@@ -166,6 +180,17 @@ class UpworkApiBudget
     public function discoveryLimit(): int
     {
         return min($this->dailyLimit(), (int) config('upwork.budget.discovery_daily_calls', 450));
+    }
+
+    public function activityLimit(): int
+    {
+        return (int) config('upwork.budget.activity_daily_calls', 60);
+    }
+
+    /** @param  array<string, int>  $byKind */
+    private function activityCalls(array $byKind): int
+    {
+        return (int) array_sum(array_intersect_key($byKind, array_flip(self::ACTIVITY_KINDS)));
     }
 
     private function today(): string

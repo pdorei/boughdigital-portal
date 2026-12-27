@@ -5,6 +5,7 @@ namespace App\Services\Upwork;
 use App\Enums\ActivityEvent;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -18,14 +19,25 @@ class UpworkSettingsService
 {
     private const KEY = 'upwork';
 
-    public function __construct(private ActivityLogger $activity) {}
+    public function __construct(private ActivityLogger $activity, private UpworkPrompts $prompts) {}
 
     /**
      * @return array<string, mixed>
      */
     public function settings(): array
     {
-        $stored = $this->stored();
+        return [...$this->base(), 'prompts' => $this->prompts->templates()];
+    }
+
+    /**
+     * Everything except the prompts, which are versioned in the prompts table.
+     *
+     * @return array<string, mixed>
+     */
+    private function base(): array
+    {
+        // Prompt texts saved here before they had versions stay stored, but are no longer used.
+        $stored = Arr::except($this->stored(), 'prompts');
 
         // Settings saved before categories existed carry searches A/B/C; the
         // new "search" section is derived from them until it is saved once.
@@ -64,7 +76,7 @@ class UpworkSettingsService
 
     public function get(string $key, mixed $default = null): mixed
     {
-        return data_get($this->settings(), $key, $default);
+        return data_get(str_starts_with($key, 'prompts') ? $this->settings() : $this->base(), $key, $default);
     }
 
     /**
@@ -74,9 +86,11 @@ class UpworkSettingsService
     public function update(array $data, User $user): array
     {
         $before = $this->settings();
-        $stored = $this->merge($this->stored(), $data);
 
-        $this->write($stored);
+        DB::transaction(function () use ($data, $user): void {
+            $this->write($this->merge($this->stored(), Arr::except($data, 'prompts')));
+            $this->prompts->save($data['prompts'] ?? [], $user);
+        });
 
         $after = $this->settings();
         $changed = collect(array_keys($data))
@@ -177,11 +191,9 @@ class UpworkSettingsService
                 'summary' => '',
                 'won_proposals' => [],
             ],
-            'prompts' => [
-                'fit_check' => $this->defaultFitPrompt(),
-                'cover_letter' => $this->defaultCoverLetterPrompt(),
-                'screening_answers' => $this->defaultScreeningPrompt(),
-            ],
+            // Upwork > Leads: the workspace whose lead list gets every proposal
+            // once it is sent. Off until a person chooses one.
+            'leads' => ['workspace_id' => null],
         ];
     }
 
@@ -231,77 +243,5 @@ class UpworkSettingsService
         $exists
             ? DB::table('application_settings')->where('key', self::KEY)->update($value)
             : DB::table('application_settings')->insert([...$value, 'key' => self::KEY, 'created_at' => now()]);
-    }
-
-    private function defaultFitPrompt(): string
-    {
-        return <<<'TXT'
-You screen Upwork jobs for me, Robert Reeve, an independent Australian freelancer (Expert Vetted, 99% Job Success). I only take work in these categories:
-{{categories}}
-
-First choose the one category this job belongs to (category_slug), or "none" if it fits none of them. Then score how well this job fits me from 0 to 100. Good fits have a clear scope, a realistic budget, a client with hiring history, and work I can deliver well on my own. Penalise vague scope, unpaid tests, requests to work off-platform, guaranteed-ranking demands, very low budgets, jobs that need an agency or a team, and anything outside my categories.
-
-Job:
-{{job}}
-
-Answer with the JSON object only.
-TXT;
-    }
-
-    private function defaultCoverLetterPrompt(): string
-    {
-        return <<<'TXT'
-Write an Upwork cover letter in my voice for the job below. I am Robert Reeve, an independent Australian freelancer (Expert Vetted, 99% Job Success).
-
-Rules:
-- Write as one person: "I", "my", never "we", "our team" or "our agency".
-- 150 to 220 words.
-- Open with the client's problem, not with "I" or a greeting cliché.
-- Show I understood the specific deliverables; mention one relevant approach or example in general terms.
-- End with one short question or a clear next step.
-- No email addresses, phone numbers, links or other contact details. No requests to move off Upwork.
-- Do not use em dashes.
-- Never promise rankings, traffic numbers or guaranteed results.
-- Plain text, short paragraphs, no headings.
-
-Category: {{category}}
-Guidance for this category: {{guidance}}
-My bid: {{bid}}
-Fit notes: {{fit_reason}}
-
-About me:
-{{profile}}
-
-Proposals of mine that won work (match their tone and structure, do not copy their wording):
-{{won_proposals}}
-
-Work samples I can mention by title (no links):
-{{samples}}
-
-Job:
-{{job}}
-TXT;
-    }
-
-    private function defaultScreeningPrompt(): string
-    {
-        return <<<'TXT'
-Answer the client's screening questions as me, Robert Reeve, an independent Australian freelancer (Expert Vetted, 99% Job Success). Write in the first person singular ("I", never "we" or "our team"). Keep each answer to 2 to 4 sentences, specific to the job, honest, with no contact details, no links, no em dashes and no promises of rankings or guaranteed results. If a question asks for something you cannot know (such as a portfolio link), say it can be shared in the Upwork chat.
-
-About me:
-{{profile}}
-
-Proposals of mine that won work (for tone only):
-{{won_proposals}}
-
-Work samples I can mention by title (no links):
-{{samples}}
-
-Job:
-{{job}}
-
-Questions:
-{{questions}}
-TXT;
     }
 }

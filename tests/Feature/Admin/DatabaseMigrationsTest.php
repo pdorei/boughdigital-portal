@@ -15,6 +15,12 @@ use Tests\TestCase;
  */
 class DatabaseMigrationsTest extends TestCase
 {
+    /** Migrations always run as the role that owns the tables. */
+    protected static function restricted(): bool
+    {
+        return false;
+    }
+
     use InteractsWithDatabaseMaintenance;
     use RefreshDatabase;
 

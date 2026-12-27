@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, CircleHelp, Copy, DollarSign, Download, ExternalLink, Save, Send, X } from 'lucide-react';
+import { Check, CircleHelp, Copy, DollarSign, Download, ExternalLink, Save, Send, UserPlus, X } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Drawer from '@/components/ui/Drawer';
@@ -9,6 +9,7 @@ import Modal from '@/components/ui/Modal';
 import Input from '@/components/forms/Input';
 import Textarea from '@/components/forms/Textarea';
 import {
+    addUpworkLead,
     applyUpworkProposal,
     approveUpworkProposal,
     getUpworkProposal,
@@ -21,6 +22,8 @@ import {
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import JobFacts from '@/pages/admin/upwork/components/JobFacts';
+import ProposalActivity from '@/pages/admin/upwork/components/ProposalActivity';
+import WorkspaceSelect from '@/pages/admin/upwork/components/WorkspaceSelect';
 import { copyText, proposalClipboardText, statusLabel, wordCount } from '@/pages/admin/upwork/utils';
 
 function draftFrom(proposal) {
@@ -65,6 +68,8 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
     const [ticket, setTicket] = useState(null);
     // 'sent' or 'not_sent' while the outcome dialog is open.
     const [resolving, setResolving] = useState(null);
+    const [askLead, setAskLead] = useState(false);
+    const [leadWorkspace, setLeadWorkspace] = useState(null);
 
     useEffect(() => {
         getUpworkProposal(proposalId)
@@ -168,6 +173,15 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
     const reject = () => run('reject', async () => {
         apply(await rejectUpworkProposal(proposal.id, rejectReason.trim() || null));
         setRejecting(false);
+    });
+
+    const addLead = () => run('lead', async () => {
+        const response = await addUpworkLead(proposal.id, leadWorkspace);
+        // Only the lead is new: text that is being edited stays.
+        setProposal(response.data);
+        setErrors({});
+        setAskLead(false);
+        onChanged?.(response.data, response.message);
     });
 
     const copyAndOpen = () => run('copy', async () => {
@@ -296,6 +310,22 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                         {errors.status?.[0] ? <div className="field-error">{errors.status[0]}</div> : null}
                     </section>
 
+                    {proposal.activity ? <ProposalActivity proposalId={proposal.id} activity={proposal.activity} /> : null}
+
+                    {proposal.lead || can.add_lead ? (
+                        <section className="drawer-section">
+                            <h3>Lead</h3>
+                            {proposal.lead ? (
+                                <p>In the leads of <a className="strong-link" href={`/${proposal.lead.workspace.slug}/sales`}>{proposal.lead.workspace.name}</a>. Status: {proposal.lead.status}. Move it there when the client replies or hires you.</p>
+                            ) : (
+                                <>
+                                    <p className="field-hint">Count this job with the other sales of a workspace.</p>
+                                    <Button variant="secondary" icon={UserPlus} onClick={() => setAskLead(true)} disabled={Boolean(busy)}>Add to leads</Button>
+                                </>
+                            )}
+                        </section>
+                    ) : null}
+
                     {proposal.samples?.length ? (
                         <section className="drawer-section">
                             <h3>Samples to attach</h3>
@@ -329,6 +359,23 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                     )}
                 >
                     <Textarea label="Reason (optional)" rows={3} value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} error={errors.reason?.[0]} />
+                </Modal>
+            ) : null}
+
+            {askLead ? (
+                <Modal
+                    title="Add to leads"
+                    description="The workspace sees the job title, the job link and the client's country. It never sees the cover letter, the bid or the answers."
+                    onClose={() => setAskLead(false)}
+                    busy={busy === 'lead'}
+                    footer={(
+                        <>
+                            <Button variant="secondary" onClick={() => setAskLead(false)} disabled={busy === 'lead'}>Cancel</Button>
+                            <Button icon={UserPlus} onClick={addLead} disabled={!leadWorkspace || busy === 'lead'}>{busy === 'lead' ? 'Adding...' : 'Add to leads'}</Button>
+                        </>
+                    )}
+                >
+                    <WorkspaceSelect value={leadWorkspace} onChange={setLeadWorkspace} error={errors.workspace_id?.[0]} />
                 </Modal>
             ) : null}
 

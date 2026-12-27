@@ -52,6 +52,9 @@ class PlatformIntegration extends Model
             'settings' => 'array',
             'connected_at' => 'datetime',
             'last_refreshed_at' => 'datetime',
+            'last_success_at' => 'datetime',
+            'last_error_at' => 'datetime',
+            'last_tested_at' => 'datetime',
         ];
     }
 }

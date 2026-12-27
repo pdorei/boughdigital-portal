@@ -86,7 +86,8 @@ class WorkspaceAdminAccessTest extends TestCase
         }
         $this->getJson('/bough/api/tasks')->assertOk()->assertJsonCount(2, 'data');
         $this->getJson('/bough/api/documents')->assertOk();
-        $this->get('/bough/reports')->assertOk();
+        $this->get('/bough/reports')->assertRedirect('/bough/performance');
+        $this->get('/bough/performance')->assertOk();
         $this->assertSame(2, $this->get('/bough/dashboard')->viewData('boughPayload')['pageData']['stats']['clients']);
         $this->assertCount(2, $this->get('/bough/tasks')->viewData('boughPayload')['pageData']['form_options']['clients']);
 
@@ -155,7 +156,7 @@ class WorkspaceAdminAccessTest extends TestCase
         }
         $save('writer');
         $this->assertSame([$granted->id], $visible());
-        $this->actingAs($user->fresh())->getJson("/bough/api/clients/$open->id")->assertForbidden();
+        $this->actingAs($user->fresh())->getJson("/bough/api/clients/$open->id")->assertNoAccess();
 
         $save('admin');
         $save('sales');
@@ -188,10 +189,10 @@ class WorkspaceAdminAccessTest extends TestCase
         $this->flushSession();
         $this->actingAs($user)->getJson('/bough/api/clients')->assertOk()->assertJsonCount(2, 'data');
         $this->getJson('/other/api/clients')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $shared->id);
-        $this->getJson("/other/api/clients/$hidden->id")->assertForbidden();
+        $this->getJson("/other/api/clients/$hidden->id")->assertNoAccess();
 
         $user->membershipFor($a)->update(['is_active' => false]);
-        $this->getJson('/bough/api/clients')->assertForbidden();
+        $this->getJson('/bough/api/clients')->assertNoAccess();
         $user->membershipFor($a)->update(['is_active' => true]);
         $a->update(['is_active' => false]);
         $this->getJson('/bough/api/clients')->assertNotFound();

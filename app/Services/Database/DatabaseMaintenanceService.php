@@ -390,6 +390,11 @@ class DatabaseMaintenanceService
      */
     private function artisan(string $command, array $parameters, string $description, array $affected): MaintenanceResult
     {
+        if ($owner = $this->owner()) {
+            $parameters = ['--database' => $owner, ...$parameters];
+        } elseif (config('database.rls') && $this->connection()->scalar('select current_user') === config('database.rls_role')) {
+            throw new DatabaseOperationRefused('The portal signs in to the database with a limited role. Set DB_OWNER_USERNAME, or run this from the server with the role that owns the tables.', DatabaseOperationRefused::NOT_ALLOWED);
+        }
         $started = microtime(true);
 
         try {
@@ -412,6 +417,11 @@ class DatabaseMaintenanceService
             $affected,
             $this->elapsed($started),
         );
+    }
+
+    private function owner(): ?string
+    {
+        return config('database.rls') && filled(config('database.connections.pgsql_owner.username')) ? 'pgsql_owner' : null;
     }
 
     private function ensureDestructiveAllowed(string $operation): void
@@ -476,9 +486,10 @@ class DatabaseMaintenanceService
         return $migration;
     }
 
+    /** The role that owns the tables, when the portal itself runs as a limited one. */
     private function connection(): Connection
     {
-        return DB::connection();
+        return DB::connection($this->owner());
     }
 
     /**

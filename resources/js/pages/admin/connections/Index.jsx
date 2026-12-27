@@ -12,7 +12,7 @@ export default function AdminConnections() {
             <PageHeader
                 eyebrow="Services"
                 title="Connections"
-                description="Platform-level service accounts: Upwork (OAuth) and Claude (API key). Keys and tokens are stored encrypted and never shown again."
+                description="Accounts the portal uses at other services. Keys and tokens are stored encrypted and never shown again."
             />
             {/* Messages from a redirect, such as the Upwork OAuth callback. */}
             <Toast message={status} tone={status && /fail|cancel|not set/i.test(status) ? 'error' : 'success'} />

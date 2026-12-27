@@ -41,7 +41,7 @@ class TaskController extends Controller
         $task = $this->tasks->findInWorkspace($this->tenant->workspace(), $task);
         $this->authorize('view', $task);
 
-        return new TaskResource($task->load(['client:id,name,slug', 'assignee:id,name']));
+        return new TaskResource($task->load(['client:id,name,slug', 'assignee:id,name', 'category:id,name,colour']));
     }
 
     public function update(TaskRequest $request, string $workspace, int $task): TaskResource

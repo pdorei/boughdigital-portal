@@ -4,6 +4,7 @@ namespace App\Mcp\Tools\Clients;
 
 use App\Services\Clients\ClientService;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
@@ -17,5 +18,15 @@ class SearchClients extends ListClients
         $request->validate(['search' => ['required', 'string', 'max:255']]);
 
         return parent::handle($request, $clients, $tenant);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'search' => $schema->string()->description('Name or website.')->required(),
+            'status' => $schema->string(),
+            'page' => $schema->integer(),
+            'per_page' => $schema->integer(),
+        ];
     }
 }

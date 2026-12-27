@@ -1,0 +1,126 @@
+import React, { useState } from 'react';
+import { Clock, Eye, FileText, Settings2, Trash2 } from 'lucide-react';
+import { getRetention, previewRetention, removeExpired, saveRetention } from '@/api/operations';
+import FormModal from '@/components/forms/FormModal';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import DetailList from '@/components/ui/DetailList';
+import Resource from '@/components/ui/Resource';
+import Table from '@/components/ui/Table';
+import Toast from '@/components/ui/Toast';
+import { useAction } from '@/hooks/useAction';
+import { useDateFormatter } from '@/hooks/useDateFormatter';
+import { useResource } from '@/hooks/useResource';
+import { formatNumber } from '@/utils/formatNumber';
+
+const period = (service, hours) => (service.key === 'semrush' ? `${hours / 24} days` : `${hours} hours`);
+const expired = (service) => service.stock.reduce((sum, row) => sum + row.expired, 0);
+
+const TERMS = {
+    upwork: 'Upwork allows its data to be kept for 24 hours. After that the portal removes jobs without a proposal and empties the job of the others. Your letters, bids and answers stay.',
+    semrush: 'Semrush allows its data to be kept for one month, longer only with its written consent. Keywords and figures people typed or imported, and figures of Google, stay.',
+};
+
+function Service({ service, busy, onEdit, onPreview, onRemove }) {
+    const { formatDateTime } = useDateFormatter();
+    const removes = service.mode === 'delete';
+
+    return (
+        <section className="form-stack" aria-label={service.label}>
+            <div className="between-row">
+                <h3 className="card-title">{service.label} <Badge status={removes ? 'active' : 'check'}>{removes ? 'Removes expired data' : 'Only counts, removes nothing'}</Badge></h3>
+                <div className="inline-actions">
+                    <Button icon={Settings2} variant="secondary" onClick={onEdit}>Change</Button>
+                    <Button icon={Eye} variant="secondary" loading={busy} onClick={onPreview}>Preview</Button>
+                    {removes ? <Button icon={Trash2} variant="secondary" disabled={busy || !expired(service)} onClick={onRemove}>Remove now</Button> : null}
+                </div>
+            </div>
+            <p className="muted text-sm">{TERMS[service.key]}</p>
+            {service.blocked ? <p className="text-sm" role="status">{service.blocked}</p> : null}
+            <DetailList items={[
+                { label: 'Kept for', value: period(service, service.hours) },
+                { label: 'Longest allowed', value: period(service, service.consent ? service.limit_with_consent : service.limit) },
+                { label: 'Last removal', value: service.removed_at ? formatDateTime(service.removed_at) : 'Never' },
+                service.key === 'semrush' ? { label: 'Written consent', value: service.consent ? `${service.consent.reference} (${service.consent.by}, ${formatDateTime(service.consent.at)})` : 'None' } : null,
+                service.key === 'semrush' ? { label: 'Claude may read it', value: service.consent?.ai ? 'Yes' : 'No' } : null,
+            ].filter(Boolean)} />
+            <Table rows={service.stock} rowKey={(row) => row.key} columns={[
+                { key: 'label', label: 'Data' },
+                { key: 'stored', label: 'Stored', render: (row) => formatNumber(row.stored) },
+                { key: 'expired', label: 'Expired', render: (row) => formatNumber(row.expired) },
+            ]} />
+        </section>
+    );
+}
+
+/** How long data of Upwork and Semrush is kept. Nothing is removed until a Super Admin switches it on. */
+export default function DataRetention() {
+    const { formatDateTime } = useDateFormatter();
+    const { busy, feedback, notify, run } = useAction();
+    const resource = useResource(getRetention);
+    const [modal, setModal] = useState(null);
+    const service = modal?.service;
+
+    async function preview(chosen) {
+        const response = await run(() => previewRetention(chosen.key), null);
+        if (response) {
+            notify(response.data.total ? `${chosen.label}: ${formatNumber(response.data.total)} records have expired. Nothing was removed.` : `${chosen.label}: nothing has expired.`);
+            resource.reload();
+        }
+    }
+
+    async function remove() {
+        const response = await run(() => removeExpired(service.key), null);
+        setModal(null);
+        if (response) {
+            notify(response.data.error ? 'Not everything was removed. The next run goes on from there.' : `${formatNumber(response.data.total)} expired records removed.`, response.data.error ? 'error' : 'success');
+            resource.reload();
+        }
+    }
+
+    return (
+        <div className="form-stack">
+            <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
+            <Resource resource={resource} label="Loading data retention">
+                {({ services, history }) => (
+                    <div className="page-stack">
+                        {services.map((row) => <Service key={row.key} service={row} busy={busy} onEdit={() => setModal({ type: 'edit', service: row })} onPreview={() => preview(row)} onRemove={() => setModal({ type: 'remove', service: row })} />)}
+                        <section className="form-stack" aria-label="History">
+                            <h3 className="card-title">History</h3>
+                            {history.length ? <Table rows={history} rowKey={(row) => row.id} columns={[
+                                { key: 'at', label: 'When', cellClassName: 'cell-nowrap', render: (row) => formatDateTime(row.at) },
+                                { key: 'service', label: 'Service' },
+                                { key: 'mode', label: 'What', render: (row) => (row.error ? 'Stopped by a problem' : row.mode === 'delete' ? 'Removed' : 'Counted only') },
+                                { key: 'total', label: 'Records', render: (row) => formatNumber(row.total) },
+                                { key: 'by', label: 'By', render: (row) => row.by || 'Schedule' },
+                            ]} /> : <p className="muted">Nothing was counted or removed yet.</p>}
+                        </section>
+                    </div>
+                )}
+            </Resource>
+            {modal?.type === 'edit' ? (
+                <FormModal
+                    title={`${service.label} data`}
+                    description="While expired data is only counted, the portal reads nothing new from this service. Once removal is on, it runs every hour and cannot be undone."
+                    fields={[
+                        { name: 'mode', label: 'When data has expired', type: 'select', value: service.mode, options: [{ value: 'preview', label: 'Only count it' }, { value: 'delete', label: 'Remove it' }] },
+                        { name: 'period', label: service.key === 'semrush' ? 'Days to keep it' : 'Hours to keep it', type: 'number', icon: Clock, min: 1, max: (service.limit_with_consent || service.limit) / (service.key === 'semrush' ? 24 : 1), value: service.hours / (service.key === 'semrush' ? 24 : 1), required: true },
+                        service.key === 'semrush' ? { name: 'reference', label: 'Written consent of Semrush: where is it kept?', icon: FileText, value: service.consent?.reference, placeholder: 'Leave empty without consent', maxLength: 300 } : null,
+                        service.key === 'semrush' ? { name: 'ai', label: 'The consent says that Claude may read Semrush data', type: 'checkbox', value: service.consent?.ai } : null,
+                    ]}
+                    onClose={() => setModal(null)}
+                    onSubmit={async (values) => {
+                        await saveRetention(service.key, values);
+                        setModal(null);
+                        notify('Data retention saved.');
+                        resource.reload();
+                    }}
+                />
+            ) : null}
+            {modal?.type === 'remove' ? (
+                <ConfirmDialog title={`Remove expired ${service.label} data?`} description={`${formatNumber(expired(service))} records are older than ${period(service, service.hours)}. They cannot be brought back.`} confirmLabel="Remove" loading={busy} onCancel={() => setModal(null)} onConfirm={remove} />
+            ) : null}
+        </div>
+    );
+}

@@ -17,7 +17,7 @@ class IntegrationRequest extends FormRequest
         return [
             'provider' => $this->isMethod('POST') ? ['required', Rule::enum(IntegrationProvider::class)] : ['prohibited'],
             'name' => ['nullable', 'string', 'max:120'],
-            'credentials' => ['nullable', 'array:api_key,access_token,secret'],
+            'credentials' => ['nullable', 'array:'.implode(',', ['api_key', 'access_token', 'secret', 'reference', ...array_unique(array_column(array_merge(...array_map(fn (IntegrationProvider $provider) => $provider->extras(), IntegrationProvider::cases())), 'name'))])],
             'credentials.*' => ['nullable', 'string', 'max:4096'],
         ];
     }

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin\Api;
 
 use App\Enums\PlatformIntegrationProvider;
 use App\Http\Controllers\Controller;
+use App\Services\Connectors\ConnectionHealth;
+use App\Services\Connectors\ServiceConnections;
 use App\Services\Integrations\PlatformIntegrationService;
 use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
@@ -100,19 +102,61 @@ class PlatformConnectionController extends Controller
             'data' => $this->connections(),
             'ok' => $locked->isEmpty(),
             'message' => $locked->isEmpty()
-                ? 'Upwork schema check passed: discovery and Apply are unlocked.'
+                ? 'Upwork schema check passed: searching, sending and the reads switched on here can be used.'
                 : 'Upwork schema check: '.$locked->implode(' and ').' locked. See the details on the Upwork card.',
         ]);
     }
 
-    public function disconnect(Request $request, string $provider): JsonResponse
+    /** Google, Xero, WhatsApp and Google Places. A blank secret keeps the saved one. */
+    public function updateService(Request $request, ServiceConnections $services, string $provider): JsonResponse
+    {
+        $this->authorize('manage-platform-settings');
+        $provider = PlatformIntegrationProvider::from($provider);
+        $fields = array_keys(ServiceConnections::FIELDS[$provider->value]);
+        $shared = ServiceConnections::isShared($provider);
+        $data = $request->validate([...($shared ? [] : ['workspace_id' => ['required', 'integer']]), ...array_fill_keys($fields, ['nullable', 'string', 'max:2000', 'regex:/^\S+$/'])], array_fill_keys(array_map(fn ($field) => "$field.regex", $fields), 'This cannot contain spaces.'));
+        if ($shared) {
+            $request->validate(['monthly_units' => ['nullable', 'integer', 'between:100,100000000'], 'webhook' => ['nullable', 'starts_with:https://hooks.slack.com/']], ['webhook.starts_with' => 'Enter the address as Slack shows it. It starts with https://hooks.slack.com/.']);
+        }
+        $services->save($provider, $request->user(), $data);
+
+        return response()->json(['data' => $this->connections(), 'message' => "{$provider->label()} settings saved."]);
+    }
+
+    public function disconnect(Request $request, ServiceConnections $services, string $provider): JsonResponse
     {
         $this->authorize('manage-platform-settings');
 
         $provider = PlatformIntegrationProvider::tryFrom($provider) ?? abort(404);
-        $this->integrations->disconnect($provider, $request->user());
+        ServiceConnections::supports($provider) ? $services->disconnect($provider, $request->user()) : $this->integrations->disconnect($provider, $request->user());
 
         return response()->json(['data' => $this->connections(), 'message' => "{$provider->label()} disconnected."]);
+    }
+
+    /** One small question to a service. A refusal is a normal answer (ok: false), with what to do about it. */
+    public function test(Request $request, ConnectionHealth $health, string $provider): JsonResponse
+    {
+        $this->authorize('manage-platform-settings');
+        $result = $health->test(PlatformIntegrationProvider::from($provider), $request->user());
+
+        return response()->json(['data' => $this->connections(), ...$result]);
+    }
+
+    /** Runs the sync of a service now instead of at its next turn. */
+    public function retry(ConnectionHealth $health, string $provider): JsonResponse
+    {
+        $this->authorize('manage-platform-settings');
+        $provider = PlatformIntegrationProvider::from($provider);
+        abort_unless($health->retry($provider), 422, "{$provider->label()} is not connected.");
+
+        return response()->json(['message' => 'Started. The result appears here in a few minutes.'], 202);
+    }
+
+    public function history(ConnectionHealth $health, string $provider): JsonResponse
+    {
+        $this->authorize('manage-platform-settings');
+
+        return response()->json(['data' => $health->history($this->integrations->get(PlatformIntegrationProvider::from($provider)))]);
     }
 
     /**

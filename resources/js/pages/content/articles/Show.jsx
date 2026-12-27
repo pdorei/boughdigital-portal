@@ -1,6 +1,6 @@
 import { usePermissions } from '@/hooks/usePermissions';
 import React from 'react';
-import { ArrowLeft, Pencil, Search } from 'lucide-react';
+import { ArrowLeft, PenLine, Pencil, Search } from 'lucide-react';
 import DisplayField from '@/components/forms/DisplayField';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
@@ -35,11 +35,12 @@ export default function ArticleShow({ base }) {
             <PageHeader
                 eyebrow={`${client.name} · Content`}
                 title={article.title}
-                status={<Badge status={article.status}>{optionLabel(options.article_statuses, article.status)}</Badge>}
+                status={<Badge status={article.stage || article.status}>{article.stage_label || optionLabel(options.article_statuses, article.status)}</Badge>}
                 action={(
                     <div className="inline-actions">
                         <Button icon={ArrowLeft} variant="secondary" href={`${base}/clients/${client.slug}?tab=content&section=articles`}>All articles</Button>
-                        {article.can?.update ? <Button icon={Pencil} variant="secondary" href={`${articleUrl}/edit`}>Edit</Button> : null}
+                        {article.stage ? <Button icon={PenLine} href={`${base}/editor/${article.id}`}>Open in editor</Button> : null}
+                        {article.can?.update && !article.stage ? <Button icon={Pencil} variant="secondary" href={`${articleUrl}/edit`}>Edit</Button> : null}
                     </div>
                 )}
             />

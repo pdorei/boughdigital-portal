@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Upwork\UpdateProposalRequest;
 use App\Http\Resources\Upwork\UpworkProposalResource;
 use App\Models\UpworkProposal;
+use App\Models\Workspace;
 use App\Services\Upwork\UpworkApplyService;
+use App\Services\Upwork\UpworkLeadService;
 use App\Services\Upwork\UpworkProposalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,6 +77,17 @@ class UpworkProposalController extends Controller
         $data = $request->validate(['connects_spent' => ['nullable', 'integer', 'min:0', 'max:1000']]);
 
         return $this->respond($this->proposals->markSent($upworkProposal, $request->user(), $data['connects_spent'] ?? null), 'Proposal marked as sent.');
+    }
+
+    /** Counts the proposal as a lead of the chosen workspace. */
+    public function addLead(Request $request, UpworkProposal $upworkProposal, UpworkLeadService $leads): JsonResponse
+    {
+        $this->authorize('manage-upwork');
+
+        $data = $request->validate(['workspace_id' => ['required', 'integer', 'exists:workspaces,id']], attributes: ['workspace_id' => 'workspace']);
+        $lead = $leads->add($upworkProposal, Workspace::query()->findOrFail($data['workspace_id']), $request->user());
+
+        return $this->respond($upworkProposal, "Added to the leads of {$lead->workspace->name}.");
     }
 
     /**

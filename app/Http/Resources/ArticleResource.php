@@ -18,6 +18,8 @@ class ArticleResource extends JsonResource
             'title' => $this->title,
             'slug' => $this->slug,
             'status' => $this->status->value,
+            'stage' => $this->stage?->value,
+            'stage_label' => $this->stage?->label(),
             'status_choices' => $request->user()?->can('update', $this->resource) ? ArticleWorkflow::statuses($request->user(), $this->workspace_id, $this->resource) : [],
             'primary_keyword' => $this->primary_keyword,
             'secondary_keywords' => $this->secondary_keywords ?? [],

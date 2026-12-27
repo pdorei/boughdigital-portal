@@ -6,6 +6,7 @@ import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import TaskTime from '@/pages/tasks/components/TaskTime';
 import { optionLabel } from '@/utils/options';
 
 // Mirrors the TaskFormModal layout so viewing and editing a task share the same geometry.
@@ -33,8 +34,10 @@ export default function TaskDetailsModal({ task, onClose, onEdit }) {
                 </div>
                 <div className="form-row">
                     <DisplayField label="Created">{formatDateTime(task.created_at)}</DisplayField>
+                    <DisplayField label="Category">{task.category?.name || 'No category'}</DisplayField>
                 </div>
                 <DisplayField label="Description" multiline>{task.description || 'No description provided.'}</DisplayField>
+                <TaskTime task={task} />
                 {task.can?.update ? (
                     <div className="inline-actions action-group-end">
                         <Button icon={Pencil} variant="secondary" onClick={() => onEdit(task)}>Edit task</Button>

@@ -24,12 +24,14 @@ final class PermissionRegistry
         $add = function (string $prefix, string $subject, array $actions, string $description, ?string $parent = null, bool $fixed = false) use (&$items) {
             foreach ($actions as $action => $roles) {
                 $key = "$prefix.$action";
-                $requires = $action === 'view' ? $parent : "$prefix.view";
+                $requires = $action === 'view' || ! isset($actions['view']) ? $parent : "$prefix.view";
                 $items[$key] = [
                     'key' => $key, 'module' => Str::before($prefix, '.') === 'workspace' ? 'Workspace Administration' : ucfirst(Str::before($prefix, '.')),
                     'label' => Str::ucfirst(str_replace('_', ' ', $action)).' '.$subject,
                     'description' => $description, 'scope' => 'workspace', 'configurable' => ! $fixed,
                     'defaults' => $roles, 'requires' => $requires,
+                    // Roles a Super Admin may grant this to. Wider than the defaults only for opt-in permissions.
+                    'eligible' => [...$roles, ...(Portal2027Grants::OPTIONAL[$key] ?? [])],
                 ];
             }
         };
@@ -52,11 +54,22 @@ final class PermissionRegistry
         $add('delivery.articles', 'articles', ['view' => self::STAFF, 'create' => self::LEADS, 'edit' => self::STAFF, 'assign' => self::LEADS, 'submit' => self::STAFF, 'approve' => self::LEADS, 'publish' => self::LEADS, 'review' => self::LEADS, 'delete' => self::ADMIN], 'Contributors can edit assigned drafts and submit for review. Publication records status only.', $client);
         $add('delivery.scores', 'article scores', ['view' => self::STAFF, 'record' => self::LEADS], 'Score history and human or supplied AI results for accessible articles.', 'delivery.articles.view');
 
+        foreach (Portal2027Grants::groups() as $prefix => $group) {
+            $add($prefix, $group['subject'], $group['actions'], $group['description'], $group['parent']);
+        }
+
         return $registry = $items;
     }
 
+    /** Every permission the role may hold, including opt-in ones that are off by default. */
     public static function keys(UserRole $role, bool $configurableOnly = false): array
     {
-        return array_keys(array_filter(self::all(), fn ($p) => in_array($role->value, $p['defaults'], true) && (! $configurableOnly || $p['configurable'])));
+        return array_keys(array_filter(self::all(), fn ($p) => in_array($role->value, $p['eligible'], true) && (! $configurableOnly || $p['configurable'])));
+    }
+
+    /** The configurable permissions a role receives by default and after a reset. */
+    public static function defaultKeys(UserRole $role): array
+    {
+        return array_keys(array_filter(self::all(), fn ($p) => $p['configurable'] && in_array($role->value, $p['defaults'], true)));
     }
 }

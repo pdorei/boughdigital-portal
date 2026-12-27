@@ -11,6 +11,7 @@ import Input from '@/components/forms/Input';
 import Textarea from '@/components/forms/Textarea';
 import { getUpworkSettings, updateUpworkSettings } from '@/api/platformSettings';
 import SearchFiltersFields from '@/pages/admin/upwork/components/SearchFiltersFields';
+import WorkspaceSelect from '@/pages/admin/upwork/components/WorkspaceSelect';
 
 
 const PROMPTS = [
@@ -20,7 +21,7 @@ const PROMPTS = [
 ];
 
 // The sections this form owns. Other stored keys are kept by the server.
-const SECTIONS = ['search', 'fit', 'bidding', 'prompts', 'apply'];
+const SECTIONS = ['search', 'fit', 'bidding', 'prompts', 'apply', 'leads'];
 
 function numberOrNull(value) {
     return value === '' || value === null || value === undefined ? null : Number(value);
@@ -81,6 +82,7 @@ export default function UpworkAutomationForm() {
         setMessage(null);
 
         const payload = Object.fromEntries(SECTIONS.map((key) => [key, form[key]]));
+        if (form.automatic_available) payload.automation_enabled = Boolean(form.automation_enabled);
         payload.fit = Object.fromEntries(Object.entries(form.fit).map(([key, value]) => [key, key === 'client_rating_rule' ? Boolean(value) : Number(value)]));
         payload.bidding = Object.fromEntries(Object.entries(form.bidding).map(([key, value]) => [key, key === 'connects_balance' ? numberOrNull(value) : Number(value)]));
 
@@ -108,10 +110,10 @@ export default function UpworkAutomationForm() {
 
             <Card title="Checking Upwork">
                 <div className="card-pad form-stack">
-                    <Checkbox checked={false} disabled onChange={() => {}}>
-                        Automatic checking — coming later
+                    <Checkbox checked={Boolean(form.automatic_available && form.automation_enabled)} disabled={!form.automatic_available} onChange={(event) => update('automation_enabled', event.target.checked)}>
+                        Check for jobs automatically
                     </Checkbox>
-                    <p className="field-hint">For now Upwork is only checked when you press Check for new jobs (Upwork &gt; Overview or Jobs). Upwork allows 500 API calls a day; searches stop at 450 so a few calls stay free for sending. Keywords are set per category in <a className="strong-link" href="/admin/upwork/categories">Categories</a>.</p>
+                    <p className="field-hint">{form.automatic_available ? 'Upwork is checked at most once an hour.' : 'Switched off on the server. Upwork is only checked when you press Check for new jobs (Upwork > Overview or Jobs).'} The portal makes at most 500 API calls a day; searches stop at 450 so a few calls stay free for sending. Keywords are set per category in <a className="strong-link" href="/admin/upwork/categories">Categories</a>.</p>
                 </div>
             </Card>
 
@@ -179,8 +181,16 @@ export default function UpworkAutomationForm() {
                 </div>
             </Card>
 
+            <Card title="Leads">
+                <div className="card-pad form-stack">
+                    <p className="section-copy">Count sent proposals with your other sales. The workspace sees the job title, the job link and the client&apos;s country. It never sees the cover letter, the bid or the answers.</p>
+                    <WorkspaceSelect label="Add sent proposals to the leads of" none="Off. I add them myself." value={form.leads?.workspace_id} onChange={(value) => update('leads.workspace_id', value)} error={error('leads.workspace_id')} />
+                </div>
+            </Card>
+
             <Card title="Prompts">
                 <div className="card-pad form-stack">
+                    <p className="section-copy">Each change is saved as a new version. See earlier versions, restore one or mark it as verified under <a className="strong-link" href="/admin/operations?tab=prompts">Prompts and services</a>.</p>
                     {PROMPTS.map((prompt) => (
                         <Textarea
                             key={prompt.key}

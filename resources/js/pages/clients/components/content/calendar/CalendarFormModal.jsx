@@ -1,6 +1,6 @@
 import { usePermissions } from '@/hooks/usePermissions';
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Save, Search } from 'lucide-react';
+import { Braces, CalendarDays, CircleHelp, FileText, Gauge, Link2, Save, Search, Target, Users } from 'lucide-react';
 import Input from '@/components/forms/Input';
 import Select from '@/components/forms/Select';
 import TagInput from '@/components/forms/TagInput';
@@ -10,6 +10,8 @@ import ErrorState from '@/components/ui/ErrorState';
 import Modal from '@/components/ui/Modal';
 import { createCalendarEntry, getArticles, updateCalendarEntry } from '@/api/content';
 import { useWorkspace } from '@/hooks/useWorkspace';
+
+const PLANNING = ['persona', 'funnel_stage', 'business_goal', 'search_volume', 'keyword_difficulty', 'word_target', 'meta_title', 'meta_description', 'schema_markup', 'faq', 'internal_links', 'optimisation_url'];
 
 export default function CalendarFormModal({ client, entry = null, pillars, writers, onClose, onSaved }) {
     const { can } = usePermissions();
@@ -51,7 +53,10 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
             ...(can('delivery.articles.view') ? { article_id: form.get('article_id') || null } : {}),
             due_date: form.get('due_date') || null,
             publish_date: form.get('publish_date') || null,
+            topic: form.get('topic') || null,
+            angle: form.get('angle') || null,
             notes: form.get('notes') || null,
+            ...Object.fromEntries(PLANNING.map((name) => [name, form.get(name) || null])),
         };
 
         try {
@@ -77,7 +82,7 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
                 </div>
                 <TagInput label="Secondary keywords" values={keywords} onChange={setKeywords} max={20} error={error('secondary_keywords')} />
                 <div className="form-row">
-                    <Select name="content_type" label="Content type" defaultValue={entry?.content_type || 'article'} options={options.content_types || []} error={error('content_type')} />
+                    <Select name="content_type" label="Content type" defaultValue={entry?.content_type || 'article'} options={(options.content_types || []).filter((type) => type.is_active || type.value === (entry?.content_type || 'article'))} error={error('content_type')} />
                     <Select name="status" label="Status" defaultValue={entry?.status || 'planned'} options={options.content_calendar_statuses || []} error={error('status')} />
                 </div>
                 <div className="form-row">
@@ -102,6 +107,30 @@ export default function CalendarFormModal({ client, entry = null, pillars, write
                     options={[{ value: '', label: 'No article yet' }, ...articles.map((article) => ({ value: article.id, label: article.title }))]}
                     error={error('article_id')}
                 />
+                <Input icon={Search} name="topic" label="Topic" maxLength={120} defaultValue={entry?.topic || ''} error={error('topic')} />
+                <Textarea name="angle" label="Angle" rows={2} defaultValue={entry?.angle || ''} error={error('angle')} hint="What makes this piece different. Claude uses it for the brief." />
+                <div className="form-section"><h3>Strategy</h3></div>
+                <div className="form-row">
+                    <Input icon={Users} name="persona" label="Target persona" maxLength={200} defaultValue={entry?.persona || ''} error={error('persona')} />
+                    <Select name="funnel_stage" label="Funnel stage" defaultValue={entry?.funnel_stage || ''} options={[{ value: '', label: 'Not set' }, ...(options.funnel_stages || [])]} error={error('funnel_stage')} />
+                </div>
+                <div className="form-row">
+                    <Input icon={Target} name="business_goal" label="Business goal" maxLength={300} defaultValue={entry?.business_goal || ''} error={error('business_goal')} />
+                    <Input icon={FileText} name="word_target" type="number" min="1" label="Word count target" defaultValue={entry?.word_target ?? ''} error={error('word_target')} />
+                </div>
+                <div className="form-section"><h3>SEO</h3><p className="muted text-sm">Leave volume and difficulty empty to use the figures of the keyword.</p></div>
+                <div className="form-row">
+                    <Input icon={Search} name="search_volume" type="number" min="0" label="Search volume" defaultValue={entry?.search_volume ?? ''} error={error('search_volume')} />
+                    <Input icon={Gauge} name="keyword_difficulty" type="number" min="0" max="100" label="Keyword difficulty (KD)" defaultValue={entry?.keyword_difficulty ?? ''} error={error('keyword_difficulty')} />
+                </div>
+                <Input icon={FileText} name="meta_title" label="Meta title" maxLength={200} defaultValue={entry?.meta_title || ''} error={error('meta_title')} hint="About 60 characters show in Google." />
+                <Textarea name="meta_description" label="Meta description" rows={2} maxLength={500} defaultValue={entry?.meta_description || ''} error={error('meta_description')} hint="About 160 characters show in Google." />
+                <div className="form-row">
+                    <Input icon={Braces} name="schema_markup" label="Schema markup" maxLength={200} placeholder="FAQPage JSON-LD" defaultValue={entry?.schema_markup || ''} error={error('schema_markup')} />
+                    <Input icon={CircleHelp} name="faq" label="FAQ required" maxLength={200} placeholder="Yes, 8 questions" defaultValue={entry?.faq || ''} error={error('faq')} />
+                </div>
+                <Textarea name="internal_links" label="Internal links to" rows={2} defaultValue={entry?.internal_links || ''} error={error('internal_links')} />
+                <Input icon={Link2} name="optimisation_url" type="url" label="Surfer or Semrush link" defaultValue={entry?.optimisation_url || ''} error={error('optimisation_url')} />
                 <Textarea name="notes" label="Notes" rows={4} defaultValue={entry?.notes || ''} error={error('notes')} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>

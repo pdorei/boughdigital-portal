@@ -1,5 +1,9 @@
 # Deployment
 
+For the Portal 2027 release start with the [release checklist](deployment-checklist.md) and [production-readiness.md](production-readiness.md).
+
+The server and its settings are in [hosting-requirements.md](hosting-requirements.md), releases in [deployment-strategy.md](deployment-strategy.md) and the test copy in [staging.md](staging.md).
+
 Target stack:
 
 - Nginx
@@ -28,7 +32,7 @@ Production currently has file access only (FTP, no shell, no Redis, no supervise
   * * * * * cd /path/to/portal && php artisan schedule:run >> /dev/null 2>&1
   ```
 
-- **Queue via the scheduler** (required for Upwork **Check for new jobs**: the check is queued and only runs when this worker runs; without the cron the page shows "The background worker isn't running — check the cron job"): `routes/console.php` schedules `queue:work --queue=upwork,default --stop-when-empty --max-time=50 --tries=1` every minute (`withoutOverlapping`). It only runs when `QUEUE_CONNECTION=database`. A worker stops taking new jobs after 50 seconds but always finishes the job it has; the longest Upwork job (discovery) has a 600 second timeout.
+- **Queue via the scheduler** (required for Upwork **Check for new jobs**: the check is queued and only runs when this worker runs; without the cron the page shows "The background worker isn't running — check the cron job"): `routes/console.php` schedules `queue:work --queue=default,outreach,ai,reports,connectors,upwork --stop-when-empty --max-time=50 --tries=1` every minute (`withoutOverlapping`). It only runs when `QUEUE_CONNECTION=database`. A worker stops taking new jobs after 50 seconds but always finishes the job it has; the longest Upwork job (discovery) has a 600 second timeout.
 - **Environment keys** (set in the server `.env`):
 
   | Key | Value | Why |
@@ -55,3 +59,19 @@ The Horizon/Redis setup above is the target for a host with a shell.
 ## Global permission release
 
 Follow the [controlled cutover and rollback plan](global-permissions.md) after the membership release. Keep the additive table and configured revocations. Deploying the older static policies after revocations can restore withdrawn access.
+
+## Portal 2027 release
+
+1. Back up PostgreSQL. Upload the code together with the matching `public_html/build`, then run the `2026_12_26` migrations from **/admin/database**. They cannot be rolled back.
+2. Check that the cron entry above runs. The same entry also runs planned outreach (every minute), invoice reminders (hourly at :10), keyword reports (hourly at :20), daily news from accepted sources and, with a Semrush key, keyword positions.
+3. Set a Team Leader on every client, or email to that client is held.
+4. Leave `PORTAL_OUTBOUND_MAIL` unset until live email has been approved. Unset means simulated.
+
+| Key | Default | Why |
+| --- | --- | --- |
+| `PORTAL_OUTBOUND_MAIL` | `dry_run` | `mail` sends real email to clients and prospects |
+| `PORTAL_SENDER_NAME`, `PORTAL_SENDER_ADDRESS` | `Bough Digital`, empty | Live outreach is refused without the postal address |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_WORKSPACE_DOMAIN` | empty | Google sign-in for staff |
+| `PORTAL_REQUIRE_TWO_FACTOR`, `PORTAL_TWO_FACTOR_GRACE_DAYS` | `true`, `7` | Admins and Super Admins need two-factor; existing ones have 7 days |
+
+Set `MAIL_MAILER` for sign-in links and password resets. These are sent whatever `PORTAL_OUTBOUND_MAIL` says.

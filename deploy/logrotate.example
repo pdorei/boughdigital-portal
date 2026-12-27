@@ -1,0 +1,12 @@
+# Example for /etc/logrotate.d/portal. Nginx brings its own. Laravel rotates its log with LOG_STACK=daily.
+/var/log/portal/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    # The programs keep their file open.
+    copytruncate
+    su portal portal
+}

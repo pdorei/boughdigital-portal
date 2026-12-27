@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\UpworkFixtures;
 use Tests\TestCase;
@@ -155,7 +156,9 @@ class UpworkProposalQualityTest extends TestCase
         $this->connectClaude();
         Http::fake(['api.anthropic.com/*' => Http::sequence()
             ->push($this->claudeResponse($this->coverLetter(180)))
-            ->push(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529)]);
+            // Asked again a few times, and still overloaded.
+            ->whenEmpty(Http::response(['type' => 'error', 'error' => ['type' => 'overloaded_error', 'message' => 'Overloaded']], 529))]);
+        Sleep::fake();
 
         $proposal = $this->generate($this->job(['screening_questions' => ['Why you?', 'Rate?']]));
 

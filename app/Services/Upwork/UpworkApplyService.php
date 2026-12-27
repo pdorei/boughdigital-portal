@@ -24,7 +24,7 @@ use Throwable;
 /**
  * Apply: sends one approved proposal to Upwork through createJobProposal.
  *
- * Nothing is ever sent without a person: Apply is off by default (Automation
+ * Nothing is ever sent without a person: Apply is off by default (Search settings
  * settings), needs a single-use token issued for that proposal a moment
  * before, and the confirm modal posts the token back. Every gate is checked
  * on the server:
@@ -67,6 +67,7 @@ class UpworkApplyService
         private UpworkSchemaCheck $schema,
         private UpworkProposalSubmitter $submitter,
         private UpworkProposalService $proposals,
+        private UpworkLeadService $leads,
         private ActivityLogger $activity,
     ) {}
 
@@ -343,6 +344,7 @@ class UpworkApplyService
 
         $proposal->refresh();
         $this->log(ActivityEvent::UpworkProposalSubmitted, $proposal, $user, ['upwork_proposal_id' => $upworkProposalId]);
+        $this->leads->sent($proposal, $user);
 
         return $proposal;
     }
@@ -392,8 +394,6 @@ class UpworkApplyService
     private function log(ActivityEvent $event, UpworkProposal $proposal, User $user, array $details): void
     {
         $this->activity->log($event, null, $user, $proposal, [
-            'job_title' => $proposal->job->title,
-            'upwork_job_id' => $proposal->job->upwork_job_id,
             'bid_amount' => $proposal->bid_amount,
             ...$details,
         ]);

@@ -20,7 +20,7 @@ export default function AdminDashboard({ title }) {
         <div className="page-stack">
             <PageHeader eyebrow="Platform overview" title={title} description="Monitor workspace health, users, client volume, and platform operations." />
             <PendingMigrationsBanner count={pageData.pending_migrations} />
-            <StatsGrid featured stats={platformStats(pageData.stats || [])} />
+            <StatsGrid stats={platformStats(pageData.stats || [])} />
             <div className="grid-two">
                 <Card title="Recent Activity">
                     <div className="list">
@@ -51,6 +51,7 @@ export default function AdminDashboard({ title }) {
                         { key: 'name', label: 'Name', render: (workspace) => <span className="flex min-w-0 items-center gap-3"><WorkspaceAvatar id={workspace.id} name={workspace.name} logoUrl={workspace.logo_url} size={28} /><span className="strong-link min-w-0 break-words">{workspace.name}</span></span> },
                         { key: 'users_count', label: 'Users' },
                         { key: 'clients_count', label: 'Clients' },
+                        { key: 'without_leader_count', label: 'No Team Leader', render: (workspace) => (workspace.without_leader_count ? <a className="strong-link" href={`/${workspace.slug}/clients?team_leader=missing`}>{workspace.without_leader_count}</a> : 0) },
                         { key: 'documents_count', label: 'Documents' },
                         { key: 'tasks_count', label: 'Tasks' },
                         { key: 'storage', label: 'Storage' },

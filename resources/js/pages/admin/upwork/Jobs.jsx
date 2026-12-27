@@ -17,6 +17,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import { draftUpworkProposal, getUpworkCategories, getUpworkJobs, sendUpworkJobToReview } from '@/api/upwork';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
+import { useLive } from '@/hooks/useLive';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import CheckForJobs from '@/pages/admin/upwork/components/CheckForJobs';
 import JobDrawer from '@/pages/admin/upwork/components/JobDrawer';
@@ -46,6 +47,7 @@ export default function UpworkJobs() {
         initialFilters: { search: '', category: '', job_type: '', country: '', status: '', fit_min: '', fit_max: '', date_from: '', date_to: '' },
         syncUrl: true,
     });
+    useLive('upwork', list.reload);
 
     useEffect(() => {
         getUpworkCategories().then((response) => setCategories(response.data || [])).catch(() => setCategories([]));

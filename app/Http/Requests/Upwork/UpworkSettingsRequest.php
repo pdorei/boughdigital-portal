@@ -4,6 +4,7 @@ namespace App\Http\Requests\Upwork;
 
 use App\Services\Upwork\UpworkSearchFilters;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Structured Upwork settings. Sections not sent are left unchanged, and keys
@@ -19,8 +20,8 @@ class UpworkSettingsRequest extends FormRequest
     public function rules(): array
     {
         $rules = [
-            // Automatic checking is not available yet: it cannot be switched on.
-            'automation_enabled' => ['sometimes', 'boolean', 'declined'],
+            // Automatic checking can only be switched on when the server allows it (UPWORK_AUTOMATIC_CHECKING).
+            'automation_enabled' => ['sometimes', 'boolean', ...config('upwork.automatic_checking', false) ? [] : ['declined']],
             'run_interval_minutes' => ['sometimes', 'integer', 'min:'.(int) config('upwork.min_run_interval_minutes', 60), 'max:1440'],
             'apply' => ['sometimes', 'array'],
             'apply.enabled' => ['sometimes', 'boolean'],
@@ -46,6 +47,9 @@ class UpworkSettingsRequest extends FormRequest
             'bidding.send_delay_max_minutes' => ['sometimes', 'integer', 'min:0', 'max:1440', 'gte:bidding.send_delay_min_minutes'],
             'bidding.proposal_expiry_minutes' => ['sometimes', 'integer', 'min:30', 'max:10080'],
 
+            'leads' => ['sometimes', 'array'],
+            'leads.workspace_id' => ['nullable', 'integer', Rule::exists('workspaces', 'id')->where('is_active', true)],
+
             'prompts' => ['sometimes', 'array'],
             'prompts.fit_check' => ['sometimes', 'string', 'min:20', 'max:20000'],
             'prompts.cover_letter' => ['sometimes', 'string', 'min:20', 'max:20000'],
@@ -57,7 +61,7 @@ class UpworkSettingsRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['automation_enabled.declined' => 'Automatic checking is coming later. Use "Check for new jobs" for now.'];
+        return ['automation_enabled.declined' => 'Automatic checking is switched off on the server. Use "Check for new jobs" for now.'];
     }
 
     public function attributes(): array
@@ -68,6 +72,7 @@ class UpworkSettingsRequest extends FormRequest
             'fit.auto_accept_score' => 'auto-accept cut-off',
             'bidding.hourly_bid_premium' => 'premium hourly bid',
             'bidding.send_delay_max_minutes' => 'latest send delay',
+            'leads.workspace_id' => 'workspace',
         ];
     }
 }

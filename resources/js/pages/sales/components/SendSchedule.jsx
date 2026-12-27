@@ -1,0 +1,150 @@
+import React, { useState } from 'react';
+import { CalendarClock, CircleX, Hourglass, Link2, Pencil, Save, Send, Zap } from 'lucide-react';
+import { cancelSend, getSchedule, updateSchedule } from '@/api/sales';
+import Checkbox from '@/components/forms/Checkbox';
+import FormModal from '@/components/forms/FormModal';
+import Input from '@/components/forms/Input';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/ui/ConfirmDialog';
+import EmptyState from '@/components/ui/EmptyState';
+import Resource from '@/components/ui/Resource';
+import RowActions from '@/components/ui/RowActions';
+import StatsGrid from '@/components/ui/StatsGrid';
+import Table from '@/components/ui/Table';
+import Toast from '@/components/ui/Toast';
+import { useAction } from '@/hooks/useAction';
+import { usePermissions } from '@/hooks/usePermissions';
+import { useResource } from '@/hooks/useResource';
+import { useWorkspace } from '@/hooks/useWorkspace';
+import LeadDrawer from '@/pages/sales/components/LeadDrawer';
+
+export default function SendSchedule({ choices, onChanged }) {
+    const { can } = usePermissions();
+    const { workspaceSlug } = useWorkspace();
+    const { busy, feedback, notify, run } = useAction();
+    const resource = useResource(() => getSchedule(workspaceSlug));
+    const editable = can('sales.schedule.update');
+    const [modal, setModal] = useState(null);
+    const [openId, setOpenId] = useState(null);
+
+    async function change(action, message) {
+        const response = await run(action, message);
+        if (response) resource.setData(response.data);
+    }
+
+    function save(event) {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        change(() => updateSchedule(workspaceSlug, { daily_limit: Number(form.get('daily_limit')), weekends: form.has('weekends'), booking_url: form.get('booking_url') || null }), 'Schedule updated.');
+    }
+
+    /** Saves one setting and keeps the others as they are. */
+    async function update(schedule, values, message) {
+        const { daily_limit, weekends } = schedule.settings;
+        const response = await updateSchedule(workspaceSlug, { daily_limit, weekends, ...values });
+        resource.setData(response.data);
+        setModal(null);
+        notify(message);
+        onChanged();
+    }
+
+    async function toggle(schedule) {
+        const automatic = !schedule.settings.automatic;
+        if (!await run(() => update(schedule, { automatic }, automatic ? 'Automatic sending is on.' : 'Automatic sending is off. Planned automatic emails were cancelled.'))) setModal(null);
+    }
+
+    return (
+        <Resource resource={resource} label="Loading schedule">
+            {(schedule) => (
+                <div className="form-stack">
+                    <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
+                    {schedule.live ? null : <p className="notice notice-info">Test mode: emails are recorded as simulated and nothing leaves the portal.</p>}
+                    <StatsGrid stats={[
+                        { label: 'Sent today', value: schedule.sent, trend: schedule.limit_today < schedule.settings.daily_limit ? `Limit ${schedule.limit_today} today, growing to ${schedule.settings.daily_limit}` : `Limit ${schedule.settings.daily_limit}`, icon: Send, variant: 'blue' },
+                        { label: 'Planned today', value: schedule.sends.filter((send) => send.status === 'scheduled').length, trend: schedule.timezone, icon: CalendarClock, variant: 'violet' },
+                        { label: 'Waiting for a time', value: schedule.waiting, trend: 'Planned on the next sending day', icon: Hourglass, variant: 'orange' },
+                    ]} />
+                    {editable ? (
+                        <form className="filter-bar" onSubmit={save} key={`${schedule.settings.daily_limit}-${schedule.settings.weekends}-${schedule.settings.booking_url}`}>
+                            <Input icon={CalendarClock} name="daily_limit" type="number" min="0" max="200" label="Emails per day" defaultValue={schedule.settings.daily_limit} required />
+                            <Input icon={Link2} name="booking_url" type="url" label="Link to book a call" placeholder="https://" defaultValue={schedule.settings.booking_url || ''} />
+                            <Checkbox name="weekends" defaultChecked={schedule.settings.weekends}>Send at weekends</Checkbox>
+                            <Button type="submit" icon={Save} loading={busy}>Save</Button>
+                        </form>
+                    ) : null}
+                    <p className="muted text-sm">Emails go out between 7:30 am and 9:00 pm with 3 to 30 minutes between them.</p>
+                    <section className="between-row" aria-label="Warm-up">
+                        <div>
+                            <h3 className="card-title">Warm-up <Badge status={schedule.settings.warmup.enabled ? 'active' : 'default'}>{schedule.settings.warmup.enabled ? 'On' : 'Off'}</Badge></h3>
+                            <p className="muted text-sm">{schedule.settings.warmup.enabled ? `Starts with ${schedule.settings.warmup.start} emails a day and grows to ${schedule.settings.daily_limit} in ${schedule.settings.warmup.days} days.` : 'Use it for a new mailbox: start with a few emails a day and grow slowly.'}</p>
+                        </div>
+                        {editable ? <Button icon={Pencil} variant="secondary" onClick={() => setModal('warmup')} disabled={busy}>Change warm-up</Button> : null}
+                    </section>
+                    <section className="between-row" aria-label="Automatic emails">
+                        <div>
+                            <h3 className="card-title">Automatic emails <Badge status={schedule.settings.automatic ? 'active' : 'default'}>{schedule.settings.automatic ? 'On' : 'Off'}</Badge></h3>
+                            <p className="muted text-sm">{schedule.settings.automatic ? 'Leads from a search or an import get their first email by themselves. Leads who do not answer get the follow-ups below. A reply stops them.' : 'Nothing is written or planned without you.'}</p>
+                        </div>
+                        {editable ? <div className="inline-actions"><Button icon={Pencil} variant="secondary" onClick={() => setModal('texts')} disabled={busy}>Edit the texts</Button><Button icon={Zap} variant={schedule.settings.automatic ? 'secondary' : 'accent'} onClick={() => setModal('switch')} disabled={busy}>{schedule.settings.automatic ? 'Switch off' : 'Switch on'}</Button></div> : null}
+                    </section>
+                    <ol className="plain-list">{schedule.settings.steps.map((step, index) => <li key={step.days}>{index ? `After ${step.days} days` : 'First email'}: {step.subject}</li>)}</ol>
+                    {schedule.sends.length ? (
+                        <Table rows={schedule.sends} rowKey={(send) => send.id} columns={[
+                            { key: 'company', label: 'Company', render: (send) => <><button className="client-link link-button" type="button" onClick={() => setOpenId(send.lead_id)}>{send.company}</button><span className="cell-sub">{send.subject}</span></> },
+                            { key: 'time', label: 'Time', cellClassName: 'cell-nowrap', render: (send) => send.time || '—' },
+                            { key: 'step', label: 'Email', render: (send) => <>{send.step}{send.automatic ? <span className="cell-sub">Automatic</span> : null}</> },
+                            { key: 'status', label: 'Status', render: (send) => <><Badge status={send.status}>{send.status}</Badge>{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.delivery === 'simulated' ? <span className="cell-sub">Simulated</span> : null}</> },
+                            { key: 'actions', label: 'Actions', render: (send) => (editable && send.status === 'scheduled' ? <RowActions label={`Open actions for ${send.company}`} actions={[{ label: 'Cancel email', icon: CircleX, variant: 'danger', confirm: { title: 'Cancel this email?', description: `The email to ${send.company} will not be sent.`, confirmLabel: 'Cancel email', cancelLabel: 'Keep it' }, onClick: () => change(() => cancelSend(workspaceSlug, send.id), 'Email cancelled.') }]} /> : null) },
+                        ]} />
+                    ) : <EmptyState icon={CalendarClock} title="Nothing planned today" copy="Schedule an email from a lead." />}
+                    {schedule.queue.length ? (
+                        <>
+                            <h3 className="card-title">Waiting for the next sending day</h3>
+                            <ul className="list">{schedule.queue.map((send) => <li className="list-row" key={send.id}><span><button className="client-link link-button" type="button" onClick={() => setOpenId(send.lead_id)}>{send.company}</button><span className="cell-sub">{send.subject}</span></span>{editable ? <Button variant="secondary" disabled={busy} onClick={() => change(() => cancelSend(workspaceSlug, send.id), 'Email cancelled.')}>Cancel</Button> : null}</li>)}</ul>
+                        </>
+                    ) : null}
+                    {modal === 'switch' ? (
+                        <ConfirmDialog
+                            title={schedule.settings.automatic ? 'Switch off automatic emails?' : 'Switch on automatic emails?'}
+                            description={schedule.settings.automatic ? 'Automatic emails that are still waiting are cancelled. Emails you planned yourself stay.' : `New leads from a search or an import are written to without another check: their proposal page is shared and the email is planned. Follow-ups go to leads first written to from now on. The daily limit and the unsubscribe list always apply.${schedule.live ? '' : ' Test mode is on, so nothing leaves the portal yet.'}`}
+                            confirmLabel={schedule.settings.automatic ? 'Switch off' : 'Switch on'}
+                            variant={schedule.settings.automatic ? 'danger' : 'primary'}
+                            loading={busy}
+                            onCancel={() => setModal(null)}
+                            onConfirm={() => toggle(schedule)}
+                        />
+                    ) : null}
+                    {modal === 'warmup' ? (
+                        <FormModal
+                            title="Warm-up"
+                            description="The limit is never higher than your emails per day."
+                            fields={[{ name: 'enabled', label: 'Start slowly', type: 'checkbox', value: schedule.settings.warmup.enabled }, { name: 'start', label: 'Emails on the first day', type: 'number', min: 1, max: 100, required: true, value: schedule.settings.warmup.start, half: true }, { name: 'days', label: 'Days until the full limit', type: 'number', min: 1, max: 90, required: true, value: schedule.settings.warmup.days, half: true }]}
+                            onClose={() => setModal(null)}
+                            onSubmit={(values) => update(schedule, { warmup: { enabled: values.enabled, start: Number(values.start), days: Number(values.days) } }, 'Warm-up saved.')}
+                        />
+                    ) : null}
+                    {modal === 'texts' ? (
+                        <FormModal
+                            title="Texts for leads"
+                            wide
+                            description="You can use {{name}}, {{company}} and {{link}}. A paragraph with {{link}} is left out when there is no page to show. Leave the text of a follow-up empty to drop it."
+                            fields={[0, 1, 2, 3].flatMap((index) => {
+                                const step = schedule.settings.steps[index];
+
+                                return [
+                                    index > 0 && { name: `days-${index}`, label: `Follow-up ${index}: days after the first email`, type: 'number', min: 1, max: 60, value: step?.days, half: true },
+                                    { name: `subject-${index}`, label: index ? `Follow-up ${index}: subject` : 'First email: subject', value: step?.subject, maxLength: 200, half: index > 0, required: index === 0 },
+                                    { name: `body-${index}`, label: index ? `Follow-up ${index}: text` : 'First email: text', type: 'textarea', rows: 7, value: step?.body },
+                                ];
+                            })}
+                            onClose={() => setModal(null)}
+                            onSubmit={(values) => update(schedule, { steps: [0, 1, 2, 3].filter((index) => index === 0 || values[`body-${index}`]).map((index) => ({ days: index ? Number(values[`days-${index}`]) : 0, subject: values[`subject-${index}`], body: values[`body-${index}`] })) }, 'Texts saved.')}
+                        />
+                    ) : null}
+                    {openId ? <LeadDrawer id={openId} choices={choices} onClose={() => setOpenId(null)} onChanged={resource.reload} onDeleted={() => { setOpenId(null); resource.reload(); }} /> : null}
+                </div>
+            )}
+        </Resource>
+    );
+}

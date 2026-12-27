@@ -9,13 +9,15 @@ import React from 'react';
  * cellClassName: "cell-nowrap" for dates and short codes, "cell-break" for
  * emails, URLs and other long unbroken values.
  *
- * wide: switch to cards earlier (below 800px instead of 620px); the default for
+ * wide: switch to cards earlier (below 940px instead of 620px); the default for
  * tables with more than six columns.
  *
  * highlightKey: the rowKey of a row that was just created or updated; it gets
  * a short highlight (see useRowHighlight).
+ *
+ * rowClassName: (row) => a class for the row, such as "row-attention".
  */
-export default function Table({ columns, rows, rowKey, highlightKey = null, wide = columns.length > 6 }) {
+export default function Table({ columns, rows, rowKey, highlightKey = null, rowClassName = null, wide = columns.length > 6 }) {
     const cellClass = (column) => [column.key === 'actions' ? 'table-actions-cell' : null, column.cellClassName].filter(Boolean).join(' ') || undefined;
 
     return (
@@ -31,7 +33,7 @@ export default function Table({ columns, rows, rowKey, highlightKey = null, wide
                         const key = rowKey(row);
 
                         return (
-                            <tr key={key} role="row" className={highlightKey !== null && highlightKey === key ? 'row-highlight' : undefined}>
+                            <tr key={key} role="row" className={[highlightKey !== null && highlightKey === key ? 'row-highlight' : null, rowClassName?.(row)].filter(Boolean).join(' ') || undefined}>
                                 {columns.map((column, index) => (
                                     <td
                                         key={column.key}

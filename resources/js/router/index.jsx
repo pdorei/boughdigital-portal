@@ -50,6 +50,36 @@ import TeamCreate from '@/pages/team/Create';
 import TeamEdit from '@/pages/team/Edit';
 import TeamIndex from '@/pages/team/Index';
 import TeamShow from '@/pages/team/Show';
+import Operations from '@/pages/admin/operations/Index';
+import MagicLink from '@/pages/auth/MagicLink';
+import MagicLinkConfirm from '@/pages/auth/MagicLinkConfirm';
+import TwoFactorChallenge from '@/pages/auth/TwoFactorChallenge';
+import TwoFactorSettings from '@/pages/auth/TwoFactorSettings';
+import Accounting from '@/pages/accounting/Index';
+import ActionPlans from '@/pages/delivery/ActionPlans';
+import Editor from '@/pages/delivery/editor/Index';
+import MyWork from '@/pages/delivery/MyWork';
+import Pieces from '@/pages/delivery/Pieces';
+import Uploads from '@/pages/delivery/Uploads';
+import InboxPage from '@/pages/inbox/Index';
+import MyPay from '@/pages/people/MyPay';
+import Training from '@/pages/people/training/Index';
+import Updates from '@/pages/people/Updates';
+import LinkProspects from '@/pages/links/Index';
+import Writers from '@/pages/people/writers/Index';
+import ClientActionPlan from '@/pages/portal/ActionPlan';
+import Ask from '@/pages/portal/Ask';
+import ContentPlan from '@/pages/portal/ContentPlan';
+import ClientHome from '@/pages/portal/Home';
+import ClientReports from '@/pages/portal/Reports';
+import Requests from '@/pages/portal/Requests';
+import Survey from '@/pages/portal/Survey';
+import Calendar from '@/pages/delivery/Calendar';
+import ContentTypesPage from '@/pages/delivery/ContentTypesPage';
+import Performance from '@/pages/reporting/Performance';
+import Reviews from '@/pages/reporting/Reviews';
+import Sales from '@/pages/sales/Index';
+import PortalLayout from '@/layouts/PortalLayout';
 import AdminLayout from '@/layouts/AdminLayout';
 import WorkspaceLayout from '@/layouts/WorkspaceLayout';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -80,6 +110,7 @@ const ADMIN_PAGES = {
     database: AdminDatabase,
     settings: AdminSettings,
     connections: AdminConnections,
+    operations: Operations,
     'upwork-overview': UpworkOverview,
     'upwork-review': UpworkReview,
     'upwork-proposals': UpworkProposals,
@@ -104,6 +135,34 @@ const WORKSPACE_PAGES = {
     activity: ActivityIndex,
     settings: SettingsIndex,
     profile: Profile,
+    sales: Sales,
+    inbox: InboxPage,
+    'action-plans': ActionPlans,
+    calendar: Calendar,
+    'content-types': ContentTypesPage,
+    'my-work': MyWork,
+    pieces: Pieces,
+    uploads: Uploads,
+    editor: Editor,
+    performance: Performance,
+    reviews: Reviews,
+    writers: Writers,
+    training: Training,
+    updates: Updates,
+    links: LinkProspects,
+    accounting: Accounting,
+    'my-pay': MyPay,
+};
+
+// Pages of Client accounts. They use their own API and never a staff page.
+const PORTAL_PAGES = {
+    'client-home': ClientHome,
+    'content-plan': ContentPlan,
+    'action-plan': ClientActionPlan,
+    requests: Requests,
+    ask: Ask,
+    survey: Survey,
+    'client-reports': ClientReports,
 };
 
 const TEAM_PAGES = {
@@ -130,6 +189,21 @@ function titleFor(page, section, pageData) {
         'team-create': 'Add team member',
         'team-show': pageData.selected_user?.name,
         'team-edit': `Edit ${pageData.selected_user?.name}`,
+        'action-plans': 'Action plans',
+        'my-work': 'My work',
+        mcp: 'MCP',
+        calendar: 'Editorial calendar',
+        'content-types': 'Content types',
+        uploads: 'Upload queue',
+        reviews: 'Surveys and reviews',
+        training: 'Training and policies',
+        'my-pay': 'My pay',
+        'client-home': 'Dashboard',
+        'content-plan': 'Content plan',
+        'action-plan': 'Action plan',
+        ask: 'Ask Bough',
+        'client-reports': 'Reports',
+        operations: 'Prompts and services',
         'upwork-overview': 'Upwork overview',
         'upwork-review': 'Upwork review',
         'upwork-proposals': 'Upwork proposals',
@@ -153,6 +227,10 @@ export default function Router() {
     if (page === 'login') return <Login />;
     if (page === 'forgot-password') return <ForgotPassword />;
     if (page === 'reset-password') return <ResetPassword />;
+    if (page === 'magic-link') return <MagicLink />;
+    if (page === 'magic-link-confirm') return <MagicLinkConfirm />;
+    if (page === 'two-factor-challenge') return <TwoFactorChallenge />;
+    if (page === 'two-factor-settings') return <TwoFactorSettings />;
 
     const title = titleFor(page, section, pageData);
 
@@ -167,6 +245,17 @@ export default function Router() {
     }
 
     const base = `/${workspaceSlug}`;
+
+    if (section === 'portal') {
+        const Page = PORTAL_PAGES[page] || GenericPage;
+
+        return (
+            <PortalLayout title={title}>
+                <Page title={title} base={base} />
+            </PortalLayout>
+        );
+    }
+
     const TeamPage = TEAM_PAGES[page];
     const Page = WORKSPACE_PAGES[page] || GenericPage;
 

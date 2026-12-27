@@ -30,6 +30,10 @@ export function deleteAdminUser(user) {
     return request(`/admin/api/users/${user}`, { method: 'DELETE' });
 }
 
+export function resetUserTwoFactor(user, password) {
+    return request(`/admin/api/users/${user}/two-factor/reset`, { body: JSON.stringify({ password }), method: 'POST' });
+}
+
 export function getWorkspaceUsers(workspaceSlug, params = {}) {
     return workspaceRequest(workspaceSlug, `/users${queryString(params)}`);
 }
@@ -58,4 +62,12 @@ export function deactivateWorkspaceUser(workspaceSlug, user) {
 
 export function removeWorkspaceMember(workspaceSlug, user) {
     return workspaceRequest(workspaceSlug, `/users/${user}/membership`, { method: 'DELETE' });
+}
+
+export function inviteAdminUser(user) {
+    return request(`/admin/api/users/${user}/invite`, { method: 'POST' });
+}
+
+export function inviteWorkspaceUser(workspaceSlug, user) {
+    return workspaceRequest(workspaceSlug, `/users/${user}/invite`, { method: 'POST' });
 }

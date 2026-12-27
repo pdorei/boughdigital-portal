@@ -22,6 +22,15 @@ export function getCalendarEntries(workspaceSlug, clientId, params = {}) {
     return workspaceRequest(workspaceSlug, clientPath(clientId, `/content-calendar${queryString(params)}`));
 }
 
+/** format: xlsx or csv. A normal link, so the browser saves the file. */
+export function calendarFileUrl(workspaceSlug, clientId, params) {
+    return `/${workspaceSlug}/api${clientPath(clientId, `/content-calendar-export${queryString(params)}`)}`;
+}
+
+export function exportCalendarToGoogle(workspaceSlug, clientId, data) {
+    return workspaceRequest(workspaceSlug, clientPath(clientId, '/content-calendar-export/google'), jsonBody('POST', data));
+}
+
 export function createCalendarEntry(workspaceSlug, clientId, data) {
     return workspaceRequest(workspaceSlug, clientPath(clientId, '/content-calendar'), jsonBody('POST', data));
 }

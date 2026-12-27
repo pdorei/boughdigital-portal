@@ -115,6 +115,19 @@ function dateOnly(value) {
     return parts ? new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))) : null;
 }
 
+/** Today as YYYY-MM-DD in a time zone, for a date field. */
+export const todayIn = (timezone = 'Australia/Sydney') => new Date().toLocaleDateString('en-CA', { timeZone: timezone });
+
+/**
+ * How long something has waited: "25 minutes", "3 hours" or "2 days".
+ */
+export function waitingTime(value) {
+    const minutes = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 60000));
+    const [count, unit] = minutes < 60 ? [minutes, 'minute'] : minutes < 2880 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
+
+    return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
 /**
  * Month heading for a date-only value such as a publish date: "September 2026".
  */

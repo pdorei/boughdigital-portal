@@ -11,6 +11,7 @@ import Select from '@/components/forms/Select';
 import { deleteTask, getTasks, updateTaskStatus } from '@/api/tasks';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useLive } from '@/hooks/useLive';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import TaskDetailsModal from '@/pages/tasks/components/TaskDetailsModal';
 import TaskFormModal from '@/pages/tasks/components/TaskFormModal';
@@ -30,6 +31,7 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
         perPage,
         syncUrl,
     });
+    useLive('tasks', list.reload);
 
     function report(message, tone = 'success') {
         setFeedback({ message, tone });

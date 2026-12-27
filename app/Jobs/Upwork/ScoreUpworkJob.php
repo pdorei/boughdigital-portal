@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Upwork;
 
+use App\Contracts\RunsOnPlatform;
 use App\Enums\UpworkDecisionOutcome;
 use App\Enums\UpworkJobStatus;
 use App\Models\UpworkJob;
@@ -13,7 +14,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * Hard rules, then the Claude fit check. Claude failures are handled inside
  * the fit service (the job goes to review), so this is not retried.
  */
-class ScoreUpworkJob implements ShouldQueue
+class ScoreUpworkJob implements RunsOnPlatform, ShouldQueue
 {
     use Queueable;
 

@@ -109,16 +109,16 @@ class MultiWorkspaceTest extends TestCase
             $this->assertTrue($payload['abilities']['tasks.create']);
         }
         $this->getJson('/bough/api/users')->assertOk();
-        $this->getJson('/other/api/users')->assertForbidden();
+        $this->getJson('/other/api/users')->assertNoAccess();
         $this->getJson('/other/api/clients')->assertJsonCount(0, 'data');
-        $this->getJson("/other/api/clients/{$hidden->id}")->assertForbidden();
+        $this->getJson("/other/api/clients/{$hidden->id}")->assertNoAccess();
         $this->getJson("/bough/api/clients/{$hidden->id}")->assertNotFound();
         $this->post('/logout');
         $this->withSession(['url.intended' => 'https://untrusted.invalid/bough/dashboard'])->post('/login', $login)->assertRedirect('/other/dashboard');
         $this->post('/logout');
         $this->withSession(['url.intended' => '/bough/clients'])->post('/login', $login)->assertRedirect('/bough/clients');
         $user->membershipFor($a)->update(['is_active' => false]);
-        $this->get('/bough/dashboard')->assertForbidden();
+        $this->get('/bough/dashboard')->assertNoAccess();
         $this->get('/other/dashboard')->assertOk();
         $user->membershipFor($b)->delete();
         $this->post('/logout');

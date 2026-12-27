@@ -46,7 +46,7 @@ export default function WorkspaceIndex() {
                 description="Create, review and activate workspace environments across the platform."
                 action={<Button icon={Plus} variant="accent" href="/admin/workspaces/create">Add workspace</Button>}
             />
-            <StatsGrid featured stats={platformStats(pageData.stats || [])} />
+            <StatsGrid stats={platformStats(pageData.stats || [])} />
             <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             <FilterBar>
                 <SearchInput value={list.filters.search} onChange={(value) => list.setFilter('search', value)} placeholder="Search workspaces" />

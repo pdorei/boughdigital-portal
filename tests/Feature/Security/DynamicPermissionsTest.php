@@ -33,7 +33,7 @@ class DynamicPermissionsTest extends TestCase
         foreach (UserRole::workspaceRoles() as $role) {
             $url = '/admin/api/roles/'.$role->value;
             $data = $this->actingAs($owner)->getJson($url)->assertOk()->json();
-            $this->assertEqualsCanonicalizing(PermissionRegistry::keys($role, true), $data['selected']);
+            $this->assertEqualsCanonicalizing(PermissionRegistry::defaultKeys($role), $data['selected']);
             $this->putJson($url, ['permissions' => $data['selected'], 'revision' => $data['revision']])->assertOk();
             $member = $this->member($workspace, $role);
             $this->actingAs($member)->get('/admin/roles')->assertForbidden();
@@ -63,13 +63,13 @@ class DynamicPermissionsTest extends TestCase
         (require database_path('migrations/2026_12_24_000300_create_role_permissions.php'))->up();
         $this->seed(DevelopmentUserSeeder::class);
         $this->assertDatabaseMissing('role_permissions', ['role' => 'writer']);
-        $this->actingAs($member)->getJson('/bough/api/tasks')->assertForbidden();
-        $this->get('/west/tasks')->assertForbidden();
-        $this->getJson('/west/api/clients')->assertForbidden();
+        $this->actingAs($member)->getJson('/bough/api/tasks')->assertNoAccess();
+        $this->get('/west/tasks')->assertNoAccess();
+        $this->getJson('/west/api/clients')->assertNoAccess();
         $this->actingAs($owner)->postJson("$url/reset", ['revision' => $next['revision']])->assertOk()->assertJsonCount(2, 'history');
         $this->actingAs($member)->getJson('/bough/api/tasks')->assertOk();
         $this->getJson('/west/api/tasks')->assertOk();
-        $this->getJson('/west/api/clients/'.$this->client($b)->id)->assertForbidden();
+        $this->getJson('/west/api/clients/'.$this->client($b)->id)->assertNoAccess();
         $this->assertDatabaseHas('activity_log', ['user_id' => $owner->id, 'action' => 'role.permissions_reset']);
     }
 

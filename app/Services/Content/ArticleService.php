@@ -4,13 +4,16 @@ namespace App\Services\Content;
 
 use App\Enums\ActivityEvent;
 use App\Enums\ArticleScoreCategory;
+use App\Enums\ArticleStage;
 use App\Enums\ArticleStatus;
+use App\Enums\UserRole;
 use App\Models\Article;
 use App\Models\ArticleScore;
 use App\Models\Client;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Content\Concerns\ChecksContentRelations;
+use App\Services\Delivery\DeliveryWorkflowService;
 use App\Support\KeywordList;
 use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -49,11 +52,12 @@ class ArticleService
         $search = trim((string) ($filters['search'] ?? ''));
         $status = ArticleStatus::tryFrom((string) ($filters['status'] ?? ''));
         $writer = ($filters['writer'] ?? null) === 'me' ? $user->id : ($filters['writer'] ?? null);
-        $columns = array_diff(array_merge(['id', 'workspace_id', 'client_id', 'created_at', 'updated_at'], self::EDITABLE_FIELDS), ['content_body']);
+        $columns = array_diff(array_merge(['id', 'workspace_id', 'client_id', 'stage', 'created_at', 'updated_at'], self::EDITABLE_FIELDS), ['content_body']);
 
         $query = $client->articles()
             ->select($columns)
             ->with(self::RELATIONS)
+            ->when($user->roleInWorkspace($client->workspace_id) === UserRole::Writer, fn ($query) => $query->where(fn ($q) => $q->whereNull('stage')->orWhere('assigned_writer_id', $user->id)))
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->whereLike('title', "%{$search}%")
                 ->orWhereLike('primary_keyword', "%{$search}%")))
@@ -99,12 +103,15 @@ class ArticleService
         return $article->load([...self::RELATIONS, 'calendarEntry:id,article_id,title,publish_date']);
     }
 
-    public function update(Article $article, User $user, array $data, string $source = 'portal'): Article
+    public function update(Article $article, User $user, array $data, string $source = 'portal', ?int $revision = null): Article
     {
-        return DB::transaction(function () use ($article, $user, $data, $source) {
+        return DB::transaction(function () use ($article, $user, $data, $source, $revision) {
             $article = Article::where('client_id', $article->client_id)->lockForUpdate()->findOrFail($article->id);
             abort_unless($user->can('update', $article), 403);
             ArticleWorkflow::authorize($user, $article->workspace_id, $data, $article);
+            if ($revision !== null && $revision !== (int) $article->revision) {
+                throw ValidationException::withMessages(['revision' => 'Someone changed this text in the meantime. Read it again first.']);
+            }
             $article->fill($this->prepare($article->client, $data, $article));
             $changed = array_keys($article->getDirty());
             $article->save();
@@ -124,6 +131,10 @@ class ArticleService
      */
     public function delete(Article $article, User $user, string $source = 'portal'): void
     {
+        if ($article->stage && $article->stage !== ArticleStage::NotStarted) {
+            throw ValidationException::withMessages(['article' => 'This piece is in delivery, so its history is kept. It cannot be deleted.']);
+        }
+
         DB::transaction(function () use ($article, $user, $source): void {
             $this->log(ActivityEvent::ArticleDeleted, $article, $user, $source);
 
@@ -144,6 +155,9 @@ class ArticleService
     public function addScore(Article $article, User $user, array $data, string $source = 'portal'): ArticleScore
     {
         abort_unless($user->can('score', $article), 403);
+        if ($article->stage && $data['score_type'] === 'human') {
+            throw ValidationException::withMessages(['score_type' => 'This piece is in delivery. Its Team Leader scores it in the editor.']);
+        }
         $categories = collect(ArticleScoreCategory::cases())
             ->mapWithKeys(fn (ArticleScoreCategory $category) => [$category->value => $data['category_scores'][$category->value] ?? null])
             ->filter(fn ($score) => $score !== null)
@@ -191,7 +205,7 @@ class ArticleService
 
         // With a body the count is always derived from it; without one a manual count is kept.
         if (filled($attributes['content_body'] ?? null)) {
-            $attributes['word_count'] = count(preg_split('/\s+/u', trim(strip_tags($attributes['content_body'])), -1, PREG_SPLIT_NO_EMPTY));
+            $attributes['word_count'] = DeliveryWorkflowService::words($attributes['content_body']);
         }
 
         // Publishing without a date records now as the published date.

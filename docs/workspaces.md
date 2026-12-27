@@ -33,11 +33,11 @@ workspaces/{workspace_id}/clients/{client_id}/documents/<uuid>.<ext>  (private d
 
 ## Settings
 
-`workspaces.settings` (JSONB) holds `timezone`, `date_format` and `datetime_format`. Updates only touch known keys, so unknown keys survive. Workspace admins may change these settings; name, slug and branding are Super Admin only.
+`workspaces.settings` (JSONB) holds `timezone`, `date_format` and `datetime_format`. The sales schedule (`sales`) and `satisfaction_weights` are stored there too and are changed on their own pages. Updates only touch known keys, so unknown keys survive. Workspace admins may change these settings; name, slug and branding are Super Admin only.
 
 ## Restricted memberships
 
-The switcher, chooser and login redirects include every active membership in an active workspace. Role, permissions, client grants and the presence of an Admin do not matter. Client memberships open the assigned-client directory. Sales memberships, and Clients whose directory permission is revoked, open a landing page without business data. An account may have internal access in another tab. The URL determines which policy and response apply on every request.
+The switcher, chooser and login redirects include every active membership in an active workspace. Role, permissions, client grants and the presence of an Admin do not matter. Client memberships open the client portal and Sales memberships open the sales page. Without the permission for it, both open a landing page without business data. An account may have internal access in another tab. The URL determines which policy and response apply on every request.
 
 ## Optional Admin and client access
 

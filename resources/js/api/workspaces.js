@@ -1,4 +1,4 @@
-import { queryString, request } from '@/api/client';
+import { queryString, request, workspaceRequest } from '@/api/client';
 
 export function getWorkspaces(params = {}) {
     return request(`/admin/api/workspaces${queryString(params)}`);
@@ -51,4 +51,8 @@ export function deleteWorkspace(workspace, confirmation) {
         body: JSON.stringify({ confirmation }),
         method: 'DELETE',
     });
+}
+
+export function getDashboard(workspaceSlug) {
+    return workspaceRequest(workspaceSlug, '/dashboard');
 }

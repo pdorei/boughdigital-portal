@@ -8,6 +8,7 @@ use App\Models\Client;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Clients\TeamLeaderService;
 use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -17,7 +18,10 @@ use Illuminate\Validation\ValidationException;
 
 class UserService
 {
-    public function __construct(private ActivityLogger $activity) {}
+    /** What happened to the invitation of the account that was just created: sent, simulated, failed, client or null. */
+    public ?string $invitation = null;
+
+    public function __construct(private ActivityLogger $activity, private TeamLeaderService $leaders, private StaffDetailsService $details, private InvitationService $invitations) {}
 
     public function list(?Workspace $workspace, User $actor, array $filters = []): LengthAwarePaginator
     {
@@ -27,7 +31,7 @@ class UserService
         $status = $filters['status'] ?? null;
 
         $query = User::query()
-            ->with(['memberships' => fn ($q) => $q->when($workspace, fn ($q) => $q->where('workspace_id', $workspace->id))->with('workspace'),
+            ->with(['staffProfiles' => fn ($q) => $q->when($workspace, fn ($q) => $q->where('workspace_id', $workspace->id))->with('teamLeader:id,name'), 'memberships' => fn ($q) => $q->when($workspace, fn ($q) => $q->where('workspace_id', $workspace->id))->with('workspace'),
                 'clientAccess' => fn ($q) => $q->when($workspace, fn ($q) => $q->where('clients.workspace_id', $workspace->id)->where('user_client_access.workspace_id', $workspace->id))])
             ->when($role === UserRole::SuperAdmin, fn ($q) => $q->where('role', $role))
             ->when($workspace || ! empty($filters['workspace_id']) || ($role && $role !== UserRole::SuperAdmin), fn ($q) => $q->whereHas('memberships', fn ($m) => $m
@@ -48,7 +52,8 @@ class UserService
     {
         abort_unless($workspace ? $actor->can('create', [User::class, $workspace]) : $actor->isSuperAdmin(), 403);
 
-        return DB::transaction(function () use ($workspace, $actor, $data) {
+        $this->invitation = null;
+        $user = DB::transaction(function () use ($workspace, $actor, $data) {
             $user = User::where('email', $data['email'])->lockForUpdate()->first();
             if ($user && (! $workspace || $user->isSuperAdmin() || $user->membershipFor($workspace))) {
                 throw ValidationException::withMessages(['email' => 'This email cannot be added again.']);
@@ -58,7 +63,7 @@ class UserService
                     throw ValidationException::withMessages(['name' => 'Enter a name for the new account.']);
                 }
                 $user = User::create([
-                    ...Arr::only($data, ['name', 'email', 'avatar_url']),
+                    ...Arr::only($data, ['name', 'email', 'phone', 'avatar_url']),
                     'role' => ! $workspace && ($data['role'] ?? null) === 'super_admin' ? UserRole::SuperAdmin : UserRole::Employee,
                     'password' => $workspace ? Str::password(40) : ($data['password'] ?? Str::password(40)),
                     'is_active' => $workspace ? true : ($data['is_active'] ?? true),
@@ -67,12 +72,19 @@ class UserService
             }
             if ($workspace) {
                 $this->change($user, $actor, [$workspace->id => $data], $workspace);
+                $this->details->save($workspace, $user, $data);
             } elseif (! $user->isSuperAdmin()) {
                 $this->change($user, $actor, $this->rows($user, $data));
             }
 
             return $user;
         }, 3);
+        // Someone who got a password from a Super Admin, or already had an account, needs no invitation.
+        if ($user->wasRecentlyCreated && $user->is_active && ($workspace || blank($data['password'] ?? null))) {
+            $this->invitation = $this->invitations->send($user, $actor, $workspace);
+        }
+
+        return $user;
     }
 
     // Older single-assignment clients may only replace an unambiguous assignment.
@@ -108,6 +120,9 @@ class UserService
             $user = User::lockForUpdate()->findOrFail($user->id);
             abort_unless(! $user->isSuperAdmin() && $user->membershipFor($workspace), 404);
             $this->change($user, $actor, [$workspace->id => $data], $workspace);
+            if ($data && ($fields = $this->details->save($workspace, $user, $data))) {
+                $this->activity->log(ActivityEvent::UserUpdated, $workspace, $actor, $user, ['name' => $user->name, 'fields' => $fields]);
+            }
 
             return $user;
         }, 3);
@@ -142,7 +157,7 @@ class UserService
         return DB::transaction(function () use ($user, $actor, $data) {
             $user = User::lockForUpdate()->findOrFail($user->id);
             $wasPlatform = $user->isSuperAdmin();
-            $user->fill(Arr::only($data, ['name', 'email', 'avatar_url', 'is_active']));
+            $user->fill(Arr::only($data, ['name', 'email', 'phone', 'avatar_url', 'is_active']));
             if (filled($data['password'] ?? null)) {
                 $user->password = $data['password'];
             }
@@ -199,7 +214,7 @@ class UserService
             }
             $user->tokens()->delete();
             DB::table('sessions')->where('user_id', $user->id)->delete();
-            DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+            InvitationService::forget($user);
             $user->delete();
         }, 3);
     }
@@ -274,6 +289,7 @@ class UserService
         if ($user->isDirty()) {
             $user->save();
         }
+        $this->leaders->memberChanged($user, $ids, $actor);
     }
 
     private function syncClients(?User $actor, User $user, Workspace $workspace, array $ids): void

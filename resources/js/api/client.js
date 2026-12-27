@@ -18,6 +18,7 @@ export function readableApiError(status) {
     if (status === 404) return 'The requested record could not be found.';
     if (status === 419) return 'This page has expired. Refresh the page and try again.';
     if (status === 422) return 'Please review the highlighted fields.';
+    if (status === 429) return 'Too many requests. Wait a minute and try again.';
     if (status === 503) return 'The portal is being updated, please try again in a few minutes.';
     if (status >= 500) return 'The server could not complete the request.';
 
@@ -36,6 +37,21 @@ export function jsonBody(method, data) {
     return { method, body: JSON.stringify(data) };
 }
 
+/** For forms with files. PHP reads uploads from POST only, so other methods travel as _method. */
+export function formBody(method, data) {
+    const form = new FormData();
+    if (method !== 'POST') form.set('_method', method);
+    Object.entries(data).forEach(([name, value]) => {
+        if (Array.isArray(value)) value.forEach((item) => form.append(`${name}[]`, item));
+        else if (value !== null && value !== undefined) form.set(name, typeof value === 'boolean' ? Number(value) : value);
+    });
+
+    return { method: 'POST', body: form };
+}
+
+/** The files chosen in a FilesInput; an empty picker counts as none. */
+export const chosenFiles = (form, name = 'files') => form.getAll(name).filter((file) => file instanceof File && file.name);
+
 export async function request(path, options = {}) {
     const isFormData = options.body instanceof FormData;
     const response = await fetch(path, {
@@ -48,6 +64,9 @@ export async function request(path, options = {}) {
             ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
             ...(options.headers || {}),
         },
+    }).catch((error) => {
+        // Nothing came back at all. The browser's own words ("Failed to fetch") do not help anyone.
+        throw error.name === 'AbortError' ? error : new ApiError('The portal could not be reached. Check your connection and try again.');
     });
 
     const payload = response.status === 204 ? null : await response.json().catch(() => null);

@@ -275,7 +275,7 @@ GRAPHQL;
                 throw $this->scopeException($scopeErrors);
             }
 
-            throw new UpworkAuthenticationException('Upwork refused access (HTTP 403). Reconnect Upwork.');
+            throw new UpworkForbiddenException('Upwork refused access (HTTP 403). Reconnect Upwork.');
         }
 
         if ($response->failed()) {
@@ -308,7 +308,9 @@ GRAPHQL;
         if (in_array('auth', $types, true)) {
             $error = $errors[array_search('auth', $types, true)];
 
-            throw new UpworkAuthenticationException('Upwork rejected the access token ('.(data_get($error, 'extensions.code') ?? 'auth error').'). Reconnect Upwork.');
+            $message = 'Upwork rejected the access token ('.(data_get($error, 'extensions.code') ?? 'auth error').'). Reconnect Upwork.';
+
+            throw strtoupper((string) data_get($error, 'extensions.code')) === 'UNAUTHORIZED' ? new UpworkForbiddenException($message) : new UpworkAuthenticationException($message);
         }
 
         if (! is_array($data) || array_filter($data, fn ($value) => $value !== null) === []) {

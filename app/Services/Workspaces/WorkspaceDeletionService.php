@@ -3,8 +3,11 @@
 namespace App\Services\Workspaces;
 
 use App\Enums\ActivityEvent;
+use App\Models\Invoice;
+use App\Models\Lead;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Models\WriterInvoice;
 use App\Services\Audit\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -53,9 +56,10 @@ class WorkspaceDeletionService
             throw ValidationException::withMessages(['workspace' => 'Deactivate the workspace before deleting it.']);
         }
 
-        if ($workspace->clients()->exists() || $workspace->tasks()->exists() || $workspace->documents()->exists()) {
+        if ($workspace->clients()->exists() || $workspace->tasks()->exists() || $workspace->documents()->exists()
+            || Lead::query()->whereBelongsTo($workspace)->exists() || Invoice::query()->whereBelongsTo($workspace)->exists() || WriterInvoice::query()->whereBelongsTo($workspace)->exists()) {
             throw ValidationException::withMessages([
-                'workspace' => 'This workspace has clients, tasks or documents. Keep it deactivated so its history is preserved.',
+                'workspace' => 'This workspace has clients, leads, tasks, documents or invoices. Keep it deactivated so its history is preserved.',
             ]);
         }
     }

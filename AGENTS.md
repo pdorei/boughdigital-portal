@@ -224,13 +224,13 @@ Cross-workspace data leakage is a critical security defect.
 
 # Roles
 
-Use User::hasPermission with the requested workspace and a registered key. PermissionRegistry supplies the approved role limits. Global role_permissions grants narrow those limits. Apply client, assignment, workflow and token constraints independently. Only active Super Admins manage /admin/roles. Never grant platform or Upwork actions via workspace permissions. See docs/global-permissions.md.
+Use User::hasPermission with the requested workspace and a registered key. PermissionRegistry supplies the approved role limits. Global role_permissions grants narrow those limits. Apply client, assignment, workflow and token constraints independently. Only active Super Admins manage /admin/roles. Never grant platform or Upwork actions via workspace permissions. A new permission goes in the registry (2027 ones in `Portal2027Grants`) together with an additive migration for the database check and its default grants. See docs/global-permissions.md and docs/2027-role-permission-matrix.md.
 
 Role definitions are static in `App\Enums\UserRole`. Assignments are dynamic. Super Admin (`super_admin`) is platform only. The six workspace choices are Admin, Sales, Team Leader, Writer, VA and Client.
 
 Employee is retained for legacy reads and unchanged assignments only. Never infer a membership from a regular account's legacy role. Use `UserRole::workspaceRoles()` for assignment and `UserRole::internalRoles()` for internal access. A valid role or client grant alone does not authorize an operation.
 
-Every active membership in an active workspace is selectable at login and in the switcher, whatever its role, permissions, client grants or the presence of an Admin (`User::activeWorkspaces`). Never filter that list by role. Selecting a workspace grants no feature: Sales, and Client without directory permission, open an empty landing page only. Sales has no business features or MCP access pending approval. Client is limited to read-only names and websites of explicitly granted clients via `ClientService::directory`. Keep the route allowlist in `EnsureWorkspaceAccess` narrow. Never reuse full client resources, internal pages, document folders or editorial approval as a customer visibility rule. See `docs/permissions.md`.
+Every active membership in an active workspace is selectable at login and in the switcher, whatever its role, permissions, client grants or the presence of an Admin (`User::activeWorkspaces`). Never filter that list by role. Selecting a workspace grants no feature: Sales and Client without the matching permissions open an empty landing page only. Sales has the sales pages and its own inbox messages, and no client records, delivery, money or MCP access. Client has the read-only directory (`ClientService::directory`) and the client portal (`ClientPortalService`, `/api/portal/*`), for explicitly granted clients only. Keep the route allowlist in `EnsureWorkspaceAccess` narrow; pages are listed in `WorkspaceFeatures`. Never reuse full client resources, internal pages, document folders or editorial approval as a customer visibility rule. See `docs/permissions.md`.
 
 Do not invent new roles without checking the existing role implementation.
 
@@ -825,6 +825,11 @@ Existing/initial MCP tools include:
 - list_client_documents
 - link_google_doc
 - list_tasks
+- list_articles, get_article, list_calendar
+- list_inbox_messages (no addresses), get_performance_report
+- search_link_prospects, add_link_record; the full list is in docs/mcp.md
+
+People issue their own tokens (`McpTokenService`), with scopes and an end date. Every tool extends `WorkspaceTool` and names its `McpScope`. A scope never replaces a policy.
 
 Future MCP tools should remain:
 
@@ -956,7 +961,7 @@ Never commit credentials.
 
 Client integrations (`client_integrations`, Client → Integrations tab):
 
-- `App\Enums\IntegrationProvider` is the provider catalogue (label, auth method, whether it can be set up yet). OAuth providers are listed but not available until their consent flow is built; no provider API is called yet.
+- `App\Enums\IntegrationProvider` is the provider catalogue (label, auth method, whether it can be set up yet). Providers of type `Reference` hold what a client adds (property, sheet, site). The agency’s own accounts are in `ServiceConnections`.
 - Per-client credentials are stored in `credentials` with the `encrypted:array` cast (APP_KEY) and are hidden from serialization. Read them only in backend provider code; never return them in resources, React props or activity details. Resources expose `credential_configured` only.
 - `ClientIntegrationService` owns create/update/disconnect/delete. One integration per provider per client (unique index).
 - Viewing status requires internal client access. Managing integrations is workspace Admin only.
@@ -970,11 +975,53 @@ Content (Client → Content) is separate from Documents. Documents are files and
 - `content_pillars` — a client's main topics.
 - `content_calendar_entries` — planned content ("what are we going to produce?"). `article_id` links an entry to the article written for it (one article per entry).
 - `articles` — the content actually produced, with body, SEO fields and tags. Word count is derived from the body.
-- `article_scores` — AI or human scores with a category breakdown; an article keeps its score history. No AI scoring engine exists yet.
+- `article_scores` — AI or human scores with a category breakdown; an article keeps its score history. `ScoreArticle` asks Claude for the AI score; the Team Leader's score is the one that counts.
 
 `ContentPillarService`, `ContentCalendarService` and `ArticleService` (`App\Services\Content`) hold the business rules for Portal, API and future MCP tools. Related IDs (pillar, writer, article, calendar entry) are always checked against the owning client. Writers must be able to access the client (`User::assignableToClient`).
 
-Content requires the relevant permission and client access. Assigned contributors edit drafts and submit for review. Use ArticleWorkflow for protected fields and transitions. Only authorized Admins delete. Client directory access never grants content access.
+Content requires the relevant permission and client access. Assigned contributors edit drafts and submit for review. Use ArticleWorkflow for protected fields and transitions. Only authorized Admins delete. Client directory access never grants content access. Clients read and approve pieces only through the client portal.
+
+# Delivery, Client Email and AI
+
+- A client message never moves a piece by itself. `MessageAdvisor` only suggests; a person decides through `InboxService::decide()`. Approve and Request revisions in the client portal act at once.
+- Outside accounts (Google, Xero, WhatsApp, Places) go through `App\Services\Connectors\ServiceConnections`, one workspace each. Call `ServiceConnections::ensureLive()` before anything that creates, changes or sends outside. Add the switch of a new service to `staging_overrides`. Xero and WordPress get drafts only.
+- Connector jobs extend `ConnectorStep` and use the queue `connectors`.
+- `User::rememberingAccess()` is only for requests that read. Never use it for writing or MCP.
+- `DeliveryWorkflowService` is the only code that changes `articles.stage`. Never write a stage from request data. Workflows are in `docs/2027-workflow-documentation.md`.
+- Every email to a client goes through `OutboxService`. Only the client's own Team Leader (`clients.team_leader_id`) can approve it, for its exact text. Never add another way to email a client, and never remove the `outbox_requires_approval` trigger.
+- Nothing new appears in a client's portal without the client's own active Team Leader, also not for an Admin or Super Admin. Pieces pass `DeliveryWorkflowService`; surveys, documents and tasks pass `ClientReleaseService` (`client_releases`). Never set `visible_to_client` elsewhere.
+- Sales email goes through `CommercialEmail` checks: daily limit, unsubscribe line, no client address or domain, no bounced address. Live sending needs the sender's postal address (`PortalSender`). Never invent one.
+- Never save an email address found on a website. `portal.collect_website_emails` stays off until legal approval is confirmed; `WebsiteReader` is the only code that looks for one.
+- `OutboundMail` simulates by default (`PORTAL_OUTBOUND_MAIL=dry_run`). Never report simulated mail as sent.
+- An email to a lead in test mode ends as `simulated`, never `sent`, and leaves the lead's status, last contact, counts and limit alone. Count real emails with `OutreachSend::reallySent()`, never with `status = 'sent'` alone. `outreach_sends.live` marks what was written while real sending was on; the rest is held for a person when the portal goes live.
+- Claude calls outside Upwork go through `AiService` with a prompt from the database. Every step must still work by hand when Claude is unavailable. The start texts are in `DefaultPrompts` and `resources/prompts`; the house style is added in `AiService::run`. Pass the client's guidelines when a text is written for a client. AI text never overwrites text a person changed meanwhile.
+- The Team Leader of a client is set only through `TeamLeaderService`. It must be an active Team Leader of the workspace with access to that client. Never pick one automatically.
+- Content types come from `ContentTypeService` (the enum plus the workspace's own rows), never from the `ContentType` enum alone. Figures a Super Admin may change come from `PortalDefaults::get()`, not from `config('portal…')`.
+- The text of a piece is stored as plain text with simple marks (`resources/js/editor/format.js`). Shared editing saves through `CollaborationService` and `DeliveryWorkflowService::saveDraft`; the Node server has no database access.
+- Client prices, margin and logins stay in `client_commercials` and `client_access_details`. Load them only behind their permission.
+- Read an outside page only through `PublicPage`, `WebsiteReader` or `FeedReader` (`App\Services\Web`). They refuse internal addresses, also after a redirect. Never call `Http` with an address someone typed.
+- Copies of notifications (`NotificationCopies`) are for staff only and never for clients. Notices about one writer's quality never go to Slack (`PortalNotifier::NOT_IN_SLACK`).
+- A client sees only their own answers in the questionnaire (`ImmersionService`), never those of staff.
+- Websites that may link to a client, and the links obtained, go through `LinkProspectService`. It uses the competitor permissions.
+- When a check of a connection fails or recovers, name the source (`ServiceConnections::note(..., $from)`), so one check never clears another's problem.
+- Any tool or page that saves the text of a piece passes the `revision` it read. Never save without it.
+- `ContentReturnService` and `CostService` hold prices. Never add their figures to the client portal or to a page a Team Leader sees.
+- Never show an integration as connected before the service has answered.
+- A policy, procedure or company document saved by anyone but a Super Admin waits in `policy_versions` until a Super Admin approves that exact text (`LearningService::decidePolicy`). The published version stays in force.
+- Training is published only after an Admin checked its current text.
+- New staff get a one-time link from `InvitationService`, never a password. Clients are never invited by email there.
+- `writer_profiles` holds the working details (location, Slack, hours, Team Leader) of every staff role, not only writers. Save them through `StaffDetailsService`.
+- An entry without a publish date sits in the calendar on its due date.
+- Give each `throttle:` its own named counter (`throttle:5,1,training.draft:`). Without a name, all limited routes share one counter per person.
+
+# Database Rules, Jobs and Live Updates
+
+- Every new table needs an entry in `RowLevelSecurity::rules()`, or in `EXCLUDED` with a reason. Run the tests in both modes: `composer test` and `composer test:rls`. Row-level security is a second check and never replaces policies. See `docs/postgresql-rls.md`.
+- Work without a signed-in person names its context with `DatabaseContext::forWorkspace`, `forUser` or `forPlatform`, after authorizing. Jobs implement `RunsInWorkspace` or `RunsOnPlatform`.
+- Row-level security is on in the development database: the portal signs in as `boughdigital_app`. Run migrations with `php artisan migrate --database=pgsql_owner`. Do not switch it off there, or on in production, without being asked.
+- Two-factor is required for Super Admins and Admins (`TwoFactorService`, `RequireTwoFactorSetup`). Never add a sign-in path that skips `SignInService`.
+- Live updates (`RealtimeSignals`) carry no data, only which list changed. Pages reload through the normal API. A new channel needs a rule in `routes/channels.php`.
+- A push to `main` deploys to production.
 
 # Google Documents
 

@@ -4,11 +4,14 @@ namespace App\Mcp\Tools\Documents;
 
 use App\Enums\DocumentFolder;
 use App\Enums\DocumentSource;
+use App\Enums\McpScope;
 use App\Mcp\Tools\Concerns\SerializesModels;
+use App\Mcp\Tools\WorkspaceTool;
 use App\Models\ClientDocument;
 use App\Services\Clients\ClientService;
 use App\Services\Documents\DocumentService;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -16,13 +19,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
-use Laravel\Mcp\Server\Tool;
 
 #[Name('link_google_doc')]
 #[Description('Link one Google document URL to one client document-library record. Folder is one of: seo, strategy, content, reports, other.')]
-class LinkGoogleDoc extends Tool
+class LinkGoogleDoc extends WorkspaceTool
 {
     use SerializesModels;
+
+    public static function scope(): McpScope
+    {
+        return McpScope::DocumentsLink;
+    }
 
     public function handle(Request $request, ClientService $clients, DocumentService $documents, TenantContext $tenant)
     {
@@ -45,5 +52,16 @@ class LinkGoogleDoc extends Tool
         ], 'mcp', DocumentSource::GoogleDoc);
 
         return Response::structured(['document' => $this->documentPayload($document->load('workspace:id,slug'))]);
+    }
+
+    public function schema(JsonSchema $schema): array
+    {
+        return [
+            'client_id' => $schema->integer()->description('The client.')->required(),
+            'title' => $schema->string()->required(),
+            'google_doc_url' => $schema->string()->required(),
+            'folder' => $schema->string()->enum(DocumentFolder::class)->required(),
+            'document_type' => $schema->string()->description('For example Strategy.')->required(),
+        ];
     }
 }

@@ -14,14 +14,16 @@ export default function LoadingState({ label = 'Loading', variant = 'table' }) {
         <div className={`skeleton skeleton-${variant}`} role="status" aria-live="polite">
             <span className="sr-only">{label}</span>
             {variant === 'cards' ? (
-                <div className="grid-stats" aria-hidden="true">
-                    {[0, 1, 2, 3].map((index) => (
-                        <div key={index} className="card stat-card skeleton-card">
-                            <span className="skeleton-bar skeleton-bar-short" />
-                            <span className="skeleton-bar skeleton-bar-value" />
-                            <span className="skeleton-bar" />
-                        </div>
-                    ))}
+                <div className="@container" aria-hidden="true">
+                    <div className="grid-stats grid grid-cols-1 gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
+                        {[0, 1, 2, 3].map((index) => (
+                            <div key={index} className="card stat-card skeleton-card">
+                                <span className="skeleton-bar skeleton-bar-short" />
+                                <span className="skeleton-bar skeleton-bar-value" />
+                                <span className="skeleton-bar" />
+                            </div>
+                        ))}
+                    </div>
                 </div>
             ) : (
                 <div className="skeleton-rows" aria-hidden="true">

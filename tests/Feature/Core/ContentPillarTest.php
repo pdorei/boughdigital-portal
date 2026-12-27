@@ -86,19 +86,19 @@ class ContentPillarTest extends TestCase
         $client = $this->client($workspace);
         $pillar = $this->pillar($client);
 
-        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client))->assertForbidden();
+        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client))->assertNoAccess();
 
         $writer = $this->member($workspace, UserRole::Writer);
         $this->grantClientAccess($writer, $client);
         $this->actingAs($writer)->getJson($this->url($client))->assertOk()->assertJsonPath('meta.can_create', false)->assertJsonPath('data.0.can.update', false);
-        $this->postJson($this->url($client), ['name' => 'Growth'])->assertForbidden();
-        $this->patchJson($this->url($client, $pillar->id), ['name' => 'Changed'])->assertForbidden();
+        $this->postJson($this->url($client), ['name' => 'Growth'])->assertNoAccess();
+        $this->patchJson($this->url($client, $pillar->id), ['name' => 'Changed'])->assertNoAccess();
 
         $leader = $this->member($workspace, UserRole::TeamLeader);
         $this->grantClientAccess($leader, $client);
         $this->actingAs($leader)->postJson($this->url($client), ['name' => 'Growth'])->assertCreated();
         $this->patchJson($this->url($client, $pillar->id), ['active' => false])->assertOk();
-        $this->deleteJson($this->url($client, $pillar->id))->assertForbidden();
+        $this->deleteJson($this->url($client, $pillar->id))->assertNoAccess();
     }
 
     public function test_pillars_are_isolated_between_workspaces_and_clients(): void

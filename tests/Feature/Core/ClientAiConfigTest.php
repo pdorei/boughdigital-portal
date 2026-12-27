@@ -164,7 +164,7 @@ class ClientAiConfigTest extends TestCase
         $client = $this->client($workspace);
         $client->aiConfig()->create(['brand_tone' => 'Existing']);
 
-        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client))->assertForbidden();
+        $this->actingAs($this->member($workspace, UserRole::Writer))->getJson($this->url($client))->assertNoAccess();
 
         $writer = $this->member($workspace, UserRole::Writer);
         $this->grantClientAccess($writer, $client);
@@ -173,8 +173,8 @@ class ClientAiConfigTest extends TestCase
             ->assertJsonPath('data.brand_tone', 'Existing')
             ->assertJsonPath('data.can.update', false)
             ->assertJsonPath('data.can.reset', false);
-        $this->putJson($this->url($client), ['brand_tone' => 'Changed'])->assertForbidden();
-        $this->deleteJson($this->url($client))->assertForbidden();
+        $this->putJson($this->url($client), ['brand_tone' => 'Changed'])->assertNoAccess();
+        $this->deleteJson($this->url($client))->assertNoAccess();
 
         $this->assertSame('Existing', $client->refresh()->aiConfig->brand_tone);
     }

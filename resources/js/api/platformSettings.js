@@ -37,3 +37,23 @@ export function updateUpworkApp(data) {
 export function checkUpworkSchema() {
     return request('/admin/api/connections/upwork/schema-check', { method: 'POST' });
 }
+
+// Google, Xero, WhatsApp and Google Places. A blank secret keeps the saved one.
+export function saveServiceConnection(provider, data) {
+    return request(`/admin/api/connections/${provider}`, jsonBody('PATCH', data));
+}
+
+// One small harmless question; the answer says ok or what to do.
+export function testConnection(provider) {
+    return request(`/admin/api/connections/${provider}/test`, { method: 'POST' });
+}
+
+export function retryConnection(provider) {
+    return request(`/admin/api/connections/${provider}/sync`, { method: 'POST' });
+}
+
+export function getConnectionHistory(provider) {
+    return request(`/admin/api/connections/${provider}/history`);
+}
+
+export const serviceConnectUrl = (provider) => `/admin/connections/${provider}/connect`;

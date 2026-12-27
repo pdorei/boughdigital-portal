@@ -95,12 +95,12 @@ class ClientManagementTest extends TestCase
         $this->actingAs($writer);
 
         $this->get('/bough/clients/allowed-client')->assertOk();
-        $this->get('/bough/clients/hidden-client')->assertForbidden();
-        $this->getJson("/bough/api/clients/{$hidden->id}")->assertForbidden();
+        $this->get('/bough/clients/hidden-client')->assertNoAccess();
+        $this->getJson("/bough/api/clients/{$hidden->id}")->assertNoAccess();
         $this->getJson('/bough/api/clients')->assertOk()->assertJsonPath('meta.total', 1);
-        $this->postJson('/bough/api/clients', ['name' => 'Nope'])->assertForbidden();
-        $this->patchJson("/bough/api/clients/{$allowed->id}", ['name' => 'Renamed'])->assertForbidden();
-        $this->get('/bough/clients/allowed-client/edit')->assertForbidden();
+        $this->postJson('/bough/api/clients', ['name' => 'Nope'])->assertNoAccess();
+        $this->patchJson("/bough/api/clients/{$allowed->id}", ['name' => 'Renamed'])->assertNoAccess();
+        $this->get('/bough/clients/allowed-client/edit')->assertNoAccess();
     }
 
     public function test_clients_from_another_workspace_are_not_found(): void

@@ -1,0 +1,17 @@
+# Example for /etc/portal/release.conf, for release.sh, smoke-test.sh and health-check.sh. No secrets in here.
+ROOT=/srv/portal
+HEALTH_URL=https://portal.example.com/up
+BACKUP_COMMAND="/srv/portal/tools/backup.sh /etc/portal/backup.conf"
+# PHP-FPM forgets the old code, then the workers, live updates and writing together start again.
+RELOAD_COMMAND="sudo systemctl reload php8.5-fpm && cd /srv/portal/current && php artisan horizon:terminate && php artisan reverb:restart && sudo supervisorctl restart portal-collaboration"
+SMOKE_COMMAND="/srv/portal/tools/smoke-test.sh /etc/portal/release.conf"
+MIGRATE_OPTIONS="--database=pgsql_owner"
+KEEP=5
+
+# What smoke-test.sh and health-check.sh look at. Leave a line out where that part is not used.
+HORIZON=yes
+REVERB=yes
+COLLABORATION_HEALTH=http://127.0.0.1:6402/health
+BACKUP_DIR=/var/backups/portal
+# Gets the text on standard input when health-check.sh finds something wrong.
+# ALERT_COMMAND="mail -s 'Portal' you@example.com"

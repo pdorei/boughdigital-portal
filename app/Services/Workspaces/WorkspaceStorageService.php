@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -87,6 +88,34 @@ class WorkspaceStorageService
         return $this->store($this->privateDisk(), $this->clientDocumentsDirectory($client), $file, $name);
     }
 
+    /** @return array{disk: string, path: string} */
+    public function storeMessageFile(int $workspaceId, UploadedFile $file): array
+    {
+        return $this->store($this->privateDisk(), $this->root($workspaceId).'/messages', $file, Str::uuid().'.'.$this->extensionFor($file));
+    }
+
+    /** @return array{disk: string, path: string} */
+    public function storePolicy(int $workspaceId, UploadedFile $file): array
+    {
+        return $this->store($this->privateDisk(), $this->root($workspaceId).'/policies', $file, Str::uuid().'.'.$this->extensionFor($file));
+    }
+
+    /**
+     * Copies a private file into the client's documents, also between disks.
+     *
+     * @return array{disk: string, path: string}
+     */
+    public function copyToClient(Client $client, string $disk, string $path): array
+    {
+        $target = $this->clientDocumentsDirectory($client).'/'.Str::uuid().'.'.(pathinfo($path, PATHINFO_EXTENSION) ?: 'bin');
+        $stream = $this->disk($disk)->readStream($path);
+        if (! $stream || ! $this->disk($this->privateDisk())->writeStream($target, $stream)) {
+            throw new RuntimeException('The file could not be copied.');
+        }
+
+        return ['disk' => $this->privateDisk(), 'path' => $target];
+    }
+
     /**
      * Competitor logos are client business data, so they stay on the private
      * disk and are served through an authorized endpoint.
@@ -116,7 +145,13 @@ class WorkspaceStorageService
             return null;
         }
 
-        return $this->disk($workspace->logo_disk ?: 'public')->url($workspace->logo_path);
+        $name = $workspace->logo_disk ?: 'public';
+        $disk = $this->disk($name);
+
+        // A private bucket has no lasting address. A public one is used only when it was configured.
+        return $name === 's3' && blank(config('filesystems.disks.s3.url'))
+            ? $disk->temporaryUrl($workspace->logo_path, now()->addDay()->startOfHour())
+            : $disk->url($workspace->logo_path);
     }
 
     public function download(ClientDocument $document): Response
@@ -136,11 +171,19 @@ class WorkspaceStorageService
 
         if ($diskName === 's3') {
             return redirect()->away($disk->temporaryUrl($path, now()->addMinutes(5), [
-                'ResponseContentDisposition' => 'attachment; filename="'.addcslashes($filename, '"\\').'"',
+                'ResponseContentDisposition' => $this->attachment($filename),
             ]));
         }
 
-        return $disk->download($path, $filename);
+        return $disk->download($path, $filename, ['X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private, no-store']);
+    }
+
+    /** The name with a plain fallback, so accents survive the header and quotes cannot break it. */
+    private function attachment(string $filename): string
+    {
+        $filename = str_replace(['/', '\\'], '-', $filename);
+
+        return HeaderUtils::makeDisposition(HeaderUtils::DISPOSITION_ATTACHMENT, $filename, str_replace('%', '', Str::ascii($filename)) ?: 'file');
     }
 
     /**

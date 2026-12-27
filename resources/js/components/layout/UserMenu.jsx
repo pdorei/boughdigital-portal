@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, KeyRound, LogOut, User } from 'lucide-react';
+import { ChevronDown, KeyRound, LogOut, ShieldCheck, User } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useMountTransition } from '@/hooks/useMountTransition';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -9,7 +9,7 @@ function csrfInput(csrf) {
     return <input type="hidden" name="_token" value={csrf} />;
 }
 
-export default function UserMenu({ workspace, base }) {
+export default function UserMenu({ workspace, base, showProfile = true }) {
     const { csrf, user } = useAuth();
     const { options } = useWorkspace();
     const initials = useMemo(() => (user?.name || 'User').split(' ').map((part) => part[0]).join('').slice(0, 2), [user?.name]);
@@ -56,8 +56,13 @@ export default function UserMenu({ workspace, base }) {
                         <div className="muted mt-1 text-xs">{optionLabel(options.roles, user?.role)} / {workspace?.name || 'Platform'}</div>
                     </div>
                     <div className="p-2">
-                        <a className="menu-link" href={`${base}/profile`}><User size={17} />Profile</a>
-                        <a className="menu-link" href={`${base}/profile#password`}><KeyRound size={17} />Change Password</a>
+                        {showProfile ? (
+                            <>
+                                <a className="menu-link" href={`${base}/profile`}><User size={17} />Profile</a>
+                                <a className="menu-link" href={`${base}/profile#password`}><KeyRound size={17} />Change Password</a>
+                            </>
+                        ) : null}
+                        <a className="menu-link" href="/two-factor"><ShieldCheck size={17} />Two-factor sign-in</a>
                         <form method="post" action="/logout">
                             {csrfInput(csrf)}
                             <button className="menu-button" type="submit"><LogOut size={17} />Logout</button>

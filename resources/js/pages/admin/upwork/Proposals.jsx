@@ -15,6 +15,7 @@ import { approveUpworkProposal, getUpworkProposals, rejectUpworkProposal } from 
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { refreshNavBadges } from '@/hooks/useNavBadges';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
+import { useLive } from '@/hooks/useLive';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import ProposalDrawer from '@/pages/admin/upwork/components/ProposalDrawer';
 import { bidLabel, statusLabel } from '@/pages/admin/upwork/utils';
@@ -33,6 +34,7 @@ export default function UpworkProposals() {
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);
     const list = usePaginatedList(getUpworkProposals, { initialFilters: { status: statusFor(tab) }, perPage: 20, keepRows: false });
+    useLive('upwork', list.reload);
 
     function changeTab(next) {
         setTab(next);

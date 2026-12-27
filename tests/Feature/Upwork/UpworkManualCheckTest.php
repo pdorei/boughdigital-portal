@@ -282,6 +282,6 @@ class UpworkManualCheckTest extends TestCase
 
         Queue::assertNotPushed(DiscoverUpworkJobs::class);
         $this->assertSame(0, UpworkRun::query()->count());
-        $this->artisan('schedule:list')->expectsOutputToContain('queue:work --queue=upwork,default')->assertSuccessful();
+        $this->artisan('schedule:list')->expectsOutputToContain('queue:work --queue=default,outreach,ai,reports,connectors,upwork')->assertSuccessful();
     }
 }

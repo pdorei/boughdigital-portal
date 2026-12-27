@@ -28,6 +28,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Hidden(['submit_token_hash', 'approved_content_hash'])]
 class UpworkProposal extends Model
 {
+    /** What Upwork answered about a sent proposal. It is removed in time, counted from the first answer. */
+    public const FROM_UPWORK = ['upwork_state', 'upwork_room_id', 'upwork_contract_id', 'upwork_contract_state', 'client_replied_at'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (UpworkProposal $proposal): void {
+            if (! $proposal->upwork_read_at && array_filter($proposal->only(self::FROM_UPWORK), fn ($value) => $value !== null)) {
+                $proposal->upwork_read_at = now();
+            }
+        });
+    }
+
     public function job(): BelongsTo
     {
         return $this->belongsTo(UpworkJob::class, 'upwork_job_id');
@@ -83,6 +95,8 @@ class UpworkProposal extends Model
             'submit_token_used_at' => 'datetime',
             'submission_started_at' => 'datetime',
             'submission_checked_at' => 'datetime',
+            'client_replied_at' => 'datetime',
+            'upwork_read_at' => 'datetime',
             'edited' => 'boolean',
         ];
     }

@@ -49,7 +49,7 @@ final class WorkspacePermissions
         $required = [];
         while ($key) {
             $item = $registry[$key] ?? null;
-            if (! $item || ! in_array($role->value, $item['defaults'], true)) {
+            if (! $item || ! in_array($role->value, $item['eligible'], true)) {
                 return false;
             }
             if ($item['configurable']) {

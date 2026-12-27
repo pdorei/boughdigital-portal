@@ -4,6 +4,7 @@ namespace App\Services\Storage;
 
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -87,6 +88,7 @@ class StorageSettingsService
         }
 
         $settings = $this->settings()['s3'];
+        $before = config('filesystems.disks.s3');
 
         config([
             'filesystems.disks.s3.key' => $settings['access_key_id'] ?: config('filesystems.disks.s3.key'),
@@ -98,6 +100,10 @@ class StorageSettingsService
             'filesystems.disks.s3.use_path_style_endpoint' => (bool) ($settings['use_path_style_endpoint'] ?? false),
         ]);
 
+        // A running worker must not keep using the bucket from before a change.
+        if ($before !== config('filesystems.disks.s3')) {
+            Storage::forgetDisk('s3');
+        }
     }
 
     /**
@@ -113,7 +119,11 @@ class StorageSettingsService
         try {
             Storage::disk($disk)->put($path, 'Bough Digital storage test');
             $readable = Storage::disk($disk)->exists($path);
+            $public = $disk === 's3' && $readable && $this->isPublic(Storage::disk($disk)->url($path));
             Storage::disk($disk)->delete($path);
+            if ($public) {
+                return ['ok' => false, 'message' => 'Anyone can read files in this bucket. Block public access before you store client files in it.'];
+            }
 
             return $readable
                 ? ['ok' => true, 'message' => 'Connection successful.']
@@ -123,6 +133,11 @@ class StorageSettingsService
 
             return ['ok' => false, 'message' => 'Storage connection failed: '.$exception->getMessage()];
         }
+    }
+
+    private function isPublic(string $url): bool
+    {
+        return rescue(fn () => Http::timeout(5)->get($url)->successful(), false, report: false);
     }
 
     /**

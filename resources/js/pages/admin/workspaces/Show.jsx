@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit, Trash2 } from 'lucide-react';
+import { Briefcase, Edit, Files, ListChecks, Trash2, Users } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -82,10 +82,10 @@ export default function WorkspaceShow() {
                 action={<Button icon={Edit} variant="secondary" href={`/admin/workspaces/${workspace.id}/edit`}>Edit workspace</Button>}
             />
             <StatsGrid stats={[
-                { label: 'Members', value: workspace.users_count },
-                { label: 'Clients', value: workspace.clients_count },
-                { label: 'Tasks', value: workspace.tasks_count },
-                { label: 'Documents', value: workspace.documents_count },
+                { label: 'Members', value: workspace.users_count, icon: Users, variant: 'blue' },
+                { label: 'Clients', value: workspace.clients_count, icon: Briefcase, variant: 'emerald' },
+                { label: 'Tasks', value: workspace.tasks_count, icon: ListChecks, variant: 'orange' },
+                { label: 'Documents', value: workspace.documents_count, icon: Files, variant: 'violet' },
             ]} />
             <div className="grid-two">
                 <Card title="Branding" padded>

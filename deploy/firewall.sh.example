@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Example. Run once as root, with a second SSH window open in case the address is wrong.
+#   SSH_FROM=203.0.113.10 ./firewall.sh
+set -euo pipefail
+: "${SSH_FROM:?The address you work from}"
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow from "$SSH_FROM" to any port 22 proto tcp comment 'SSH'
+ufw allow 80,443/tcp comment 'Portal'
+ufw --force enable
+ufw status verbose
+# PostgreSQL 5432, Redis 6379, Reverb 8080 and collaboration 6402 stay closed.
+# They must also listen on 127.0.0.1 only: ss -ltnp

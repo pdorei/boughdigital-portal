@@ -28,7 +28,7 @@ class WorkspaceRoleTest extends TestCase
         $options = $this->actingAs($owner)->get('/admin/users/create')->assertOk()->viewData('boughPayload')['options'];
         $this->assertSame(['super_admin', ...$roles], array_column($options['roles'], 'value'));
         $this->assertSame($roles, array_column($options['workspace_roles'], 'value'));
-        $this->assertSame(['sales'], $options['pending_workspace_roles']);
+        $this->assertSame([], $options['pending_workspace_roles']);
         $this->assertFalse($owner->can('assignRole', [User::class, UserRole::SuperAdmin, $workspace]));
         $this->actingAs($admin);
         foreach ($roles as $role) {
@@ -100,7 +100,9 @@ class WorkspaceRoleTest extends TestCase
         $this->assertTrue($payload['abilities']['team.manage']);
         $this->assertEqualsCanonicalizing([$a->id, $b->id], collect($payload['user']['memberships'])->pluck('id')->all());
         if ($role === 'sales') {
-            $this->assertArrayNotHasKey('pageData', $this->get('/other/dashboard')->assertOk()->viewData('boughPayload'));
+            $payload = $this->get('/other/dashboard')->assertOk()->viewData('boughPayload');
+            $this->assertSame('sales', $payload['page']);
+            $this->assertSame([], $payload['pageData']);
             $this->getJson('/other/api/clients')->assertForbidden();
             $this->getJson("/other/api/clients/{$client->id}")->assertForbidden();
         }
@@ -146,7 +148,12 @@ class WorkspaceRoleTest extends TestCase
         $expected = ['name' => 'Shared', 'website_url' => 'https://example.org/info'];
         $this->getJson('/bough/api/clients?status=archived')->assertExactJson(['data' => [$expected]]);
         $this->getJson("/bough/api/clients/{$client->id}")->assertExactJson(['data' => $expected]);
-        foreach (['/bough/dashboard', '/bough/clients', '/bough/clients/shared'] as $path) {
+        // The dashboard is the client portal now; the directory stays under /clients.
+        $home = $this->get('/bough/dashboard')->assertOk()->viewData('boughPayload');
+        $this->assertSame('client-home', $home['page']);
+        $this->assertSame([], $home['pageData']);
+        $this->assertNotContains('workspace.clients.view', array_keys($home['abilities']));
+        foreach (['/bough/clients', '/bough/clients/shared'] as $path) {
             $payload = $this->get($path)->assertOk()->viewData('boughPayload');
             $this->assertSame('client-directory', $payload['page']);
             $this->assertSame(['clients' => [$expected]], $payload['pageData']);

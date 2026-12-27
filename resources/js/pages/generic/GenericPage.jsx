@@ -1,5 +1,5 @@
 import React from 'react';
-import { Hourglass } from 'lucide-react';
+import { SearchX } from 'lucide-react';
 import Card from '@/components/ui/Card';
 import EmptyState from '@/components/ui/EmptyState';
 import PageHeader from '@/components/layout/PageHeader';
@@ -12,7 +12,7 @@ export default function GenericPage({ title }) {
         <div className="page-stack">
             <PageHeader eyebrow={workspaceName || 'Bough Digital'} title={title} />
             <Card>
-                <EmptyState icon={Hourglass} title={`${title} is not available yet`} copy="This module is planned for a later delivery phase." />
+                <EmptyState icon={SearchX} title="This page does not exist" copy="Use the menu to go on." />
             </Card>
         </div>
     );

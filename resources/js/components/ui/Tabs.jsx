@@ -1,24 +1,17 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 
-export default function Tabs({ tabs, activeTab, onChange, label = 'Sections' }) {
+const NO_COUNTS = {};
+
+/** `counts` shows a number behind a tab, by its name. Nothing is shown for zero. */
+export default function Tabs({ tabs, activeTab, onChange, label = 'Sections', counts = NO_COUNTS }) {
     const listRef = useRef(null);
     const indicatorRef = useRef(null);
     // The indicator jumps into place on first render and only slides afterwards.
     const [ready, setReady] = useState(false);
 
-    // Keep the active tab visible when the row scrolls sideways (narrow screens,
-    // or a page opened on a later tab). Only the tab row scrolls, not the page.
-    useEffect(() => {
-        const list = listRef.current;
-        const active = list?.querySelector('.is-active');
-
-        if (active && list.scrollWidth > list.clientWidth) {
-            list.scrollLeft = active.offsetLeft - (list.clientWidth - active.clientWidth) / 2;
-        }
-    }, [activeTab]);
-
     // Position the sliding underline with transform only (no width/left
-    // animation): translate to the tab, scale a 1px bar to its width.
+    // animation): translate to the tab, scale a 1px bar to its width. The tabs
+    // wrap onto more lines on a narrow screen, so its height moves too.
     useLayoutEffect(() => {
         const list = listRef.current;
         const indicator = indicatorRef.current;
@@ -28,7 +21,7 @@ export default function Tabs({ tabs, activeTab, onChange, label = 'Sections' }) 
             const active = list.querySelector('.is-active');
             indicator.style.opacity = active ? '1' : '0';
             if (active) {
-                indicator.style.transform = `translateX(${active.offsetLeft}px) scaleX(${active.offsetWidth})`;
+                indicator.style.transform = `translate(${active.offsetLeft}px, ${active.offsetTop + active.offsetHeight - 3}px) scaleX(${active.offsetWidth})`;
             }
         };
 
@@ -41,7 +34,7 @@ export default function Tabs({ tabs, activeTab, onChange, label = 'Sections' }) 
             window.cancelAnimationFrame(frame);
             observer?.disconnect();
         };
-    }, [activeTab, tabs]);
+    }, [activeTab, tabs, counts]);
 
     return (
         <div ref={listRef} className={`tabs has-indicator${ready ? ' is-ready' : ''}`} role="tablist" aria-label={label}>
@@ -54,7 +47,7 @@ export default function Tabs({ tabs, activeTab, onChange, label = 'Sections' }) 
                     aria-selected={activeTab === tab}
                     onClick={() => onChange(tab)}
                 >
-                    {tab}
+                    {tab}{counts[tab] ? <span className="tab-count">{counts[tab]}</span> : null}
                 </button>
             ))}
             <span ref={indicatorRef} className="tab-indicator" aria-hidden="true" />

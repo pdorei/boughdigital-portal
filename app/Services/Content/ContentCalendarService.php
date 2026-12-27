@@ -10,27 +10,78 @@ use App\Models\ContentCalendarEntry;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Content\Concerns\ChecksContentRelations;
+use App\Services\Delivery\PiecePerformance;
 use App\Support\KeywordList;
 use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/** Without a person the change comes from the client's connected tracker sheet. */
 class ContentCalendarService
 {
     use ChecksContentRelations;
 
     private const EDITABLE_FIELDS = [
         'title', 'target_keyword', 'secondary_keywords', 'content_pillar_id', 'article_id', 'assigned_writer_id',
-        'status', 'content_type', 'search_intent', 'due_date', 'publish_date', 'notes',
+        'status', 'content_type', 'search_intent', 'due_date', 'publish_date', 'notes', 'angle', 'topic',
+        ...self::PLANNING,
     ];
 
-    private const RELATIONS = ['pillar:id,name,color', 'writer:id,name', 'article:id,title,status'];
+    /** What the strategy says about a piece, as in the calendars of our clients. */
+    public const PLANNING = ['persona', 'funnel_stage', 'business_goal', 'search_volume', 'keyword_difficulty', 'word_target', 'meta_title', 'meta_description', 'schema_markup', 'faq', 'internal_links', 'optimisation_url'];
 
-    public function __construct(private ActivityLogger $activity) {}
+    private const RELATIONS = ['pillar:id,name,color', 'writer:id,name', 'article:id,client_id,assigned_writer_id,title,status,stage,word_count,brief,expected_volume,published_url,published_at,primary_keyword,secondary_keywords,brief_doc_url,draft_doc_url', 'article.generations'];
+
+    /** Where an entry sits in the calendar: its publish date, or its due date until one is chosen. */
+    private const ON = 'coalesce(publish_date, due_date)';
+
+    public function __construct(private ActivityLogger $activity, private PiecePerformance $pieces) {}
 
     public function list(Client $client, User $user, array $filters = []): LengthAwarePaginator
+    {
+        $page = Pagination::paginate($this->filtered($client, $user, $filters)
+            ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('content_type', (string) $type))
+            ->orderByRaw(self::ON.' asc nulls last')
+            ->orderByRaw('due_date asc nulls last')
+            ->orderBy('id'), $filters);
+        if ($user->hasPermission('reporting.performance.view', $client->workspace_id)) {
+            $this->withResults($client, $page->getCollection());
+        }
+
+        return $page;
+    }
+
+    /** @return array<string, int> entries of each type under the same filters */
+    public function typeCounts(Client $client, User $user, array $filters = []): array
+    {
+        return $this->filtered($client, $user, $filters)->toBase()->select('content_type', DB::raw('count(*) as total'))->groupBy('content_type')->pluck('total', 'content_type')->map(fn ($total) => (int) $total)->all();
+    }
+
+    /** Every entry under the same filters, for a spreadsheet. */
+    public function forExport(Client $client, User $user, array $filters, int $limit): Collection
+    {
+        return $this->filtered($client, $user, $filters)->with('article:id,client_id,meta_title,meta_description,word_count,word_target,draft_doc_url,published_url,published_at')
+            ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('content_type', (string) $type))
+            ->orderByRaw(self::ON.' asc nulls last')->orderBy('id')->limit($limit)->get();
+    }
+
+    /** How the target keyword of each entry does now. */
+    private function withResults(Client $client, Collection $entries): void
+    {
+        $keywords = $client->trackedKeywords()->whereIn('keyword', $entries->pluck('target_keyword')->filter()->map(fn ($keyword) => mb_strtolower(trim($keyword)))->unique())->with(['positions' => fn ($query) => $query->orderBy('date')])->get()->keyBy('keyword');
+        $results = $this->pieces->forPieces($entries->pluck('article')->filter()->values());
+        foreach ($entries as $entry) {
+            $keyword = $keywords[mb_strtolower(trim((string) $entry->target_keyword))] ?? null;
+            $last = $keyword?->positions->last();
+            $entry->setRelation('results', collect(['volume' => $entry->article?->expected_volume ?? $keyword?->volume, 'position' => $last?->position, 'measured' => $last !== null, 'clicks' => $results[$entry->article_id]['clicks'] ?? null, 'enquiries' => $results[$entry->article_id]['enquiries'] ?? null]));
+        }
+    }
+
+    private function filtered(Client $client, User $user, array $filters): HasMany
     {
         if (! empty($filters['pillar'])) {
             abort_unless($user->hasPermission('delivery.pillars.view', $client->workspace_id), 403);
@@ -39,7 +90,7 @@ class ContentCalendarService
         $status = ContentCalendarStatus::tryFrom((string) ($filters['status'] ?? ''));
         $writer = ($filters['writer'] ?? null) === 'me' ? $user->id : ($filters['writer'] ?? null);
 
-        $query = $client->calendarEntries()
+        return $client->calendarEntries()
             ->with(self::RELATIONS)
             ->when($search !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->whereLike('title', "%{$search}%")
@@ -47,13 +98,8 @@ class ContentCalendarService
             ->when($status, fn ($query) => $query->where('status', $status))
             ->when($writer, fn ($query) => $query->where('assigned_writer_id', (int) $writer))
             ->when($filters['pillar'] ?? null, fn ($query, $pillar) => $query->where('content_pillar_id', (int) $pillar))
-            ->when($filters['from'] ?? null, fn ($query, $from) => $query->whereDate('publish_date', '>=', $from))
-            ->when($filters['to'] ?? null, fn ($query, $to) => $query->whereDate('publish_date', '<=', $to))
-            ->orderByRaw('publish_date is null, publish_date asc')
-            ->orderByRaw('due_date is null, due_date asc')
-            ->orderBy('id');
-
-        return Pagination::paginate($query, $filters);
+            ->when($filters['from'] ?? null, fn ($query, $from) => $query->whereRaw(self::ON.' >= ?', [$from]))
+            ->when($filters['to'] ?? null, fn ($query, $to) => $query->whereRaw(self::ON.' <= ?', [$to]));
     }
 
     public function findForClient(Client $client, int $id): ContentCalendarEntry
@@ -61,7 +107,7 @@ class ContentCalendarService
         return $client->calendarEntries()->with(self::RELATIONS)->findOrFail($id)->setRelation('client', $client);
     }
 
-    public function create(Client $client, User $user, array $data, string $source = 'portal'): ContentCalendarEntry
+    public function create(Client $client, ?User $user, array $data, string $source = 'portal'): ContentCalendarEntry
     {
         $this->authorizeReferences($client, $user, $data);
         $entry = $client->calendarEntries()->create([
@@ -76,7 +122,7 @@ class ContentCalendarService
         return $entry->load(self::RELATIONS);
     }
 
-    public function update(ContentCalendarEntry $entry, User $user, array $data, string $source = 'portal'): ContentCalendarEntry
+    public function update(ContentCalendarEntry $entry, ?User $user, array $data, string $source = 'portal'): ContentCalendarEntry
     {
         $this->authorizeReferences($entry->client, $user, $data);
         $entry->fill($this->prepare($entry->client, $data, $entry));
@@ -99,11 +145,11 @@ class ContentCalendarService
         });
     }
 
-    private function authorizeReferences(Client $client, User $user, array $data): void
+    private function authorizeReferences(Client $client, ?User $user, array $data): void
     {
         foreach (['article_id' => 'delivery.articles.view', 'content_pillar_id' => 'delivery.pillars.view'] as $field => $permission) {
             if (array_key_exists($field, $data)) {
-                abort_unless($user->hasPermission($permission, $client->workspace_id), 403);
+                abort_unless($user?->hasPermission($permission, $client->workspace_id) ?? false, 403);
             }
         }
     }
@@ -156,7 +202,7 @@ class ContentCalendarService
         return (int) $id;
     }
 
-    private function log(ActivityEvent $event, ContentCalendarEntry $entry, User $user, string $source, array $details = []): void
+    private function log(ActivityEvent $event, ContentCalendarEntry $entry, ?User $user, string $source, array $details = []): void
     {
         $this->activity->log($event, $entry->client->workspace, $user, $entry, ['title' => $entry->title, ...$details], $source);
     }

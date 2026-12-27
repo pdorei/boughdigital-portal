@@ -15,7 +15,7 @@ const TITLES = { upload: 'Upload document', link: 'Link external document', edit
  * mode: "upload" | "link" | "edit". Editing changes metadata only; an
  * uploaded file is replaced by uploading a new document.
  */
-export default function DocumentFormModal({ mode, document = null, clients = [], defaultClientId = null, onClose, onSaved }) {
+export default function DocumentFormModal({ mode, document = null, clients = [], defaultClientId = null, folders = null, onClose, onSaved }) {
     const { options, workspaceSlug } = useWorkspace();
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
@@ -74,7 +74,7 @@ export default function DocumentFormModal({ mode, document = null, clients = [],
                     placeholder={mode === 'upload' ? 'Defaults to the file name' : undefined}
                 />
                 <div className="form-row">
-                    <Select name="folder" label="Folder" defaultValue={document?.folder || 'other'} options={options.document_folders || []} error={errors.folder?.[0]} />
+                    <Select name="folder" label="Folder" defaultValue={document?.folder || 'other'} options={(options.document_folders || []).filter((folder) => !folders || folders.includes(folder.value) || folder.value === document?.folder)} error={errors.folder?.[0]} />
                     <Input icon={FileText} name="document_type" label="Document type" defaultValue={document?.document_type || ''} error={errors.document_type?.[0]} placeholder="e.g. Proposal, Audit, Brief" />
                 </div>
                 {isLink ? <p className="muted text-sm">The link is stored as a reference. The portal does not read or sync the document's contents.</p> : null}

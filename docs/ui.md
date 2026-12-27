@@ -13,17 +13,33 @@ The portal has one set of shared components and one stylesheet, `resources/css/a
 ## Showing data
 
 - `DetailList` shows label and value pairs in columns. Use `single` for one column and `block: true` for long text. Falsy items are skipped, so permission checks can be written inline.
-- `StatsGrid` shows statistics. `featured` lays them out in one, two or four columns; `icon` and `variant` give a tile its colour. When the colour has a meaning, also set `state` to say it in words.
+- `StatsGrid` shows statistics, with the same coloured tiles on every page. Give each tile an `icon`, and a `variant` for its colour; the columns follow the number of tiles and the space there is. Red means that somebody has to act: use `NEEDS_ATTENTION`, which also says it in words.
+- `ColumnChart` and `BarList` are the only charts. Every value is also in a table under the chart. Colours come from `--chart-1` and `--chart-2`.
 - `DisplayField` is one label and value row. `multiline` puts the text below its label.
 
+## Loading and changing data
+
+- `useResource` loads one record or an unpaginated list. Wrap it in `Resource` for the loading and error states.
+- `useAction` runs one change at a time and gives the message for `Toast`.
+- `useUrlTab` keeps the selected tab in the address.
+- `useDraft` autosaves the editor and stops when someone else saved first.
+
+## Client portal
+
+`PortalLayout` is the layout for clients. Do not reuse staff components that load staff APIs there.
+
 ## Forms
+
+- `FormModal` builds a dialog form from a list of fields and shows Laravel’s validation errors.
 
 - `form-row` is two columns and `form-row form-row-3` is three. Both collapse on small screens.
 - Long fields (titles, URLs, descriptions) take the full width.
 
 ## Tables
 
-- `Table` turns each row into a labelled card when its container is narrower than 620px, or 800px with `wide`. `wide` is the default above six columns. This follows the container and not the screen.
+- The workspace menu is made in `constants/routes.js`: one list per role (`MENUS`), then everything else the permissions open under "More". Counts come from `/{workspace}/api/nav-badges`.
+- `Tabs` wrap onto more lines on a narrow screen. They never scroll sideways.
+- `Table` turns each row into a labelled card when its container is narrower than 620px, or 940px with `wide` (a screen of about 1,240px). `wide` is the default above six columns. This follows the container and not the screen.
 - Column labels must be plain strings, because the card view reuses them.
 - Set `cellClassName` to `cell-nowrap` for dates and short codes, or `cell-break` for emails and URLs.
 - Put secondary text under the main value with `cell-sub`.

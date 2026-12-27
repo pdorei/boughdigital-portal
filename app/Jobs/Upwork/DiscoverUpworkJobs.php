@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Upwork;
 
+use App\Contracts\RunsOnPlatform;
 use App\Models\UpworkRun;
 use App\Services\Upwork\UpworkJobDiscoveryService;
 use App\Services\Upwork\UpworkManualCheckService;
@@ -14,7 +15,7 @@ use Illuminate\Foundation\Queue\Queueable;
  * check passes the id of its queued run row so the page can follow it. Not
  * retried: a failed or rate-limited check is started again by a person.
  */
-class DiscoverUpworkJobs implements ShouldBeUnique, ShouldQueue
+class DiscoverUpworkJobs implements RunsOnPlatform, ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 

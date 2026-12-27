@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\ContentCalendarEntry;
+use App\Services\Content\ContentCalendarService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,7 +23,8 @@ class ContentCalendarEntryResource extends JsonResource
             'search_intent' => $this->search_intent?->value,
             'due_date' => $this->due_date?->toDateString(),
             'publish_date' => $this->publish_date?->toDateString(),
-            'notes' => $this->notes,
+            'notes' => $this->notes, 'angle' => $this->angle, 'topic' => $this->topic,
+            ...$this->resource->only(ContentCalendarService::PLANNING),
             'content_pillar_id' => $this->content_pillar_id,
             'assigned_writer_id' => $this->assigned_writer_id,
             'article_id' => $this->article_id,
@@ -32,7 +34,12 @@ class ContentCalendarEntryResource extends JsonResource
                 'id' => $this->article->id,
                 'title' => $this->article->title,
                 'status' => $this->article->status->value,
+                'stage' => $this->article->stage?->label(), 'stage_key' => $this->article->stage?->value,
+                'generations' => $this->article->relationLoaded('generations') ? $this->article->generations->sortByDesc('id')->unique('kind')->map(fn ($run) => $run->only(['id', 'kind', 'status', 'message']))->values() : [],
+                'has_brief' => filled($this->article->brief), 'has_draft' => $this->article->word_count > 0,
+                ...$this->article->only(['published_url', 'brief_doc_url', 'draft_doc_url']),
             ] : null),
+            'results' => $this->whenLoaded('results'),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'can' => $this->when($request->user() !== null, fn () => [

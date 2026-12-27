@@ -4,7 +4,8 @@ import EmptyState from '@/components/ui/EmptyState';
 import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import Toast from '@/components/ui/Toast';
-import { deleteIntegration, disconnectIntegration, getIntegrations } from '@/api/integrations';
+import { deleteIntegration, disconnectIntegration, getIntegrationHistory, getIntegrations, syncIntegration, testIntegration } from '@/api/integrations';
+import ConnectionHistory from '@/components/ConnectionHistory';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import AvailableIntegrations from '@/pages/clients/components/integrations/AvailableIntegrations';
 import IntegrationFormModal from '@/pages/clients/components/integrations/IntegrationFormModal';
@@ -18,6 +19,7 @@ export default function IntegrationManager({ client }) {
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(null);
     const [modal, setModal] = useState(null);
+    const [history, setHistory] = useState(null);
     const [feedback, setFeedback] = useState({ message: null, tone: 'success' });
 
     const load = useCallback(async () => {
@@ -40,8 +42,8 @@ export default function IntegrationManager({ client }) {
 
     async function run(action, message) {
         try {
-            await action();
-            setFeedback({ message, tone: 'success' });
+            const response = await action();
+            setFeedback(response?.ok === undefined ? { message, tone: 'success' } : { message: response.message, tone: response.ok ? 'success' : 'error' });
             load();
         } catch (error) {
             setFeedback({ message: error.message, tone: 'error' });
@@ -67,6 +69,9 @@ export default function IntegrationManager({ client }) {
                 <IntegrationTable
                     integrations={integrations}
                     onEdit={(integration) => setModal({ provider: providerFor(integration), integration })}
+                    onSync={(integration) => run(() => syncIntegration(workspaceSlug, client.id, integration.id), 'Started. Reload in a minute to see the result.')}
+                    onTest={(integration) => run(() => testIntegration(workspaceSlug, client.id, integration.id))}
+                    onHistory={setHistory}
                     onDisconnect={(integration) => run(() => disconnectIntegration(workspaceSlug, client.id, integration.id), `${integration.display_name} disconnected.`)}
                     onDelete={(integration) => run(() => deleteIntegration(workspaceSlug, client.id, integration.id), `${integration.display_name} deleted.`)}
                 />
@@ -83,6 +88,7 @@ export default function IntegrationManager({ client }) {
                     <AvailableIntegrations providers={available} authTypes={options.integration_auth_types || []} onSelect={(provider) => setModal({ provider, integration: null })} />
                 </section>
             ) : null}
+            {history ? <ConnectionHistory title={history.display_name} load={() => getIntegrationHistory(workspaceSlug, client.id, history.id)} onClose={() => setHistory(null)} /> : null}
             {modal ? (
                 <IntegrationFormModal client={client} provider={modal.provider} integration={modal.integration} onClose={() => setModal(null)} onSaved={saved} />
             ) : null}

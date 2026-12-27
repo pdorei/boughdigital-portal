@@ -7,6 +7,7 @@ use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\Users\InvitationService;
 use App\Services\Users\UserService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Request;
@@ -26,7 +27,9 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): UserResource
     {
-        return new UserResource($this->users->create($this->tenant->workspace(), $request->user(), $request->validated()));
+        $user = $this->users->create($this->tenant->workspace(), $request->user(), $request->validated());
+
+        return (new UserResource($user))->additional(['invitation' => $this->users->invitation]);
     }
 
     public function show(string $workspace, User $user): UserResource
@@ -42,6 +45,14 @@ class UserController extends Controller
         $this->ensureMember($user);
 
         return new UserResource($this->users->updateMember($this->tenant->workspace(), $user, $request->user(), $request->validated()));
+    }
+
+    public function invite(Request $request, InvitationService $invitations, string $workspace, User $user): UserResource
+    {
+        $this->ensureMember($user);
+        $this->authorize('update', $user);
+
+        return (new UserResource($user))->additional(['invitation' => $invitations->send($user, $request->user(), $this->tenant->workspace())]);
     }
 
     public function activate(Request $request, string $workspace, User $user): UserResource

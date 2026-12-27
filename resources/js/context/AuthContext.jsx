@@ -10,6 +10,8 @@ export function AuthProvider({ bootstrap, children }) {
             abilities: bootstrap.abilities || {},
             csrf: bootstrap.csrf || '',
             errors: bootstrap.errors || {},
+            googleSignIn: Boolean(bootstrap.googleSignIn),
+            invited: Boolean(bootstrap.invited),
             isAuthenticated: Boolean(user),
             old: bootstrap.old || {},
             resetEmail: bootstrap.resetEmail || null,

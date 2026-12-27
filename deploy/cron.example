@@ -1,0 +1,6 @@
+# Example for /etc/cron.d/portal. All as the user portal. Times are those of the server.
+MAILTO=""
+* * * * *    portal  cd /srv/portal/current && php artisan schedule:run >> /dev/null 2>&1
+*/5 * * * *  portal  /srv/portal/tools/health-check.sh /etc/portal/release.conf >> /var/log/portal/health.log 2>&1
+15 2 * * *   portal  /srv/portal/tools/backup.sh /etc/portal/backup.conf >> /var/log/portal/backup.log 2>&1
+30 4 1 * *   portal  /srv/portal/tools/restore-check.sh /etc/portal/backup.conf >> /var/log/portal/backup.log 2>&1

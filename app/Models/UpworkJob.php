@@ -12,8 +12,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
- * A job found through Upwork's official API. Never deleted: rejecting or
- * skipping changes the status so the history can be used to tune the rules.
+ * A job found through Upwork's official API. Rejecting or skipping
+ * only changes the status. Upwork allows its data to be kept for a day, after which ProviderDataSweep removes the job, or
+ * empties it when the portal has a proposal for it.
  */
 #[Fillable([
     'workspace_id', 'upwork_run_id', 'upwork_job_id', 'title', 'description', 'url', 'track', 'upwork_category_id', 'search_key', 'match_rule', 'keyword',

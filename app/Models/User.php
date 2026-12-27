@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\UserRole;
 use App\Services\Authorization\WorkspacePermissions;
+use App\Support\Tenancy\DatabaseContext;
+use Closure;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -17,8 +19,8 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['workspace_id', 'name', 'email', 'password', 'role', 'avatar_url', 'timezone', 'date_format', 'datetime_format', 'is_active', 'last_login'])]
-#[Hidden(['password', 'remember_token'])]
+#[Fillable(['workspace_id', 'name', 'email', 'phone', 'password', 'role', 'avatar_url', 'timezone', 'date_format', 'datetime_format', 'is_active', 'last_login'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes', 'two_factor_last_step', 'google_id'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -48,14 +50,48 @@ class User extends Authenticatable
         return $this->hasMany(WorkspaceMembership::class);
     }
 
+    /** Working details, one row per workspace. */
+    public function staffProfiles(): HasMany
+    {
+        return $this->hasMany(WriterProfile::class);
+    }
+
     public function workspaces(): BelongsToMany
     {
         return $this->belongsToMany(Workspace::class, 'workspace_user')->withPivot('role', 'is_active')->withTimestamps();
     }
 
+    /** @var ?array<string, mixed> answers of this request, only while rememberingAccess() runs */
+    private ?array $access = null;
+
+    /**
+     * Asks the database only once for the same role, permission or client while the work runs. For requests
+     * that only read: a list checks every row, and nothing may change a role in between.
+     */
+    public function rememberingAccess(Closure $work): mixed
+    {
+        $this->access = [];
+        try {
+            return $work();
+        } finally {
+            $this->access = null;
+        }
+    }
+
+    private function remembered(string $question, Closure $answer): mixed
+    {
+        if ($this->access === null) {
+            return $answer();
+        }
+        // The same question can have another answer in another database context.
+        $key = $question.'|'.implode(':', app(DatabaseContext::class)->current());
+
+        return array_key_exists($key, $this->access) ? $this->access[$key] : $this->access[$key] = $answer();
+    }
+
     public function hasPermission(string $key, Workspace|int $workspace): bool
     {
-        return WorkspacePermissions::allows($this, $workspace, $key);
+        return $this->remembered("permission:$key:".($workspace instanceof Workspace ? $workspace->id : $workspace), fn () => WorkspacePermissions::allows($this, $workspace, $key));
     }
 
     /** Every workspace the user may select, whatever the role or its permissions. Features authorize separately. */
@@ -103,11 +139,13 @@ class User extends Authenticatable
             return UserRole::SuperAdmin;
         }
 
-        return $this->memberships()
-            ->where('workspace_id', $workspace instanceof Workspace ? $workspace->id : $workspace)
+        $id = $workspace instanceof Workspace ? $workspace->id : $workspace;
+
+        return $this->remembered("role:$id", fn () => $this->memberships()
+            ->where('workspace_id', $id)
             ->where('is_active', true)
             ->whereHas('workspace', fn ($query) => $query->where('is_active', true))
-            ->first()?->role;
+            ->first()?->role);
     }
 
     public function belongsToWorkspace(Workspace|int $workspace): bool
@@ -130,8 +168,8 @@ class User extends Authenticatable
     {
         $role = $this->roleInWorkspace($workspaceId);
 
-        return $role?->hasInternalAccess() && Client::whereKey($clientId)->where('workspace_id', $workspaceId)->exists()
-            && ($role->canAccessAllWorkspaceClients() || $this->grantedClients($workspaceId)->whereKey($clientId)->exists());
+        return $this->remembered("client:$workspaceId:$clientId", fn () => $role?->hasInternalAccess() && Client::whereKey($clientId)->where('workspace_id', $workspaceId)->exists()
+            && ($role->canAccessAllWorkspaceClients() || $this->grantedClients($workspaceId)->whereKey($clientId)->exists()));
     }
 
     #[Scope]
@@ -153,10 +191,16 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'notification_copies' => 'array',
             'password' => 'hashed',
             'role' => UserRole::class,
             'is_active' => 'boolean',
             'last_login' => 'datetime',
+            'invited_at' => 'datetime',
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_grace_from' => 'datetime',
         ];
     }
 }

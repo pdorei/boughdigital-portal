@@ -2,13 +2,14 @@ import React from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
-import MetricCard from '@/components/ui/MetricCard';
+import StatsGrid from '@/components/ui/StatsGrid';
 import PageHeader from '@/components/layout/PageHeader';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import { platformStats } from '@/pages/admin/components/platformStats';
+import QueuePanel from '@/pages/admin/system/QueuePanel';
 
 export default function AdminSystem() {
     const { pageData } = useWorkspace();
-    const stats = pageData.stats || [];
 
     return (
         <div className="page-stack">
@@ -17,11 +18,8 @@ export default function AdminSystem() {
                 title="System"
                 description="Platform health at a glance."
             />
-            <div className="grid-stats">
-                {stats.map((item) => (
-                    <MetricCard key={item.label} label={item.label} value={item.value} note={item.trend} />
-                ))}
-            </div>
+            <StatsGrid stats={platformStats(pageData.stats || [])} />
+            <QueuePanel />
             <Card title="Configuration">
                 <div className="card-pad between-row">
                     <p className="section-copy">File storage, service connections and the Upwork automation are configured in Settings.</p>

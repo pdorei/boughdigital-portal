@@ -14,14 +14,14 @@ export default function AvailableIntegrations({ providers, authTypes, onSelect }
                 <div className="card card-pad integration-card" key={provider.value}>
                     <div className="integration-card-head">
                         <strong>{provider.label}</strong>
-                        {provider.available ? <Badge>Not connected</Badge> : <Badge status="draft">Not available yet</Badge>}
+                        {provider.available ? <Badge>{provider.reference ? 'Not recorded' : 'Not connected'}</Badge> : <Badge status="draft">Not available yet</Badge>}
                     </div>
                     <span className="table-muted">
                         {authTypes.find((type) => type.value === provider.auth_type)?.label}
                     </span>
                     <div>
                         <Button icon={provider.auth_type === 'api_key' ? KeyRound : Link2} variant="secondary" onClick={() => onSelect(provider)}>
-                            {provider.auth_type === 'api_key' ? 'Add API Key' : 'Connect'}
+                            {{ api_key: 'Add API Key', reference: 'Add link or ID' }[provider.auth_type] || 'Connect'}
                         </Button>
                     </div>
                 </div>

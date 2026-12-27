@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\ClientDocument;
 use App\Models\Workspace;
 use App\Services\Workspaces\WorkspaceStorageService;
+use App\Support\Tenancy\DatabaseContext;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -28,17 +29,18 @@ class MigrateWorkspaceStorage extends Command
         $this->moved = 0;
         $this->failed = 0;
 
-        Workspace::query()->whereNotNull('logo_path')->each(function (Workspace $workspace) use ($storage): void {
-            $target = $storage->logoDirectory($workspace).'/'.basename($workspace->logo_path);
+        // One workspace at a time, because the database shows a job only the workspace it works for.
+        Workspace::query()->each(fn (Workspace $workspace) => DatabaseContext::forWorkspace($workspace, function () use ($workspace, $storage): void {
+            if ($workspace->logo_path) {
+                $this->relocate($storage, $workspace, 'logo_disk', 'logo_path', $storage->logoDirectory($workspace).'/'.basename($workspace->logo_path), $workspace->logo_disk ?: 'public');
+            }
 
-            $this->relocate($storage, $workspace, 'logo_disk', 'logo_path', $target, $workspace->logo_disk ?: 'public');
-        });
+            ClientDocument::query()->with('client')->where('workspace_id', $workspace->id)->whereNotNull('storage_path')->each(function (ClientDocument $document) use ($storage): void {
+                $target = $storage->clientDocumentsDirectory($document->client).'/'.basename($document->storage_path);
 
-        ClientDocument::query()->with('client')->whereNotNull('storage_path')->each(function (ClientDocument $document) use ($storage): void {
-            $target = $storage->clientDocumentsDirectory($document->client).'/'.basename($document->storage_path);
-
-            $this->relocate($storage, $document, 'storage_disk', 'storage_path', $target, $document->storage_disk);
-        });
+                $this->relocate($storage, $document, 'storage_disk', 'storage_path', $target, $document->storage_disk);
+            });
+        }));
 
         $this->info(($this->option('dry-run') ? 'Would move' : 'Moved')." {$this->moved} file(s); {$this->failed} problem(s).");
 

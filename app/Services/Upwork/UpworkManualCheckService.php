@@ -11,6 +11,7 @@ use App\Models\UpworkRun;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Integrations\PlatformIntegrationService;
+use App\Services\Retention\ProviderRetention;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
@@ -185,6 +186,10 @@ class UpworkManualCheckService
 
         if ($problem = UpworkDriver::problem()) {
             return $problem;
+        }
+
+        if (! UpworkDriver::usesFixtures() && $reason = ProviderRetention::blocked(ProviderRetention::UPWORK)) {
+            return $reason;
         }
 
         if ($compare && $categoryId === null) {

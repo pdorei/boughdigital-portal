@@ -17,10 +17,18 @@ use Tests\TestCase;
  */
 class DatabaseRollbackSafetyTest extends TestCase
 {
+    /** Migrations always run as the role that owns the tables. */
+    protected static function restricted(): bool
+    {
+        return false;
+    }
+
     use InteractsWithDatabaseMaintenance;
     use RefreshDatabase;
 
     private const PROBE = '2099_01_01_000000_create_maintenance_probes_table';
+
+    private const STANDALONE = '2026_09_27_001000_create_client_ai_configs_table';
 
     private const CONTENT = '2026_09_28_001300_create_content_tables';
 
@@ -69,17 +77,17 @@ class DatabaseRollbackSafetyTest extends TestCase
 
     public function test_rolling_back_a_real_portal_migration_and_running_it_again(): void
     {
-        // Content tables are empty in the testing database, so this is allowed.
-        $this->rollbackMigration(self::CONTENT)->assertOk()->assertJsonPath('data.succeeded', true);
+        // Its table is empty in the testing database and nothing refers to it, so this is allowed.
+        $this->rollbackMigration(self::STANDALONE)->assertOk()->assertJsonPath('data.succeeded', true);
+        $this->assertFalse(Schema::hasTable('client_ai_configs'));
 
+        $this->migrate()->assertOk()->assertJsonPath('data.succeeded', true)->assertJsonPath('data.affected', [self::STANDALONE]);
+        $this->assertTrue(Schema::hasTable('client_ai_configs'));
+
+        // Delivery tables now refer to articles, so rolling back the content tables fails and changes nothing.
+        $this->rollbackMigration(self::CONTENT)->assertJsonPath('data.succeeded', false);
         foreach (['content_pillars', 'articles', 'content_calendar_entries', 'article_scores'] as $table) {
-            $this->assertFalse(Schema::hasTable($table), "{$table} dropped");
-        }
-
-        $this->migrate()->assertOk()->assertJsonPath('data.succeeded', true)->assertJsonPath('data.affected', [self::CONTENT]);
-
-        foreach (['content_pillars', 'articles', 'content_calendar_entries', 'article_scores'] as $table) {
-            $this->assertTrue(Schema::hasTable($table), "{$table} recreated");
+            $this->assertTrue(Schema::hasTable($table), "{$table} kept");
         }
     }
 

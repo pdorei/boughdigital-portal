@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useLive } from '@/hooks/useLive';
 import { ClipboardCheck, ThumbsDown, ThumbsUp } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
@@ -15,6 +16,7 @@ import JobFacts from '@/pages/admin/upwork/components/JobFacts';
 
 export default function UpworkReview() {
     const list = usePaginatedList(getUpworkJobs, { initialFilters: { status: 'review' }, perPage: 20, keepRows: false });
+    useLive('upwork', list.reload);
     const [busy, setBusy] = useState(null);
     const [message, setMessage] = useState(null);
     const [error, setError] = useState(null);

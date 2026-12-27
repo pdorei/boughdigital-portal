@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Human decisions on jobs (Review queue, "Send to review") and expiry.
- * Jobs are never deleted; every change is a status plus a decision record.
+ * Every change is a status plus a decision record. Jobs go when Upwork's day of storage is over (ProviderDataSweep).
  */
 class UpworkJobService
 {
@@ -110,8 +110,6 @@ class UpworkJobService
         $job->refresh();
 
         $this->activity->log(ActivityEvent::UpworkJobReviewed, null, $user, $job, [
-            'job_title' => $job->title,
-            'upwork_job_id' => $job->upwork_job_id,
             'decision' => $approve ? 'yes' : 'no',
         ]);
 
@@ -145,8 +143,6 @@ class UpworkJobService
         $job->forceFill(['status' => UpworkJobStatus::Review])->save();
 
         $this->activity->log(ActivityEvent::UpworkJobReviewed, null, $user, $job, [
-            'job_title' => $job->title,
-            'upwork_job_id' => $job->upwork_job_id,
             'decision' => 'sent_to_review',
         ]);
 

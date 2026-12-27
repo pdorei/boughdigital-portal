@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'client_id', 'title', 'document_type', 'folder', 'provider', 'external_id', 'external_url', 'storage_disk', 'storage_path', 'original_name', 'mime_type', 'size_bytes', 'metadata', 'created_by'])]
+#[Fillable(['workspace_id', 'client_id', 'title', 'document_type', 'folder', 'provider', 'external_id', 'external_url', 'storage_disk', 'storage_path', 'original_name', 'mime_type', 'size_bytes', 'metadata', 'created_by', 'document_type_id', 'visible_to_client', 'from_client'])]
 #[Hidden(['storage_disk', 'storage_path'])]
 class ClientDocument extends Model
 {
@@ -64,6 +64,8 @@ class ClientDocument extends Model
             'folder' => DocumentFolder::class,
             'size_bytes' => 'integer',
             'metadata' => 'array',
+            'visible_to_client' => 'boolean',
+            'from_client' => 'boolean',
         ];
     }
 }

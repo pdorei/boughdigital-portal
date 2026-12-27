@@ -19,6 +19,7 @@ class ReservedWorkspaceSlugs
             'build',
             'choose-workspace',
             'clients',
+            'collaboration',
             'content',
             'dashboard',
             'documents',

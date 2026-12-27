@@ -1,5 +1,6 @@
-import { Briefcase, Building2, Files, HardDrive, ListChecks, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
+import { Briefcase, Building2, Files, HardDrive, ListChecks, ShieldCheck, TriangleAlert, UserCheck, UserX, Users } from 'lucide-react';
 import { formatNumber } from '@/utils/formatNumber';
+import { NEEDS_ATTENTION } from '@/utils/statTones';
 
 const STYLES = {
     'Total Workspaces': { icon: Building2, variant: 'indigo' },
@@ -12,18 +13,26 @@ const STYLES = {
 
 function failedJobsStyle(count) {
     return Number(count) > 0
-        ? { icon: TriangleAlert, variant: 'danger', state: 'Needs attention', urgent: true }
+        ? { icon: TriangleAlert, ...NEEDS_ATTENTION }
         : { icon: ShieldCheck, variant: 'success', state: 'Healthy' };
 }
 
+function leaderStyle(count) {
+    return Number(count) > 0
+        ? { icon: UserX, ...NEEDS_ATTENTION }
+        : { icon: UserCheck, variant: 'success', state: 'Healthy' };
+}
+
+const CHECKS = { 'Failed Jobs': failedJobsStyle, 'No Team Leader': leaderStyle };
+
 /**
  * Adds the dashboard look to the statistics sent by the server. A statistic
- * without a style here is shown as a plain tile.
+ * without a style here gets a colour and no icon.
  */
 export function platformStats(stats) {
     return stats.map((stat) => ({
         ...stat,
         value: typeof stat.value === 'number' ? formatNumber(stat.value) : stat.value,
-        ...(stat.label === 'Failed Jobs' ? failedJobsStyle(stat.value) : STYLES[stat.label]),
+        ...(CHECKS[stat.label]?.(stat.value) ?? STYLES[stat.label]),
     }));
 }

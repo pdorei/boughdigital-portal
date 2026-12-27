@@ -3,26 +3,31 @@
 namespace App\Http\Controllers\Pages;
 
 use App\Enums\TaskStatus;
+use App\Enums\UserRole;
 use App\Http\Resources\ArticleResource;
 use App\Http\Resources\ClientResource;
 use App\Http\Resources\UserResource;
 use App\Models\Article;
 use App\Models\Client;
-use App\Models\ClientDocument;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Clients\ClientService;
 use App\Services\Content\ArticleService;
 use App\Services\Content\ArticleWorkflow;
+use App\Services\Delivery\EditorService;
+use App\Services\Users\StaffDetailsService;
+use App\Services\Workspaces\WaitingWorkService;
+use App\Support\Routing\WorkspaceFeatures;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class WorkspacePageController extends PortalPageController
 {
-    /** Modules that are routed but belong to a later delivery phase. */
-    private const PLANNED_PAGES = ['content', 'seo', 'outreach', 'reports'];
+    /** Old address => the pages that took its place. The first one this person may open is used. */
+    private const MOVED = ['content' => ['calendar', 'pieces'], 'seo' => ['performance'], 'outreach' => ['sales'], 'reports' => ['performance', 'client-reports']];
 
     public function __construct(private TenantContext $tenant, private ClientService $clients, private ArticleService $articles) {}
 
@@ -33,25 +38,27 @@ class WorkspacePageController extends PortalPageController
         ]);
     }
 
-    public function dashboard(Request $request): View
+    public function dashboard(Request $request, WaitingWorkService $waiting): View
     {
         if ($request->attributes->get('client_directory')) {
-            return $this->directory($request);
+            return $request->user()->hasPermission('portal.overview.view', $this->tenant->workspace()) ? $this->page('client-home') : $this->directory($request);
         }
         if ($request->attributes->get('workspace_landing')) {
             return $this->page('workspace-landing');
         }
         $workspace = $this->tenant->workspace();
         $user = $request->user();
+        if ($user->roleInWorkspace($workspace) === UserRole::Sales) {
+            return $this->page('sales');
+        }
+        // Writers and VAs start where their work is.
+        foreach ([[UserRole::Writer, 'my-work'], [UserRole::Va, 'uploads']] as [$role, $home]) {
+            if ($user->roleInWorkspace($workspace) === $role && WorkspaceFeatures::canOpen($user, $workspace, $home)) {
+                return $this->page($home);
+            }
+        }
 
-        return $this->page('dashboard', [
-            'stats' => [
-                'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->count(),
-                'open_tasks' => Task::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->where('status', '!=', TaskStatus::Completed)->count(),
-                'my_open_tasks' => Task::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->where('assigned_to', $user->id)->where('status', '!=', TaskStatus::Completed)->count(),
-                'documents' => ClientDocument::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->count(),
-            ],
-        ]);
+        return $this->page('dashboard', $waiting->dashboard($workspace, $user));
     }
 
     public function clients(Request $request): View
@@ -78,7 +85,7 @@ class WorkspacePageController extends PortalPageController
         $client = $this->clients->findBySlug($this->tenant->workspace(), $client);
         $this->authorize('view', $client);
 
-        $client->loadCount([
+        $client->load(['teamLeader:id,name', 'leadWriter:id,name', 'salesType:id,name'])->loadCount([
             'documents',
             'tasks',
             'tasks as open_tasks_count' => fn ($query) => $query->where('status', '!=', TaskStatus::Completed),
@@ -161,7 +168,7 @@ class WorkspacePageController extends PortalPageController
         $workspace = $this->tenant->workspace();
         $this->authorize('create', [User::class, $workspace]);
 
-        return $this->page('team-create', ['form_clients' => $this->clientOptions($workspace)]);
+        return $this->page('team-create', ['form_clients' => $this->clientOptions($workspace), 'form_team_leaders' => StaffDetailsService::leaders($workspace)]);
     }
 
     public function showMember(Request $request, string $workspace, User $user): View
@@ -186,11 +193,24 @@ class WorkspacePageController extends PortalPageController
         return $this->page('profile');
     }
 
-    public function planned(string $workspace, string $module): View
+    /** Portal 2027 pages. The data is loaded, and authorized again, through the API. */
+    public function feature(Request $request, string $workspace, string $page): View
     {
-        abort_unless(in_array($module, self::PLANNED_PAGES, true), 404);
+        abort_unless(WorkspaceFeatures::canOpen($request->user(), $this->tenant->workspace(), $page), 403);
 
-        return $this->page($module);
+        return $this->page($page);
+    }
+
+    public function editor(Request $request, string $workspace, int $article, EditorService $editor): View
+    {
+        return $this->page('editor', ['article_id' => $editor->find($this->tenant->workspace(), $request->user(), $article)->id]);
+    }
+
+    public function moved(Request $request, string $workspace, string $module): RedirectResponse
+    {
+        $page = array_find(self::MOVED[$module] ?? [], fn (string $page) => WorkspaceFeatures::canOpen($request->user(), $this->tenant->workspace(), $page)) ?? abort(403);
+
+        return redirect("/$workspace/$page");
     }
 
     private function memberPage(Request $request, string $page, string $ability, User $member): View
@@ -203,6 +223,7 @@ class WorkspacePageController extends PortalPageController
         return $this->page($page, [
             'selected_user' => (new UserResource($member))->resolve($request),
             'form_clients' => $this->clientOptions($workspace),
+            'form_team_leaders' => StaffDetailsService::leaders($workspace),
         ]);
     }
 
@@ -231,6 +252,10 @@ class WorkspacePageController extends PortalPageController
 
     private function writerOptions(Client $client): array
     {
+        if (! array_any(['delivery.articles.assign', 'delivery.articles.create', 'delivery.calendar.create'], fn (string $permission) => request()->user()->hasPermission($permission, $client->workspace_id))) {
+            return [];
+        }
+
         return User::query()->assignableToClient($client)->orderBy('name')->get(['users.id', 'name'])
             ->map(fn (User $user) => ['value' => $user->id, 'label' => $user->name])
             ->all();
@@ -251,7 +276,8 @@ class WorkspacePageController extends PortalPageController
         return [
             'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Client $client) => ['value' => $client->id, 'label' => $client->name]),
-            'assignees' => User::query()->activeIn($this->tenant->workspace())
+            // Only who hands out tasks needs the names of everyone.
+            'assignees' => ! array_any(['operations.tasks.create', 'operations.tasks.update'], fn (string $permission) => $user->hasPermission($permission, $workspace)) ? [] : User::query()->activeIn($this->tenant->workspace())
                 ->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $member) => ['value' => $member->id, 'label' => $member->name]),
         ];

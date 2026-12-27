@@ -8,6 +8,8 @@ use App\Enums\PlatformIntegrationProvider;
 use App\Models\PlatformIntegration;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Connectors\ConnectionHealth;
+use App\Services\Connectors\ServiceConnections;
 use App\Services\Upwork\UpworkDriver;
 use Illuminate\Support\Facades\DB;
 
@@ -52,12 +54,17 @@ class PlatformIntegrationService
             'connected_at' => $integration->connected_at?->toISOString(),
             'last_refreshed_at' => $integration->last_refreshed_at?->toISOString(),
             'last_error' => $integration->last_error,
+            'last_success_at' => $integration->last_success_at?->toISOString(),
+            'last_error_at' => $integration->last_error ? $integration->last_error_at?->toISOString() : null,
+            'last_tested_at' => $integration->last_tested_at?->toISOString(),
+            'can_retry' => ConnectionHealth::canRetry($provider),
+            'can_test' => in_array($provider->value, ConnectionHealth::TESTS, true),
         ];
 
         if ($provider === PlatformIntegrationProvider::Upwork) {
             $status['account_name'] = $integration->setting('account_name');
             $status['needs_reconnect'] = $integration->exists && $integration->status === IntegrationStatus::Error;
-            $status['last_tested_at'] = $integration->setting('last_tested_at');
+            $status['last_tested_at'] = $integration->setting('last_tested_at') ?? $status['last_tested_at'];
             $status['refresh_token_expires_at'] = $integration->isConnected() ? $integration->setting('refresh_token_expires_at') : null;
             $app = $this->upworkApp();
             $status['driver'] = UpworkDriver::configured();
@@ -69,6 +76,10 @@ class PlatformIntegrationService
             $status['rate_limited_until'] = $integration->setting('rate_limited_until');
             $status['schema_check'] = $this->publicSchemaCheck($integration->setting('schema_check'));
             $status['apply_identity'] = $integration->setting('apply_identity.organization_title');
+        }
+
+        if (ServiceConnections::supports($provider)) {
+            $status = [...$status, ...app(ServiceConnections::class)->status($provider)];
         }
 
         if ($provider === PlatformIntegrationProvider::Anthropic) {
@@ -283,15 +294,16 @@ class PlatformIntegrationService
      */
     public function putUpworkSetting(string $key, mixed $value): void
     {
-        $integration = $this->get(PlatformIntegrationProvider::Upwork);
-
-        if (! $integration->exists) {
-            return;
-        }
-
-        $settings = $integration->settings ?? [];
-        data_set($settings, $key, $value);
-        $integration->forceFill(['settings' => $settings])->save();
+        // Locked, so a cooldown saved at the same moment is not written over.
+        DB::transaction(function () use ($key, $value): void {
+            $integration = PlatformIntegration::query()->where('provider', PlatformIntegrationProvider::Upwork->value)->lockForUpdate()->first();
+            if (! $integration) {
+                return;
+            }
+            $settings = $integration->settings ?? [];
+            data_set($settings, $key, $value);
+            $integration->forceFill(['settings' => $settings])->save();
+        });
     }
 
     public function markError(PlatformIntegrationProvider $provider, string $message): void
@@ -302,7 +314,11 @@ class PlatformIntegrationService
             return;
         }
 
-        $integration->forceFill(['status' => IntegrationStatus::Error, 'last_error' => mb_substr($message, 0, 500)])->save();
+        $known = $integration->status === IntegrationStatus::Error;
+        $integration->forceFill(['status' => IntegrationStatus::Error, 'last_error' => mb_substr($message, 0, 500), 'last_error_at' => now()])->save();
+        if (! $known) {
+            $this->activity->log(ActivityEvent::PlatformIntegrationChecked, null, null, $integration, ['provider' => $provider->value, 'ok' => false, 'message' => $integration->last_error, 'test' => false], $provider->value);
+        }
     }
 
     /**
@@ -318,6 +334,41 @@ class PlatformIntegrationService
         }
 
         $integration->forceFill(['last_error' => mb_substr($message, 0, 500)])->save();
+    }
+
+    /**
+     * What a service answered, during its work or to a test somebody started.
+     * The history gets every test, and otherwise only the moment something
+     * broke or worked again. The message never holds a key or an address.
+     *
+     * @param  ?string  $from  the work that asks; a problem with a name is only cleared by the same work or by a test
+     */
+    public function answered(PlatformIntegrationProvider $provider, ?string $problem, ?User $tester = null, ?string $from = null): void
+    {
+        $integration = $this->get($provider);
+        if (! $integration->exists) {
+            if (! ServiceConnections::isShared($provider)) {
+                return;
+            }
+            // Set up on the server only, so nothing was saved here yet.
+            $integration = PlatformIntegration::query()->createOrFirst(['provider' => $provider->value], ['status' => IntegrationStatus::Disconnected]);
+        }
+        $before = $integration->last_error;
+        $problem = $problem === null ? null : mb_substr($problem, 0, 500);
+        // What was refused stays refused until somebody connects again, or a test proves it works.
+        $refused = $integration->status === IntegrationStatus::Error;
+        $ofOther = $before !== null && $integration->last_error_from !== null && $integration->last_error_from !== $from;
+        $keep = $problem === null && ! $tester && ($refused || $ofOther);
+        $integration->forceFill([
+            ...$refused && $problem === null && $tester ? ['status' => IntegrationStatus::Connected] : [],
+            ...$keep ? [] : ['last_error' => $problem, 'last_error_from' => $problem === null ? null : $from],
+            ...$problem !== null ? ['last_error_at' => now()] : ($tester ? [] : ['last_success_at' => now()]),
+            ...$tester ? ['last_tested_at' => now()] : [],
+        ])->save();
+
+        if ($tester || (! $keep && ($problem === null) !== ($before === null))) {
+            $this->activity->log(ActivityEvent::PlatformIntegrationChecked, null, $tester, $integration, ['provider' => $provider->value, 'ok' => $problem === null, 'message' => $problem ?? 'It works.', 'test' => $tester !== null], $tester ? 'portal' : $provider->value);
+        }
     }
 
     /**

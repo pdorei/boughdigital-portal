@@ -69,6 +69,19 @@ class ClientAiConfigService
         $this->activity->log(ActivityEvent::ClientAiConfigReset, $client->workspace, $user, $config, ['name' => $client->name], $source);
     }
 
+    /** The client's own instructions and questionnaire as one text for a prompt, or null when nothing was entered. */
+    public function asText(Client $client): ?string
+    {
+        $config = $client->aiConfig;
+        $answers = app(ImmersionService::class)->asText($client);
+        $parts = ($answers ? ['What the client told us' => $answers] : []) + ($config ? array_filter([
+            'Brand and tone' => $config->brand_tone, 'Writing preferences' => $config->writing_preferences, 'Industry' => $config->industry_context, 'Instructions' => $config->custom_instructions,
+            'Useful pages' => implode("\n", array_map(fn (array $url) => "$url[label]: $url[url]", $config->key_urls ?? [])),
+        ]) : []);
+
+        return $parts ? implode("\n\n", array_map(fn ($label, $text) => "$label:\n$text", array_keys($parts), $parts)) : null;
+    }
+
     private function prepare(array $data): array
     {
         $attributes = Arr::only($data, ClientAiConfig::FIELDS);

@@ -11,10 +11,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'client_id', 'task_category_id', 'assigned_to', 'created_by', 'title', 'description', 'status', 'source', 'priority', 'due_date', 'estimated_hours', 'metadata'])]
+#[Fillable(['workspace_id', 'client_id', 'task_category_id', 'assigned_to', 'created_by', 'title', 'description', 'status', 'source', 'priority', 'due_date', 'estimated_hours', 'metadata', 'task_type', 'visible_to_client'])]
 class Task extends Model
 {
     use HasFactory;
+
+    public const AUDIT_FIX = 'Audit fix';
+
+    /** Kinds of task beside the ordinary one. */
+    public const TYPES = [self::AUDIT_FIX, 'Upload', 'Request'];
 
     public function workspace(): BelongsTo
     {
@@ -29,6 +34,11 @@ class Task extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(TaskCategory::class, 'task_category_id');
     }
 
     public function creator(): BelongsTo
@@ -65,6 +75,7 @@ class Task extends Model
             'status' => TaskStatus::class,
             'priority' => TaskPriority::class,
             'due_date' => 'date',
+            'visible_to_client' => 'boolean',
             'estimated_hours' => 'decimal:2',
             'metadata' => 'array',
         ];

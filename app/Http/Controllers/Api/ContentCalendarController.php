@@ -7,14 +7,21 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Content\CalendarEntryRequest;
 use App\Http\Resources\ContentCalendarEntryResource;
 use App\Models\ContentCalendarEntry;
+use App\Services\Ai\AiService;
+use App\Services\Content\CalendarExportService;
 use App\Services\Content\ContentCalendarService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class ContentCalendarController extends Controller
 {
     use ResolvesWorkspaceClient;
+
+    private const FILTER_RULES = ['search' => ['nullable', 'string', 'max:255'], 'status' => ['nullable', 'string', 'max:40'], 'writer' => ['nullable', 'string', 'max:20'], 'pillar' => ['nullable', 'integer'], 'type' => ['nullable', 'string', 'max:60'], 'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d']];
 
     public function __construct(private ContentCalendarService $calendar) {}
 
@@ -23,9 +30,11 @@ class ContentCalendarController extends Controller
         $client = $this->workspaceClient($client);
         $this->authorize('viewAny', [ContentCalendarEntry::class, $client]);
 
-        $filters = $request->only(['search', 'status', 'writer', 'pillar', 'from', 'to', 'page', 'per_page']);
+        $filters = $request->only(['search', 'status', 'writer', 'pillar', 'type', 'from', 'to', 'page', 'per_page']);
 
         return ContentCalendarEntryResource::collection($this->calendar->list($client, $request->user(), $filters))->additional(['meta' => [
+            'ai_available' => app(AiService::class)->isAvailable(),
+            'types' => $this->calendar->typeCounts($client, $request->user(), $filters),
             'can_create' => $request->user()->can('create', [ContentCalendarEntry::class, $client]),
         ]]);
     }
@@ -55,6 +64,26 @@ class ContentCalendarController extends Controller
         $this->calendar->delete($this->entry('delete', $client, $entry), $request->user());
 
         return response()->noContent();
+    }
+
+    /** The calendar as a file, with the filters of the page. */
+    public function export(Request $request, CalendarExportService $export, string $workspace, int $client): SymfonyResponse
+    {
+        $client = $this->workspaceClient($client);
+        $this->authorize('viewAny', [ContentCalendarEntry::class, $client]);
+        $data = $request->validate(['layout' => ['required', Rule::in(array_keys(CalendarExportService::LAYOUTS))], 'format' => ['required', Rule::in(['xlsx', 'csv'])], ...self::FILTER_RULES]);
+
+        return $export->file($client, $request->user(), $data['layout'], $data)->download("Content calendar $client->name", $data['format']);
+    }
+
+    /** The calendar as a new Google Sheet. */
+    public function exportToGoogle(Request $request, CalendarExportService $export, string $workspace, int $client): JsonResponse
+    {
+        $client = $this->workspaceClient($client);
+        $this->authorize('viewAny', [ContentCalendarEntry::class, $client]);
+        $data = $request->validate(['layout' => ['required', Rule::in(array_keys(CalendarExportService::LAYOUTS))], ...self::FILTER_RULES]);
+
+        return response()->json(['data' => ['url' => $export->sheet($client, $request->user(), $data['layout'], $data)->external_url]], 201);
     }
 
     private function entry(string $ability, int $clientId, int $id): ContentCalendarEntry

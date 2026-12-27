@@ -54,6 +54,24 @@ export function markUpworkProposalSent(id, connectsSpent = null) {
     return request(`${BASE}/proposals/${id}/sent`, jsonBody('POST', { connects_spent: connectsSpent }));
 }
 
+// Reads the conversation of a sent proposal. It is shown once and not stored.
+export function getUpworkMessages(id) {
+    return request(`${BASE}/proposals/${id}/messages`, { method: 'POST' });
+}
+
+export function checkUpworkRead(name) {
+    return request(`${BASE}/reads/${name}/check`, { method: 'POST' });
+}
+
+export function runUpworkRead(name) {
+    return request(`${BASE}/reads/${name}`, { method: 'POST' });
+}
+
+// Counts the proposal as a lead of the chosen workspace.
+export function addUpworkLead(id, workspaceId) {
+    return request(`${BASE}/proposals/${id}/lead`, jsonBody('POST', { workspace_id: workspaceId }));
+}
+
 // After an unknown send outcome: the person checked Upwork and records what happened.
 export function resolveUpworkSubmission(id, sent, connectsSpent = null) {
     return request(`${BASE}/proposals/${id}/resolve-submission`, jsonBody('POST', { sent, connects_spent: sent ? connectsSpent : null }));

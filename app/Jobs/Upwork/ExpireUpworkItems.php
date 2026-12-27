@@ -2,13 +2,14 @@
 
 namespace App\Jobs\Upwork;
 
+use App\Contracts\RunsOnPlatform;
 use App\Services\Upwork\UpworkApplyService;
 use App\Services\Upwork\UpworkJobService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-class ExpireUpworkItems implements ShouldBeUnique, ShouldQueue
+class ExpireUpworkItems implements RunsOnPlatform, ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 

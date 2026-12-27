@@ -46,7 +46,7 @@ class UpworkSampleRequest extends FormRequest
             'url' => ['sometimes', 'nullable', 'url:http,https', 'max:2048'],
             'result' => ['sometimes', 'nullable', 'string', 'max:300'],
             'client_safe' => ['sometimes', 'boolean'],
-            'file' => ['sometimes', 'nullable', File::types(StoreDocumentRequest::ALLOWED_EXTENSIONS)->max(StoreDocumentRequest::MAX_UPLOAD_KILOBYTES)],
+            'file' => ['sometimes', 'nullable', File::types(StoreDocumentRequest::ALLOWED_EXTENSIONS)->extensions(StoreDocumentRequest::ALLOWED_EXTENSIONS)->max(StoreDocumentRequest::MAX_UPLOAD_KILOBYTES)],
         ];
     }
 

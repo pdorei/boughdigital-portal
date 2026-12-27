@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link2, Upload } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ErrorState from '@/components/ui/ErrorState';
@@ -13,9 +13,10 @@ import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import DocumentFormModal from '@/pages/documents/components/DocumentFormModal';
+import DocumentSharingModal from '@/pages/documents/components/DocumentSharingModal';
 import DocumentTable from '@/pages/documents/components/DocumentTable';
 
-export default function DocumentManager({ base, clients = [], clientId = null, perPage = 15, syncUrl = false }) {
+export default function DocumentManager({ base, clients = [], clientId = null, folders = null, perPage = 15, syncUrl = false, onChanged = () => {}, onClient = null }) {
     const { can } = usePermissions();
     const { options, workspaceSlug } = useWorkspace();
     const [modal, setModal] = useState(null);
@@ -25,6 +26,7 @@ export default function DocumentManager({ base, clients = [], clientId = null, p
         perPage,
         syncUrl,
     });
+    useEffect(() => { onClient?.(list.filters.client_id || null); }, [list.filters.client_id, onClient]);
     const canAdd = can('documents.create') && clients.length > 0;
 
     async function remove(document) {
@@ -32,6 +34,7 @@ export default function DocumentManager({ base, clients = [], clientId = null, p
             await deleteDocument(workspaceSlug, document.id);
             setFeedback({ message: 'Document deleted.', tone: 'success' });
             list.reload();
+            onChanged();
         } catch (error) {
             setFeedback({ message: error.message, tone: 'error' });
         }
@@ -41,6 +44,7 @@ export default function DocumentManager({ base, clients = [], clientId = null, p
         setModal(null);
         setFeedback({ message, tone: 'success' });
         list.reload();
+        onChanged();
     }
 
     return (
@@ -63,12 +67,13 @@ export default function DocumentManager({ base, clients = [], clientId = null, p
             {list.error ? <ErrorState title="Could not load documents" copy={list.error} /> : null}
             {list.loading ? <LoadingState label="Loading documents" /> : (
                 <>
-                    <DocumentTable documents={list.rows} base={base} showClient={!clientId} onEdit={(document) => setModal({ mode: 'edit', document })} onDelete={remove} />
+                    <DocumentTable documents={list.rows} base={base} showClient={!clientId} onEdit={(document) => setModal({ mode: 'edit', document })} onShare={(document) => setModal({ mode: 'share', document })} onDelete={remove} />
                     <Pagination meta={list.meta} onPageChange={list.setPage} />
                 </>
             )}
-            {modal ? (
-                <DocumentFormModal mode={modal.mode} document={modal.document} clients={clients} defaultClientId={clientId} onClose={() => setModal(null)} onSaved={saved} />
+            {modal?.mode === 'share' ? <DocumentSharingModal document={modal.document} onClose={() => setModal(null)} onSaved={saved} /> : null}
+            {modal && modal.mode !== 'share' ? (
+                <DocumentFormModal mode={modal.mode} document={modal.document} clients={clients} defaultClientId={clientId} folders={folders} onClose={() => setModal(null)} onSaved={saved} />
             ) : null}
         </div>
     );

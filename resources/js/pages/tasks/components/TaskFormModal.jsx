@@ -1,18 +1,23 @@
 import { usePermissions } from '@/hooks/usePermissions';
 import React, { useState } from 'react';
 import { CalendarDays, Clock3, Save, Type } from 'lucide-react';
+import Checkbox from '@/components/forms/Checkbox';
 import Input from '@/components/forms/Input';
 import Select from '@/components/forms/Select';
 import Textarea from '@/components/forms/Textarea';
 import Button from '@/components/ui/Button';
 import ErrorState from '@/components/ui/ErrorState';
 import Modal from '@/components/ui/Modal';
-import { createTask, updateTask } from '@/api/tasks';
+import { createTask, getTaskCategories, updateTask } from '@/api/tasks';
+import { useResource } from '@/hooks/useResource';
 import { useWorkspace } from '@/hooks/useWorkspace';
+
+const TYPES = ['Audit fix', 'Upload', 'Request'];
 
 export default function TaskFormModal({ task = null, formOptions = {}, defaultClientId = null, onClose, onSaved }) {
     const { can: allowed } = usePermissions();
     const { options, workspaceSlug } = useWorkspace();
+    const categories = useResource(() => getTaskCategories(workspaceSlug));
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState(null);
@@ -32,13 +37,17 @@ export default function TaskFormModal({ task = null, formOptions = {}, defaultCl
             assigned_to: form.get('assigned_to') || null,
             ...(allowed('operations.tasks.change_status') ? { status: form.get('status') } : {}),
             priority: form.get('priority'),
+            task_type: form.get('task_type') || null,
+            // Only once the list is there, so a slow answer never clears the category.
+            ...(categories.data ? { task_category_id: form.get('task_category_id') || null } : {}),
             due_date: form.get('due_date') || null,
             estimated_hours: form.get('estimated_hours') || null,
+            visible_to_client: form.has('visible_to_client'),
         };
 
         try {
             const response = isEditing ? await updateTask(workspaceSlug, task.id, payload) : await createTask(workspaceSlug, payload);
-            onSaved(response.data, isEditing ? 'Task updated successfully.' : 'Task created successfully.');
+            onSaved(response.data, payload.visible_to_client && !response.data.visible_to_client ? 'Task saved. The client sees it once their Team Leader releases it.' : isEditing ? 'Task updated successfully.' : 'Task created successfully.');
         } catch (error) {
             setErrors(error.errors);
             setFormError(error.message);
@@ -75,6 +84,9 @@ export default function TaskFormModal({ task = null, formOptions = {}, defaultCl
                     <Input icon={CalendarDays} name="due_date" type="date" label="Due date" defaultValue={task?.due_date || ''} error={errors.due_date?.[0]} />
                     <Input icon={Clock3} name="estimated_hours" type="number" min="0" step="0.25" label="Estimated hours" defaultValue={task?.estimated_hours ?? ''} error={errors.estimated_hours?.[0]} />
                 </div>
+                {categories.data ? <Select name="task_category_id" label="Category, for logged hours" defaultValue={task?.task_category_id || ''} options={[{ value: '', label: 'No category' }, ...categories.data.map((category) => ({ value: category.id, label: category.name }))]} error={errors.task_category_id?.[0]} /> : null}
+                <Select name="task_type" label="Kind of task" defaultValue={task?.task_type || ''} options={[{ value: '', label: 'General' }, ...TYPES.map((type) => ({ value: type, label: type }))]} error={errors.task_type?.[0]} />
+                <Checkbox name="visible_to_client" defaultChecked={Boolean(task?.visible_to_client)}>Show the title, date and status to the client in their action plan</Checkbox>
                 <Textarea name="description" label="Description" defaultValue={task?.description || ''} error={errors.description?.[0]} />
                 <div className="inline-actions action-group-end">
                     <Button variant="secondary" onClick={onClose} disabled={submitting}>Cancel</Button>

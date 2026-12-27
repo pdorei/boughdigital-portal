@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsOrigin;
 use App\Services\Workspaces\WorkspaceStorageService;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'logo_path', 'logo_disk', 'primary_colour', 'accent_colour', 'settings', 'is_active'])]
 class Workspace extends Model
 {
-    use HasFactory;
+    use HasFactory, RecordsOrigin;
 
     public function memberships(): HasMany
     {

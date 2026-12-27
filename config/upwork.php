@@ -40,16 +40,27 @@ return [
     'budget' => [
         'daily_calls' => 500,
         'discovery_daily_calls' => 450,
+        // Reading replies, outcomes and contracts (part of the 450, see UpworkCapabilities).
+        'activity_daily_calls' => 60,
+    ],
+
+    // Reading what happens after a proposal was sent. Off by default. Set one
+    // to true only after Upwork approved the permission for the API key; the
+    // schema check and the access check must then pass as well. Never sends.
+    'reads' => [
+        'messages' => filter_var(env('UPWORK_READ_MESSAGES', false), FILTER_VALIDATE_BOOLEAN),
+        'outcomes' => filter_var(env('UPWORK_READ_OUTCOMES', false), FILTER_VALIDATE_BOOLEAN),
+        'contracts' => filter_var(env('UPWORK_READ_CONTRACTS', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     // After Upwork answers with a rate limit, no call is made for this long
     // (docs: upwork-graphql-docs.html:1538, HTTP 429). Nothing is retried.
     'rate_limit_cooldown_minutes' => 60,
 
-    // Shortest allowed gap between scheduled discovery runs.
-    // Automatic (scheduled) checking is not available yet. While false the
-    // scheduler never starts a search; jobs are found with "Check for new jobs".
-    'automatic_checking' => false,
+    // Automatic (scheduled) checking is off. While false the scheduler never
+    // starts a search and the page cannot switch it on; jobs are found with
+    // "Check for new jobs". Set it only after Upwork approved regular checks.
+    'automatic_checking' => filter_var(env('UPWORK_AUTOMATIC_CHECKING', false), FILTER_VALIDATE_BOOLEAN),
 
     // Manual "Check for new jobs".
     'manual_check' => [
@@ -62,6 +73,7 @@ return [
         'max_details_per_search' => 5,
     ],
 
+    // Shortest allowed gap between scheduled discovery runs.
     'min_run_interval_minutes' => 60,
 
     // A schema check (and the freelancer identity used by Apply) is reused for

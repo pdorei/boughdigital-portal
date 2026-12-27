@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\Users\InvitationService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class NewPasswordController extends Controller
             'page' => 'reset-password',
             'resetToken' => $token,
             'resetEmail' => $request->query('email'),
+            'invited' => $request->boolean('invited'),
         ]);
     }
 
@@ -31,7 +33,8 @@ class NewPasswordController extends Controller
             'password' => ['required', 'confirmed', PasswordRule::defaults()],
         ]);
 
-        $status = Password::reset(
+        // An invitation has its own table and its own time limit, so one kind of link never passes for the other.
+        $status = Password::broker($request->boolean('invited') ? InvitationService::BROKER : null)->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function ($user) use ($request): void {
                 $user->forceFill([
@@ -39,13 +42,14 @@ class NewPasswordController extends Controller
                     'remember_token' => Str::random(60),
                 ])->save();
 
+                InvitationService::forget($user);
                 event(new PasswordReset($user));
             },
         );
 
         if ($status !== Password::PASSWORD_RESET) {
             return back()
-                ->withInput($request->only('email'))
+                ->withInput($request->only('email', 'invited'))
                 ->withErrors(['email' => __($status)]);
         }
 

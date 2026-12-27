@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Play, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
+import { Database, Hourglass, Layers, ListChecks, Play, RefreshCw, RotateCcw, ShieldCheck, TriangleAlert } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -83,10 +83,10 @@ export default function AdminDatabase() {
     const locked = busy || status.running;
 
     const stats = [
-        { label: 'Connection', value: status.connection.name, trend: `${status.connection.driver} · ${status.connection.database}` },
-        { label: 'Migrations run', value: status.totals.ran, trend: `of ${status.totals.files} files` },
-        { label: 'Pending', value: status.totals.pending, trend: status.totals.pending ? 'Waiting to run' : 'Up to date' },
-        { label: 'Last batch', value: lastBatch ?? '—', trend: 'Rolled back as one' },
+        { label: 'Connection', value: status.connection.name, trend: `${status.connection.driver} · ${status.connection.database}`, icon: Database, variant: 'indigo' },
+        { label: 'Migrations run', value: status.totals.ran, trend: `of ${status.totals.files} files`, icon: ListChecks, variant: 'blue' },
+        { label: 'Pending', value: status.totals.pending, trend: status.totals.pending ? 'Waiting to run' : 'Up to date', icon: status.totals.pending ? Hourglass : ShieldCheck, variant: status.totals.pending ? 'orange' : 'success' },
+        { label: 'Last batch', value: lastBatch ?? '—', trend: 'Rolled back as one', icon: Layers, variant: 'violet' },
     ];
 
     return (

@@ -8,7 +8,7 @@ import { formatDayMonth, formatMonthYear } from '@/utils/date';
 import { optionLabel } from '@/utils/options';
 
 /**
- * Entries grouped by publish month, in the order the API returns them
+ * Entries grouped by month (publish date, or due date until one is chosen), in the order the API returns them
  * (earliest first, unscheduled last).
  */
 export default function CalendarAgenda({ entries, actions, onView }) {
@@ -19,7 +19,8 @@ export default function CalendarAgenda({ entries, actions, onView }) {
     }
 
     const months = entries.reduce((groups, entry) => {
-        const label = entry.publish_date ? formatMonthYear(entry.publish_date) : 'Not scheduled';
+        const date = entry.publish_date || entry.due_date;
+        const label = date ? formatMonthYear(date) : 'Not scheduled';
         const group = groups.find((item) => item.label === label);
 
         if (group) group.entries.push(entry);
@@ -36,7 +37,7 @@ export default function CalendarAgenda({ entries, actions, onView }) {
                     <ul className="list">
                         {month.entries.map((entry) => (
                             <li key={entry.id} className="agenda-row">
-                                <span className="agenda-date">{formatDayMonth(entry.publish_date)}</span>
+                                <span className="agenda-date">{formatDayMonth(entry.publish_date || entry.due_date)}{!entry.publish_date && entry.due_date ? <span className="cell-sub">Due</span> : null}</span>
                                 <span className="agenda-body">
                                     <button type="button" className="client-link link-button" onClick={() => onView(entry)}>{entry.title}</button>
                                     <span className="table-muted">

@@ -7,6 +7,8 @@ use App\Http\Requests\Users\StoreUserRequest;
 use App\Http\Requests\Users\UpdateUserRequest;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\Auth\TwoFactorService;
+use App\Services\Users\InvitationService;
 use App\Services\Users\UserService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,7 +27,9 @@ class UserController extends Controller
 
     public function store(StoreUserRequest $request): UserResource
     {
-        return new UserResource($this->users->create(null, $request->user(), $request->validated()));
+        $user = $this->users->create(null, $request->user(), $request->validated());
+
+        return (new UserResource($user))->additional(['invitation' => $this->users->invitation]);
     }
 
     public function show(User $user): UserResource
@@ -40,6 +44,13 @@ class UserController extends Controller
         return new UserResource($this->users->update($user, $request->user(), $request->validated()));
     }
 
+    public function invite(Request $request, InvitationService $invitations, User $user): UserResource
+    {
+        $this->authorize('changeCredentials', $user);
+
+        return (new UserResource($user))->additional(['invitation' => $invitations->send($user, $request->user())]);
+    }
+
     public function activate(Request $request, User $user): UserResource
     {
         $this->authorize('update', $user);
@@ -52,6 +63,16 @@ class UserController extends Controller
         $this->authorize('deactivate', $user);
 
         return new UserResource($this->users->setActive($user, $request->user(), false));
+    }
+
+    /** For someone who lost both phone and recovery codes. The person asking confirms with their own password. */
+    public function resetTwoFactor(Request $request, User $user, TwoFactorService $twoFactor): UserResource
+    {
+        $this->authorize('changeCredentials', $user);
+        $request->validate(['password' => ['required', 'current_password']], ['password.current_password' => 'That password is not right.']);
+        $twoFactor->reset($user, $request->user());
+
+        return new UserResource($user);
     }
 
     public function destroy(Request $request, User $user): JsonResponse

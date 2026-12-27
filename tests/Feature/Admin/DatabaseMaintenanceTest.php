@@ -24,6 +24,12 @@ use Tests\TestCase;
  */
 class DatabaseMaintenanceTest extends TestCase
 {
+    /** Migrations always run as the role that owns the tables. */
+    protected static function restricted(): bool
+    {
+        return false;
+    }
+
     use InteractsWithDatabaseMaintenance;
     use RefreshDatabase;
 
@@ -433,7 +439,7 @@ class DatabaseMaintenanceTest extends TestCase
         $this->useFixture('probe');
         $this->app->instance(ActivityLogger::class, new class extends ActivityLogger
         {
-            public function log(...$arguments): ActivityLog
+            public function log(...$arguments): void
             {
                 throw new RuntimeException('activity log unavailable');
             }

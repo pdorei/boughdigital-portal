@@ -48,6 +48,8 @@ export default function UserTable({ users, base, showWorkspace = false, highligh
                 showWorkspace
                     ? { key: 'access', label: 'Workspace and role', render: (user) => <Access user={user} /> }
                     : { key: 'role', label: 'Role', render: (user) => <RoleBadge role={user.role} /> },
+                showWorkspace ? null : { key: 'contact', label: 'Contact', render: (user) => <>{user.phone || <span className="table-muted">No phone</span>}{user.details?.slack || user.details?.location ? <span className="cell-sub">{[user.details.slack, user.details.location].filter(Boolean).join(' · ')}</span> : null}</> },
+                showWorkspace ? null : { key: 'hours', label: 'Hours and lead', render: (user) => (user.details?.hours_per_week == null && !user.details?.team_leader ? <span className="table-muted">Not set</span> : <>{user.details.hours_per_week == null ? 'Hours not set' : `${user.details.hours_per_week} a week`}{user.details.team_leader ? <span className="cell-sub">{user.details.team_leader}</span> : null}</>) },
                 { key: 'is_active', label: 'Status', render: (user) => <Badge status={user.is_active ? 'active' : 'on_hold'}>{user.is_active ? 'Active' : 'Inactive'}</Badge> },
                 { key: 'last_login', label: 'Last sign-in', cellClassName: 'cell-nowrap', render: (user) => formatDateTime(user.last_login, 'Never') },
                 {
@@ -97,7 +99,7 @@ export default function UserTable({ users, base, showWorkspace = false, highligh
                         />
                     ),
                 },
-            ]}
+            ].filter(Boolean)}
             rows={users}
             rowKey={(user) => user.id}
             highlightKey={highlightKey}

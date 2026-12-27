@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pages;
 
+use App\Enums\ClientStatus;
 use App\Enums\UserRole;
 use App\Http\Resources\Admin\WorkspaceResource;
 use App\Http\Resources\UserResource;
@@ -11,6 +12,7 @@ use App\Models\ClientDocument;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Clients\TeamLeaderService;
 use App\Services\Database\PendingMigrations;
 use App\Services\Storage\StorageSettingsService;
 use Illuminate\Http\Request;
@@ -88,7 +90,8 @@ class AdminPageController extends PortalPageController
             ->groupBy('workspace_id')
             ->pluck('total_bytes', 'workspace_id');
 
-        $workspaces = Workspace::query()->withCount(['users', 'clients', 'documents', 'tasks'])->orderBy('name')->get();
+        $workspaces = Workspace::query()->withCount(['users', 'clients', 'documents', 'tasks', 'clients as without_leader_count' => fn ($clients) => app(TeamLeaderService::class)->missing($clients->where('status', ClientStatus::Active))])->orderBy('name')->get();
+        $withoutLeader = (int) $workspaces->where('is_active', true)->sum('without_leader_count');
 
         $stats = [
             ['label' => 'Total Workspaces', 'value' => $workspaces->count(), 'trend' => $workspaces->where('is_active', true)->count().' active'],
@@ -97,6 +100,7 @@ class AdminPageController extends PortalPageController
             ['label' => 'Total Documents', 'value' => ClientDocument::query()->count(), 'trend' => 'Uploaded files and links'],
             ['label' => 'Total Tasks', 'value' => Task::query()->count(), 'trend' => 'Across all workspaces'],
             ['label' => 'Uploaded Storage', 'value' => Number::fileSize((int) $storageByWorkspace->sum()), 'trend' => 'Private client documents'],
+            ['label' => 'No Team Leader', 'value' => $withoutLeader, 'trend' => $withoutLeader ? 'Emails on hold' : 'Every active client has one'],
             ['label' => 'Failed Jobs', 'value' => DB::table('failed_jobs')->count(), 'trend' => 'Queue failures'],
         ];
 
@@ -106,6 +110,7 @@ class AdminPageController extends PortalPageController
                 ...(new WorkspaceResource($workspace))->resolve(),
                 'documents_count' => $workspace->documents_count,
                 'tasks_count' => $workspace->tasks_count,
+                'without_leader_count' => $workspace->without_leader_count,
                 'storage' => Number::fileSize((int) ($storageByWorkspace[$workspace->id] ?? 0)),
             ])->all(),
             'recent_activity' => ActivityLog::query()

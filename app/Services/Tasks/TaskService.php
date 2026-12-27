@@ -7,9 +7,12 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Client;
 use App\Models\Task;
+use App\Models\TaskCategory;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Clients\ClientReleaseService;
+use App\Services\Notifications\PortalNotifier;
 use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Arr;
@@ -18,9 +21,9 @@ use Illuminate\Validation\ValidationException;
 
 class TaskService
 {
-    private const EDITABLE_FIELDS = ['title', 'description', 'client_id', 'assigned_to', 'status', 'priority', 'due_date', 'estimated_hours'];
+    private const EDITABLE_FIELDS = ['title', 'description', 'client_id', 'assigned_to', 'status', 'priority', 'due_date', 'estimated_hours', 'visible_to_client', 'task_type', 'task_category_id'];
 
-    public function __construct(private ActivityLogger $activity) {}
+    public function __construct(private ActivityLogger $activity, private PortalNotifier $notifier, private ClientReleaseService $releases) {}
 
     public function list(Workspace $workspace, User $user, array $filters = []): LengthAwarePaginator
     {
@@ -30,7 +33,7 @@ class TaskService
         $assignee = ($filters['assigned_to'] ?? null) === 'me' ? $user->id : ($filters['assigned_to'] ?? null);
 
         $query = Task::query()
-            ->with(['client:id,name,slug', 'assignee:id,name'])
+            ->with(['client:id,name,slug', 'assignee:id,name', 'category:id,name,colour'])
             ->whereBelongsTo($workspace)
             ->visibleTo($user, $workspace)
             ->when($search !== '', fn ($query) => $query->whereLike('title', "%{$search}%"))
@@ -58,8 +61,9 @@ class TaskService
         }
         $this->ensureRelationsBelongTo($workspace, $user, $data);
 
+        $show = ! empty($data['visible_to_client']) && ! empty($data['client_id']);
         $task = Task::query()->create([
-            ...Arr::only($data, self::EDITABLE_FIELDS),
+            ...Arr::except(Arr::only($data, self::EDITABLE_FIELDS), 'visible_to_client'),
             'workspace_id' => $workspace->id,
             'created_by' => $user->id,
             'status' => $data['status'] ?? TaskStatus::Backlog,
@@ -72,8 +76,13 @@ class TaskService
             'assigned_to' => $task->assigned_to,
             'status' => $task->status->value,
         ], $source);
+        $this->tellAssignee($task, $user);
+        if ($show) {
+            $this->releases->request($task->client, $user, 'task', $task->title, $task->id);
+            $task->refresh();
+        }
 
-        return $task->load(['client:id,name,slug', 'assignee:id,name']);
+        return $task->load(['client:id,name,slug', 'assignee:id,name', 'category:id,name,colour']);
     }
 
     public function update(Task $task, User $user, array $data, string $source = 'portal'): Task
@@ -86,14 +95,38 @@ class TaskService
         }
         $this->ensureRelationsBelongTo($task->workspace, $user, $data);
 
+        $wasShown = (bool) $task->visible_to_client;
+        $before = $task->client;
         $task->fill(Arr::only($data, self::EDITABLE_FIELDS));
+        // Newly shown, or a different name or client: the Team Leader releases it first. Dates and progress follow by themselves.
+        $ask = $task->visible_to_client && $task->client_id && (! $wasShown || $task->isDirty(['title', 'client_id']));
+        if ($ask || ! $task->client_id) {
+            $task->visible_to_client = false;
+        }
         $changes = $task->getDirty();
         $original = collect($task->getRawOriginal())->only(array_keys($changes));
         $task->save();
 
         $this->logChanges($task, $user, $changes, $original->all(), $source);
+        if (array_key_exists('assigned_to', $changes)) {
+            $this->tellAssignee($task, $user);
+        }
+        if ($before && (array_key_exists('client_id', $changes) || ($data['visible_to_client'] ?? null) === false)) {
+            $this->releases->withdraw($before, 'task', $task->id);
+        }
+        if ($ask) {
+            $this->releases->request($task->load('client')->client, $user, 'task', $task->title, $task->id);
+            $task->refresh();
+        }
 
-        return $task->load(['client:id,name,slug', 'assignee:id,name']);
+        return $task->load(['client:id,name,slug', 'assignee:id,name', 'category:id,name,colour']);
+    }
+
+    private function tellAssignee(Task $task, User $user): void
+    {
+        if ($task->assigned_to && $task->assigned_to !== $user->id) {
+            $this->notifier->send($task->workspace_id, [$task->assigned_to], 'task.assigned', "New task: \"{$task->title}\".", 'tasks', "$task->id:$task->assigned_to:{$task->updated_at->timestamp}");
+        }
     }
 
     public function changeStatus(Task $task, User $user, TaskStatus $status, string $source = 'portal'): Task
@@ -133,6 +166,10 @@ class TaskService
             if (! $clientVisible) {
                 throw ValidationException::withMessages(['client_id' => 'Choose a client from this workspace.']);
             }
+        }
+
+        if (filled($data['task_category_id'] ?? null) && ! TaskCategory::query()->whereBelongsTo($workspace)->whereKey($data['task_category_id'])->exists()) {
+            throw ValidationException::withMessages(['task_category_id' => 'Choose a category of this workspace.']);
         }
 
         if (filled($data['assigned_to'] ?? null)) {

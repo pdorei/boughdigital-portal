@@ -1,15 +1,19 @@
 # Integrations
 
-Phase 1 installs the queue-ready Laravel foundation but does not call external APIs.
+State and setup: [2027-integration-status.md](2027-integration-status.md) and [external-credentials-checklist.md](external-credentials-checklist.md). HubSpot, Google Ads and Screaming Frog are not built.
 
-Planned service boundaries:
+## How connections are built
 
-- Google: Drive, Docs, Analytics, Search Console, Ads, Gmail services.
-- HubSpot: explicit contact/company/deal operations only.
-- Semrush: snapshots, keywords, cache, retry and rate-limit handling.
-- Screaming Frog: queued import/crawl workflow.
+| Part | Where |
+|---|---|
+| Accounts of the agency: Google, Xero, WhatsApp, Places | `ServiceConnections`, stored in `platform_integrations`, one workspace each |
+| What a client adds: property, sheet, site | `client_integrations`, Client → Integrations |
+| Calls to each service | `app/Services/Connectors` |
+| Background work | `app/Jobs/Connectors`, queue `connectors` |
 
-Integration credentials must be encrypted with Laravel encryption and must not be returned by API resources, MCP tools, logs, exceptions, or frontend state.
+- A call that creates, changes or sends asks `ServiceConnections::ensureLive()` first.
+- Problems are thrown as `ConnectorException` with a sentence for people, without keys or addresses.
+- Credentials are encrypted and never returned by resources, MCP tools, logs or pages.
 
 ## Upwork (platform level, Super Admin only)
 
@@ -28,7 +32,7 @@ Field references below are line numbers in the Upwork GraphQL reference saved ou
 - `UpworkApiBudget` counts **every** Upwork request in `upwork_api_usage` before it is sent: search, job details, token exchange/refresh, account name lookup, connection test, schema check, identity lookup and proposal submit.
 - At most 500 calls a day (`config/upwork.php` → `budget.daily_calls`); search and job details stop at 450 so calls stay free for sending. The day follows `UPWORK_TIMEZONE`.
 - Upwork allows 300 requests a minute per IP and answers 429 when exceeded (docs 1538). On a 429 or a rate-limit error the portal stops all Upwork calls for 60 minutes (`rate_limit_cooldown_minutes`); runs record why they stopped.
-- Docs 1538 also say API data must not be cached for more than 24 hours. Job rows are kept as business history, not as an API cache; do not serve stale job data as current.
+- Docs 1538 also say API data must not be cached for more than 24 hours. So jobs and everything else read from Upwork are removed after a day, and nothing is collected until a Super Admin has switched that removal on. See [data-retention.md](data-retention.md).
 - If automatic checking is ever switched on, runs are at least 60 minutes apart (request validation and `UpworkJobDiscoveryService::intervalMinutes()`).
 
 ### Categories
@@ -51,7 +55,7 @@ Upwork → **Search settings** holds the global filters; a category can replace 
 
 ### Checking for new jobs
 
-Automatic checking is **off** and not available yet (`config('upwork.automatic_checking')` is false, so `isDue()` is always false; the settings request refuses `automation_enabled: true`). The scheduler still runs the queue worker every minute and never starts a search itself.
+Automatic checking is **off** unless the server sets `UPWORK_AUTOMATIC_CHECKING=true` after Upwork approved regular checks (while false, `isDue()` is always false and the settings request refuses `automation_enabled: true`). The scheduler still runs the queue worker every minute and never starts a search itself.
 
 **Check for new jobs** (Overview and Jobs, Super Admin only, `UpworkManualCheckService`):
 
@@ -61,12 +65,24 @@ Automatic checking is **off** and not available yet (`config('upwork.automatic_c
 - **Compare search modes** (one category): searches it both ways once and reports found / overlap / only-in-each, so the combined-search switch can be decided with data.
 - Each finished check logs `upwork.sync_manual`.
 
+### Reading after a proposal was sent (locked)
+
+`UpworkActivityClient` reads message rooms (`roomList`, `roomStories`), results of our own proposals (`vendorProposals`) and contract states (`contractList`). All are queries; nothing is sent. Each read stays off until **all** of these are true (`UpworkCapabilities`):
+
+1. Upwork approved the permission for the API key, and the server has `UPWORK_READ_MESSAGES`, `UPWORK_READ_OUTCOMES` or `UPWORK_READ_CONTRACTS` set to true. The browser cannot change this.
+2. Upwork is connected and the schema check found every field.
+3. A Super Admin pressed **Check access** (Upwork → Overview) and Upwork answered. A new connection needs a new check.
+
+Permissions: "Messaging - Read-Only Access", "Client Proposals - Read And Write Access" (the only one Upwork documents for this query), "Offer - Read-Only Access". Reads run at most every hour (rooms) or six hours (results, contracts), use at most 60 calls a day and count towards the 450, so 50 calls always stay for people.
+
+A client message moves the lead to Replied, Hired to Won, Declined or Withdrawn to Lost. An offer is only shown. Leads never move backwards. Only states, ids and times are kept; messages are shown on request and never stored. Only the newest message of a room is compared, so a client reply that was already answered on Upwork before the next read is not seen.
+
 ### Discovery
 
 - `marketplaceJobPostingsSearch` (docs 11324-11369; `searchType` is always `USER_JOBS_SEARCH`, docs 11332) with `pagination_eq` (73597). Per keyword: `searchExpression_eq` (73453). Combined: `searchTerm_eq.orTerms_any` (80176, "must contain at least one"), one call for all of a category's keywords. A keyword listed in two categories is searched once (except in compare mode). Results are de-duplicated by Upwork job ID.
 - UNVERIFIED: how `orTerms_any` treats a multi-word phrase (as a phrase or as separate words) is not documented. Use **Compare search modes** before switching Content or Website to combined search.
 - Job details (`marketplaceJobPosting`, docs 4149-4182) only for new jobs that pass the search filters and hard rules.
-- Jobs the account already applied to are skipped using the search result's `applied` field (docs 32217), at no extra cost. `vendorProposals` (docs 9533) is not used.
+- Jobs the account already applied to are skipped using the search result's `applied` field (docs 32217), at no extra cost. `vendorProposals` is only used by the locked read below.
 - A search result with no `id` or `ciphertext` is dropped.
 
 ### Schema-check lock

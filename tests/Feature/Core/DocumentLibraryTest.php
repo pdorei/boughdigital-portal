@@ -147,13 +147,13 @@ class DocumentLibraryTest extends TestCase
         $foreign = $this->uploadAs($this->member($other), $foreignClient, 'agency-two');
 
         $this->actingAs($writer);
-        $this->getJson("/bough/api/documents/{$document->id}")->assertForbidden();
-        $this->get("/bough/api/documents/{$document->id}/download")->assertForbidden();
+        $this->getJson("/bough/api/documents/{$document->id}")->assertNoAccess();
+        $this->get("/bough/api/documents/{$document->id}/download")->assertNoAccess();
         $this->getJson('/bough/api/documents')->assertOk()->assertJsonPath('meta.total', 0);
 
         $this->grantClientAccess($writer, $client);
         $this->get("/bough/api/documents/{$document->id}/download")->assertOk();
-        $this->deleteJson("/bough/api/documents/{$document->id}")->assertForbidden();
+        $this->deleteJson("/bough/api/documents/{$document->id}")->assertNoAccess();
 
         $this->actingAs($admin);
         $this->getJson("/bough/api/documents/{$foreign->id}")->assertNotFound();

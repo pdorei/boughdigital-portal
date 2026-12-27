@@ -5,25 +5,51 @@ import PageHeader from '@/components/layout/PageHeader';
 import Button from '@/components/ui/Button';
 import Card from '@/components/ui/Card';
 import DetailList from '@/components/ui/DetailList';
+import Tabs, { TabPanel } from '@/components/ui/Tabs';
 import Toast from '@/components/ui/Toast';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useUrlTab } from '@/hooks/useUrlTab';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import ContentTypes from '@/pages/settings/ContentTypes';
+import MessageSettings from '@/pages/settings/MessageSettings';
+import McpTokens from '@/pages/settings/McpTokens';
+import { DefaultFigures, PromptTexts, RoleOverview, Services } from '@/pages/settings/PlatformInfo';
+
+const ADMIN_TABS = { Messages: MessageSettings, Services, 'Roles overview': RoleOverview, Defaults: DefaultFigures, Prompts: PromptTexts };
 
 export default function SettingsIndex({ base }) {
+    const { workspaceName } = useWorkspace();
+    const { can } = usePermissions();
+    const tabs = ['General', 'Content types', 'Claude access', ...(can('settings.update') ? Object.keys(ADMIN_TABS) : [])];
+    const [tab, setTab] = useUrlTab(tabs);
+    const Info = ADMIN_TABS[tab];
+
+    return (
+        <div className="page-stack">
+            <PageHeader eyebrow={workspaceName || 'Workspace'} title="Settings" description="How this workspace works. Members can choose their own time zone and date formats in their profile." />
+            <Card><Tabs tabs={tabs} activeTab={tab} onChange={setTab} label="Settings sections" /></Card>
+            <TabPanel tab={tab}>
+                {tab === 'General' ? <DateAndTime base={base} /> : null}
+                {tab === 'Content types' ? <ContentTypes /> : null}
+                {tab === 'Claude access' ? <Card title="Claude access" padded><McpTokens /></Card> : null}
+                {Info ? <Card title={tab} padded><Info /></Card> : null}
+            </TabPanel>
+        </div>
+    );
+}
+
+function DateAndTime({ base }) {
     const { csrf, errors, old, status } = useAuth();
     const { can } = usePermissions();
     const {
         datePreferenceOptions,
         workspaceBusinessDatePreferences,
         workspaceDatePreferences,
-        workspaceName,
     } = useWorkspace();
     const canManageWorkspace = can('settings.update');
 
     return (
-        <div className="page-stack">
-            <PageHeader eyebrow={workspaceName || 'Workspace'} title="Settings" description="Workspace defaults for time zone and date formats. Members can override them for themselves in their profile." />
             <div className="profile-grid">
                 <Card title="Date & Time" padded>
                     <Toast message={status} />
@@ -75,6 +101,5 @@ export default function SettingsIndex({ base }) {
                     ]} />
                 </Card>
             </div>
-        </div>
     );
 }

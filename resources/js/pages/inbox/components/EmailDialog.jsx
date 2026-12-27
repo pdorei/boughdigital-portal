@@ -1,0 +1,87 @@
+import React from 'react';
+import { Check, Send } from 'lucide-react';
+import { actOnEmail, editEmail } from '@/api/inbox';
+import FormModal from '@/components/forms/FormModal';
+import Badge from '@/components/ui/Badge';
+import Button from '@/components/ui/Button';
+import FileLinks from '@/components/ui/FileLinks';
+import Modal from '@/components/ui/Modal';
+import { useWorkspace } from '@/hooks/useWorkspace';
+
+const isWhatsApp = (email) => email?.channel === 'whatsapp';
+
+export const DELIVERY = { simulated: 'Simulated, not sent', whatsapp_partly: 'The text was sent, but not every file. Check WhatsApp.' };
+
+/** The fields of an email to a client. The attachments it already has can be unticked. */
+export const emailFields = (email = {}) => [
+    ...(isWhatsApp(email) ? [] : [{ name: 'to', label: 'To', type: 'email', value: email.to, required: true }, { name: 'subject', label: 'Subject', value: email.subject, required: true }]),
+    { name: 'body', label: isWhatsApp(email) ? 'WhatsApp message' : 'Email', type: 'textarea', rows: 10, value: email.body },
+    ...(email.attachments || []).map((file) => ({ name: `keep_${file.id}`, label: `Attach ${file.name}`, type: 'checkbox', value: true })),
+    { name: 'files', label: email.attachments?.length ? 'Add files' : 'Attach files (optional)', type: 'files', audio: isWhatsApp(email), hint: 'Saved in the documents of this client. Up to 10 files of 20 MB.' },
+];
+
+/** Reads, approves, edits or holds one email. `run`, `busy` and `notify` come from useAction of the page. */
+export default function EmailDialog({ modal, setModal, busy, run, notify, onSaved }) {
+    const { workspaceSlug } = useWorkspace();
+    const { email, type } = modal;
+    const close = () => setModal(null);
+
+    async function act(action, message, data = {}) {
+        const response = await run(() => actOnEmail(workspaceSlug, email.id, action, data), message);
+        if (response) {
+            onSaved(response.data);
+            setModal((current) => (current?.email ? { ...current, email: response.data } : current));
+        }
+    }
+
+    if (type === 'edit') {
+        return (
+            <FormModal title={isWhatsApp(email) ? 'Edit WhatsApp message' : 'Edit email'} description="A change cancels an earlier approval." wide fields={emailFields(email)} onClose={close} onSubmit={async (values) => {
+                const kept = email.attachments.filter((file) => values[`keep_${file.id}`]).map((file) => file.id);
+                const data = Object.fromEntries(Object.entries(values).filter(([name]) => !name.startsWith('keep_')));
+                const response = await editEmail(workspaceSlug, email.id, { ...data, document_ids: kept, no_documents: kept.length === 0 });
+                close();
+                notify('Saved. It needs approval.');
+                onSaved(response.data);
+            }} />
+        );
+    }
+    if (type === 'hold') {
+        return (
+            <FormModal title="Hold this email?" description="It stays in the outbox and cannot be sent until it is approved again." fields={[{ name: 'reason', label: 'Reason (optional)' }]} submitLabel="Hold" onClose={close} onSubmit={async (values) => {
+                const response = await actOnEmail(workspaceSlug, email.id, 'hold', values);
+                close();
+                notify('Email held.');
+                onSaved(response.data);
+            }} />
+        );
+    }
+
+    // What was on the screen is what gets approved. The server refuses when the text changed since.
+    const seen = { content_hash: email.content_hash };
+
+    return (
+        <Modal
+            title={email.subject}
+            description={`${isWhatsApp(email) ? 'WhatsApp to' : 'To'} ${email.to}, for ${email.client.name}. Written by ${email.created_by}.`}
+            wide
+            busy={busy}
+            onClose={close}
+            footer={(
+                <>
+                    {email.can.approve ? <Button icon={Check} variant={email.can.approve_send ? 'secondary' : 'accent'} disabled={busy} onClick={() => act('approve', 'Approved. It can now be sent.', seen)}>Approve only</Button> : null}
+                    {email.can.approve_send ? <Button icon={Send} variant="accent" loading={busy} onClick={() => act('approve', (response) => (response.data.delivery === 'simulated' ? 'Approved. Sending is simulated here, so nothing left the portal.' : 'Approved and sent.'), { ...seen, send: true })}>Approve and send</Button> : null}
+                    {email.can.send ? <Button icon={Send} loading={busy} onClick={() => act('send', (response) => (response.data.delivery === 'simulated' ? 'Sending is simulated here, so nothing left the portal.' : 'Sent.'))}>Send now</Button> : null}
+                </>
+            )}
+        >
+            <div className="form-stack">
+                <div className="inline-actions"><Badge status={email.status}>{email.status_label}</Badge></div>
+                {email.status === 'sent' && DELIVERY[email.delivery] ? <p className="notice notice-warning">{DELIVERY[email.delivery]}</p> : null}
+                <p className="notice preserve-lines">{email.body}</p>
+                <FileLinks files={email.attachments} />
+                {!email.approval && email.status !== 'sent' && !email.can.approve ? <p className="muted text-sm">{email.team_leader ? `Only ${email.team_leader} can approve this email.` : `${email.team_leader_problem} An Admin has to choose one on the client. Only they can approve its emails.`}</p> : null}
+            </div>
+        </Modal>
+    );
+}

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Briefcase, KeyRound, PlugZap, Save, ShieldCheck, Sparkles, Unplug } from 'lucide-react';
+import { Activity, Briefcase, HardDrive, History, KeyRound, Mail, MailCheck, MapPin, MessageCircle, MessageSquare, PlugZap, ReceiptText, Save, SearchCheck, ShieldCheck, Sparkles, Unplug } from 'lucide-react';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import CollapsibleCard from '@/components/ui/CollapsibleCard';
@@ -11,9 +11,12 @@ import DisplayField from '@/components/forms/DisplayField';
 import Input from '@/components/forms/Input';
 import PasswordInput from '@/components/forms/PasswordInput';
 import Select from '@/components/forms/Select';
-import { checkUpworkSchema, disconnectConnection, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection, updateUpworkApp } from '@/api/platformSettings';
+import { checkUpworkSchema, disconnectConnection, getConnectionHistory, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection, updateUpworkApp } from '@/api/platformSettings';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { formatNumber } from '@/utils/formatNumber';
+import ConnectionHistory from '@/components/ConnectionHistory';
+import ConnectionHealth, { connectionStatus } from '@/pages/admin/connections/components/ConnectionHealth';
+import ServiceCard from '@/pages/admin/connections/components/ServiceCard';
 
 function money(value) {
     return `$${Number(value || 0).toFixed(2)}`;
@@ -26,7 +29,7 @@ function upworkStatusLabel(connection) {
     return 'Not connected';
 }
 
-const SCHEMA_GROUP_LABELS = { discovery: 'Job search and details', apply: 'Sending proposals' };
+const SCHEMA_GROUP_LABELS = { discovery: 'Job search and details', apply: 'Sending proposals', messages: 'Message rooms', outcomes: 'Results of sent proposals', contracts: 'Contract status' };
 
 function UpworkAppForm({ connection, onSaved, onError }) {
     const [form, setForm] = useState({ client_id: '', client_secret: '' });
@@ -119,6 +122,7 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
     const { formatDateTime } = useDateFormatter();
     const fixtures = connection.driver === 'fake';
     const [busy, setBusy] = useState(null);
+    const [history, setHistory] = useState(false);
     const statusLabel = upworkStatusLabel(connection);
 
     async function run(name, action) {
@@ -155,7 +159,7 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
                     <div className="notice notice-warning">Save the Upwork API key below before connecting.</div>
                 ) : null}
                 {connection.needs_reconnect ? (
-                    <div className="notice notice-error" role="alert">Upwork rejected the connection. Reconnect Upwork to resume automatic runs.</div>
+                    <div className="notice notice-error" role="alert">Upwork rejected the connection. Reconnect Upwork to search and send again.</div>
                 ) : null}
                 {connection.rate_limited_until && new Date(connection.rate_limited_until) > new Date() ? (
                     <div className="notice notice-warning">Upwork rate-limited the account. No calls are made until {formatDateTime(connection.rate_limited_until)}.</div>
@@ -181,15 +185,18 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
                     {connection.connected && !fixtures ? (
                         <Button icon={ShieldCheck} variant="secondary" onClick={() => run('schema', checkUpworkSchema)} disabled={busy !== null}>{busy === 'schema' ? 'Checking...' : 'Check schema'}</Button>
                     ) : null}
+                    <Button icon={History} variant="secondary" onClick={() => setHistory(true)}>History</Button>
                     {connection.connected ? <Button icon={Unplug} variant="danger" onClick={onDisconnect} disabled={busy !== null}>Disconnect</Button> : null}
                 </div>
+                {history ? <ConnectionHistory title="Upwork" load={() => getConnectionHistory('upwork')} onClose={() => setHistory(false)} /> : null}
                 {!fixtures ? <UpworkAppForm connection={connection} onSaved={(data, message) => onResult(data, message, true)} onError={() => onOpenChange(true)} /> : null}
             </div>
         </CollapsibleCard>
     );
 }
 
-function ClaudeCard({ connection, open, onOpenChange, onSaved, onDisconnect }) {
+function ClaudeCard({ connection, open, onOpenChange, onSaved, onResult, onDisconnect }) {
+    const [status, statusLabel] = connectionStatus(connection);
     const [form, setForm] = useState({
         api_key: '',
         model: connection.model,
@@ -231,12 +238,13 @@ function ClaudeCard({ connection, open, onOpenChange, onSaved, onDisconnect }) {
             icon={Sparkles}
             title="Claude (Anthropic)"
             description="Scores job fit and drafts cover letters. The key is stored encrypted and is never shown again."
-            status={<Badge status={connection.credential_configured ? 'connected' : 'disconnected'}>{connection.credential_configured ? 'Configured ✓' : 'Not configured'}</Badge>}
+            status={<Badge status={status}>{statusLabel}</Badge>}
             open={open}
             onOpenChange={onOpenChange}
         >
             <form className="form-stack" onSubmit={save}>
                 {error ? <div className="notice notice-error" role="alert">{error}</div> : null}
+                <ConnectionHealth connection={connection} usable={connection.credential_configured} onResult={onResult} />
                 <PasswordInput
                     name="api_key"
                     label="API key"
@@ -263,6 +271,22 @@ function ClaudeCard({ connection, open, onOpenChange, onSaved, onDisconnect }) {
     );
 }
 
+const SERVICES = {
+    google: { icon: MailCheck, description: 'One account for email, documents, tracker sheets, Analytics, Search Console and reviews.', disconnect: 'Mail is no longer read, and figures, sheets and documents stop until Google is connected again. Everything saved in the portal stays.' },
+    xero: { icon: ReceiptText, description: 'Issued invoices and approved writer invoices go to Xero as drafts. Payments are read back.', disconnect: 'Invoices already in Xero stay there. Payments are no longer read.' },
+    whatsapp: { icon: MessageCircle, description: 'Client messages arrive in the inbox. Replies need the Team Leader’s approval.', disconnect: 'The saved keys are removed and new WhatsApp messages no longer arrive in the inbox.' },
+    google_places: { icon: MapPin, description: 'Lets the lead finder search for real businesses. Google charges for each search.', disconnect: 'The saved key is removed and the lead finder only has a dry run.' },
+    semrush: { icon: SearchCheck, description: 'Keyword positions, competitors, keyword gaps and figures for leads. Every answer costs API units.', disconnect: 'The saved key is removed. Without a key in the server settings, positions and competitor figures are no longer read. Figures already read stay.' },
+    slack: { icon: MessageSquare, description: 'Copies of notifications for staff who ask for them. Slack has no harmless test: the next copy shows whether it works.', disconnect: 'The saved address is removed and copies are no longer posted, unless one is in the server settings.' },
+    mail: { icon: Mail, description: 'The server that sends approved emails. It is set up in the server settings. The test signs in and sends nothing.' },
+    storage: { icon: HardDrive, description: 'Where client files are kept. It is set up under Settings. The test writes one small file and removes it.' },
+};
+
+const BUILT_IN = {
+    upwork: { title: 'Disconnect Upwork?', description: 'Stored tokens are deleted and nothing is read or sent until Upwork is connected again. Jobs and proposals are kept.', confirmLabel: 'Disconnect' },
+    anthropic: { title: 'Remove the Claude API key?', description: 'Fit checks and drafts stop until a new key is saved. Usage history is kept.', confirmLabel: 'Remove key' },
+};
+
 export default function ConnectionsSettings() {
     const [connections, setConnections] = useState(null);
     const [error, setError] = useState(null);
@@ -287,6 +311,12 @@ export default function ConnectionsSettings() {
     useEffect(() => {
         load();
     }, [load]);
+
+    function show(data, resultMessage, ok) {
+        if (data) setConnections(data);
+        setError(ok ? null : resultMessage);
+        setMessage(ok ? resultMessage : null);
+    }
 
     async function disconnect() {
         setBusy(true);
@@ -314,16 +344,7 @@ export default function ConnectionsSettings() {
                     connection={connections.upwork}
                     {...cardState('upwork')}
                     onDisconnect={() => setConfirm('upwork')}
-                    onResult={(data, resultMessage, ok) => {
-                        if (data) setConnections(data);
-                        if (ok) {
-                            setError(null);
-                            setMessage(resultMessage);
-                        } else {
-                            setMessage(null);
-                            setError(resultMessage);
-                        }
-                    }}
+                    onResult={show}
                 />
                 <ClaudeCard
                     key={connections.anthropic.credential_configured ? 'configured' : 'empty'}
@@ -333,16 +354,29 @@ export default function ConnectionsSettings() {
                         setConnections(data);
                         setMessage(savedMessage);
                     }}
+                    onResult={show}
                     onDisconnect={() => setConfirm('anthropic')}
                 />
+                {Object.entries(SERVICES).map(([name, service]) => (
+                    <ServiceCard
+                        // Clears typed secrets after they were saved.
+                        key={`${name}:${JSON.stringify(connections[name].fields)}:${connections[name].status}`}
+                        connection={connections[name]}
+                        icon={service.icon}
+                        description={service.description}
+                        {...cardState(name)}
+                        onSaved={(data, savedMessage) => {
+                            setConnections(data);
+                            setMessage(savedMessage);
+                        }}
+                        onResult={show}
+                        onDisconnect={() => setConfirm(name)}
+                    />
+                ))}
             </div>
             {confirm ? (
                 <ConfirmDialog
-                    title={confirm === 'upwork' ? 'Disconnect Upwork?' : 'Remove the Claude API key?'}
-                    description={confirm === 'upwork'
-                        ? 'Stored tokens are deleted and automatic runs stop until Upwork is connected again. Jobs and proposals are kept.'
-                        : 'Fit checks and drafts stop until a new key is saved. Usage history is kept.'}
-                    confirmLabel={confirm === 'upwork' ? 'Disconnect' : 'Remove key'}
+                    {...(BUILT_IN[confirm] || { title: `Disconnect ${connections[confirm].label}?`, description: SERVICES[confirm].disconnect, confirmLabel: 'Disconnect' })}
                     loading={busy}
                     onCancel={() => setConfirm(null)}
                     onConfirm={disconnect}

@@ -1,0 +1,52 @@
+import { jsonBody, queryString, workspaceRequest } from '@/api/client';
+
+const piece = (id, path = '') => `/delivery/articles/${id}${path}`;
+
+export const getActionPlan = (slug, params) => workspaceRequest(slug, `/delivery/plan${queryString(params)}`);
+export const getUploads = (slug) => workspaceRequest(slug, '/delivery/uploads');
+export const getAssignments = (slug) => workspaceRequest(slug, '/delivery/mine');
+export const getPieces = (slug, params) => workspaceRequest(slug, `/delivery/pieces${queryString(params)}`);
+export const getLibrary = (slug, params) => workspaceRequest(slug, `/delivery/library${queryString(params)}`);
+export const setProposalExample = (slug, id, proposalId, use) => workspaceRequest(slug, `/delivery/library/${id}/proposals/${proposalId}`, jsonBody('PUT', { use }));
+export const getWeakPieces = (slug) => workspaceRequest(slug, '/delivery/weak-pieces');
+export const checkPiece = (slug, id, points) => workspaceRequest(slug, piece(id, '/checklist'), jsonBody('POST', { points }));
+export const insertTemplate = (slug, id) => workspaceRequest(slug, piece(id, '/template'), jsonBody('POST', {}));
+export const generatePosts = (slug, id, url, replace = false) => workspaceRequest(slug, piece(id, '/posts'), jsonBody('POST', { url, replace }));
+export const planPosts = (slug, id, dates) => workspaceRequest(slug, piece(id, '/posts/dates'), jsonBody('PUT', { dates }));
+export const getTeamOverview = (slug) => workspaceRequest(slug, '/delivery/team');
+export const getContentTypes = (slug) => workspaceRequest(slug, '/delivery/content-types');
+export const saveContentType = (slug, data, key = null) => workspaceRequest(slug, `/delivery/content-types${key ? `/${key}` : ''}`, jsonBody(key ? 'PUT' : 'POST', data));
+export const pieceWordUrl = (slug, id) => `/${slug}/api${piece(id, '/word')}`;
+export const getPiece = (slug, id) => workspaceRequest(slug, piece(id));
+export const savePiece = (slug, id, data) => workspaceRequest(slug, piece(id), jsonBody('PUT', data));
+export const getCollaborationTicket = (slug, id) => workspaceRequest(slug, piece(id, '/ticket'), jsonBody('POST', {}));
+export const startPiece = (slug, id, data = {}) => workspaceRequest(slug, piece(id, '/start'), jsonBody('POST', data));
+export const startCalendarEntry = (slug, clientId, entryId) => workspaceRequest(slug, `/delivery/clients/${clientId}/entries/${entryId}/start`, jsonBody('POST', {}));
+export const getCalendarClient = (slug, clientId) => workspaceRequest(slug, `/delivery/clients/${clientId}/calendar`);
+export const getCalendarResearch = (slug, clientId) => workspaceRequest(slug, `/delivery/clients/${clientId}/research`);
+export const planCalendar = (slug, clientId, apply) => workspaceRequest(slug, `/delivery/clients/${clientId}/calendar`, jsonBody('POST', { apply }));
+export const planKeywords = (slug, clientId, ids) => workspaceRequest(slug, `/delivery/clients/${clientId}/calendar/keywords`, jsonBody('POST', { keyword_ids: ids }));
+export const saveBrief = (slug, id, data) => workspaceRequest(slug, piece(id, '/brief'), jsonBody('PATCH', data));
+export const assignWriter = (slug, id, writerId) => workspaceRequest(slug, piece(id, '/assign'), jsonBody('POST', { writer_id: writerId }));
+export const matchWriters = (slug, id) => workspaceRequest(slug, piece(id, '/match'));
+/** kind: brief or draft. */
+export const createGoogleDoc = (slug, id, kind) => workspaceRequest(slug, piece(id, `/google-doc/${kind}`), jsonBody('POST', {}));
+export const createWordPressDraft = (slug, id) => workspaceRequest(slug, piece(id, '/wordpress'), jsonBody('POST', {}));
+export const movePiece = (slug, id, action, data = {}) => workspaceRequest(slug, piece(id, `/actions/${action}`), jsonBody('POST', data));
+export const scorePiece = (slug, id, data) => workspaceRequest(slug, piece(id, '/score'), jsonBody('POST', data));
+export const commentOnPiece = (slug, id, data) => workspaceRequest(slug, piece(id, '/comments'), jsonBody('POST', data));
+export const resolveComment = (slug, id, commentId) => workspaceRequest(slug, piece(id, `/comments/${commentId}/resolve`), jsonBody('POST', {}));
+export const restoreVersion = (slug, id, versionId) => workspaceRequest(slug, piece(id, `/versions/${versionId}/restore`), jsonBody('POST', {}));
+export const getWorklist = (slug) => workspaceRequest(slug, '/delivery/worklist');
+export const selfCheckPiece = (slug, id) => workspaceRequest(slug, piece(id, '/self-check'), jsonBody('POST', {}));
+/** Claude writes in the background. kind: brief or draft. Follow the answer with useGeneration. */
+export const generateForPiece = (slug, id, kind, replace = false) => workspaceRequest(slug, piece(id, `/generate/${kind}`), jsonBody('POST', { replace }));
+export const generateEntryBrief = (slug, clientId, entryId, replace = false) => workspaceRequest(slug, `/delivery/clients/${clientId}/entries/${entryId}/brief`, jsonBody('POST', { replace }));
+export const getGeneration = (slug, id) => workspaceRequest(slug, `/delivery/generations/${id}`);
+export const getProposedPlan = (slug, clientId) => workspaceRequest(slug, `/delivery/clients/${clientId}/plan`);
+export const requestPlan = (slug, clientId, data) => workspaceRequest(slug, `/delivery/clients/${clientId}/plan`, jsonBody('POST', data));
+export const acceptPlan = (slug, clientId, data) => workspaceRequest(slug, `/delivery/clients/${clientId}/plan/accept`, jsonBody('POST', data));
+export const requestAiScore = (slug, id) => workspaceRequest(slug, piece(id, '/ai-score'), jsonBody('POST', {}));
+export const restoreBrief = (slug, id, versionId) => workspaceRequest(slug, piece(id, `/brief-versions/${versionId}/restore`), jsonBody('POST', {}));
+export const askClientForInput = (slug, id, questions) => workspaceRequest(slug, piece(id, '/ask-client'), jsonBody('POST', { questions }));
+export const deliverPiece = (slug, id, method) => workspaceRequest(slug, piece(id, '/deliver'), jsonBody('POST', { method }));

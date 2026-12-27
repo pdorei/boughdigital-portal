@@ -115,7 +115,7 @@ class UpworkSecurityTest extends TestCase
         foreach ($this->routes() as $route) {
             [$method, $uri, $data] = [...$route, []];
             $response = str_starts_with($method, 'get') ? $this->actingAs($admin)->{$method}($uri) : $this->actingAs($admin)->{$method}($uri, $data);
-            $response->assertForbidden();
+            $response->assertNoAccess();
         }
 
         $this->assertSame(UpworkJobStatus::Review, $this->job->refresh()->status);

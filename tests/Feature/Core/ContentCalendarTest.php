@@ -74,7 +74,7 @@ class ContentCalendarTest extends TestCase
         $this->actingAs($this->member($workspace));
 
         $this->postJson($this->url($client), [])->assertUnprocessable()->assertJsonValidationErrors('title');
-        $this->postJson($this->url($client), ['title' => 'x', 'status' => 'done', 'content_type' => 'podcast', 'search_intent' => 'curious', 'publish_date' => '28/09/2026'])
+        $this->postJson($this->url($client), ['title' => 'x', 'status' => 'done', 'content_type' => 'billboard', 'search_intent' => 'curious', 'publish_date' => '28/09/2026'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['status', 'content_type', 'search_intent', 'publish_date']);
 
@@ -96,19 +96,19 @@ class ContentCalendarTest extends TestCase
         $client = $this->client($workspace);
         $entry = $this->entry($client);
 
-        $this->actingAs($this->member($workspace, UserRole::Employee))->getJson($this->url($client))->assertForbidden();
+        $this->actingAs($this->member($workspace, UserRole::Employee))->getJson($this->url($client))->assertNoAccess();
 
         $writer = $this->member($workspace, UserRole::Writer);
         $this->grantClientAccess($writer, $client);
         $this->actingAs($writer)->getJson($this->url($client))->assertOk()->assertJsonPath('meta.can_create', false);
         $this->getJson($this->url($client, $entry->id))->assertOk();
-        $this->postJson($this->url($client), ['title' => 'Idea'])->assertForbidden();
-        $this->patchJson($this->url($client, $entry->id), ['status' => 'writing'])->assertForbidden();
+        $this->postJson($this->url($client), ['title' => 'Idea'])->assertNoAccess();
+        $this->patchJson($this->url($client, $entry->id), ['status' => 'writing'])->assertNoAccess();
 
         $leader = $this->member($workspace, UserRole::TeamLeader);
         $this->grantClientAccess($leader, $client);
         $this->actingAs($leader)->patchJson($this->url($client, $entry->id), ['status' => 'writing'])->assertOk();
-        $this->deleteJson($this->url($client, $entry->id))->assertForbidden();
+        $this->deleteJson($this->url($client, $entry->id))->assertNoAccess();
     }
 
     public function test_calendar_entries_are_isolated_between_workspaces_and_clients(): void

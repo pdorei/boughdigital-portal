@@ -24,7 +24,17 @@ class UpworkOverviewService
         private UpworkProposalService $proposals,
         private ClaudeClient $claude,
         private UpworkApiBudget $budget,
+        private UpworkCapabilities $capabilities,
     ) {}
+
+    /** Sidebar counts. @return array{review: int, proposals: int} */
+    public function badges(): array
+    {
+        return [
+            'review' => UpworkJob::query()->where('status', UpworkJobStatus::Review)->count(),
+            'proposals' => UpworkProposal::query()->whereIn('status', UpworkProposalStatus::open())->count(),
+        ];
+    }
 
     /**
      * @return array<string, mixed>
@@ -51,7 +61,7 @@ class UpworkOverviewService
                 'connects_used_today' => $this->proposals->connectsUsedToday(),
             ],
             'automation' => [
-                // Automatic checking is not available yet (config upwork.automatic_checking).
+                // Off unless the server setting allows it (config upwork.automatic_checking).
                 'enabled' => (bool) config('upwork.automatic_checking', false) && (bool) $settings['automation_enabled'],
                 'automatic_available' => (bool) config('upwork.automatic_checking', false),
                 'enabled_categories' => UpworkCategory::query()->enabled()->count(),
@@ -68,6 +78,7 @@ class UpworkOverviewService
                     ? $lastRun->started_at->copy()->addMinutes($interval)->toISOString()
                     : null,
             ],
+            'connection' => $this->capabilities->summary(),
             'last_run' => $lastRun ? $this->run($lastRun) : null,
             'recent_runs' => UpworkRun::query()->with('category:id,name')->latest('started_at')->limit(15)->get()->map(fn (UpworkRun $run) => $this->run($run))->all(),
         ];

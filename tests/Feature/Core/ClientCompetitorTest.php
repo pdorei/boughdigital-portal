@@ -193,7 +193,7 @@ class ClientCompetitorTest extends TestCase
         $payload = ['competitor_name' => 'New rival', 'competitor_domain' => 'new-rival.com', 'tier' => 'primary'];
 
         $outsider = $this->member($workspace, UserRole::Writer);
-        $this->actingAs($outsider)->getJson($this->url($client))->assertForbidden();
+        $this->actingAs($outsider)->getJson($this->url($client))->assertNoAccess();
 
         $writer = $this->member($workspace, UserRole::Writer);
         $this->grantClientAccess($writer, $client);
@@ -202,15 +202,15 @@ class ClientCompetitorTest extends TestCase
             ->assertJsonPath('meta.can_create', false)
             ->assertJsonPath('data.0.can.update', false)
             ->assertJsonPath('data.0.can.delete', false);
-        $this->postJson($this->url($client), $payload)->assertForbidden();
-        $this->patchJson($this->url($client, $competitor->id), ['tier' => 'secondary'])->assertForbidden();
-        $this->deleteJson($this->url($client, $competitor->id))->assertForbidden();
+        $this->postJson($this->url($client), $payload)->assertNoAccess();
+        $this->patchJson($this->url($client, $competitor->id), ['tier' => 'secondary'])->assertNoAccess();
+        $this->deleteJson($this->url($client, $competitor->id))->assertNoAccess();
 
         $leader = $this->member($workspace, UserRole::TeamLeader);
         $this->grantClientAccess($leader, $client);
         $this->actingAs($leader)->postJson($this->url($client), $payload)->assertCreated();
         $this->patchJson($this->url($client, $competitor->id), ['tier' => 'secondary'])->assertOk();
-        $this->deleteJson($this->url($client, $competitor->id))->assertForbidden();
+        $this->deleteJson($this->url($client, $competitor->id))->assertNoAccess();
 
         $this->assertDatabaseHas('client_competitors', ['id' => $competitor->id]);
     }

@@ -1,13 +1,15 @@
 import React from 'react';
-import { WORKSPACE_NAV_ITEMS } from '@/constants/routes';
+import { workspaceNav } from '@/constants/routes';
+import { useAuth } from '@/hooks/useAuth';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import AppLayout from '@/layouts/AppLayout';
 
 export default function WorkspaceLayout({ title, children }) {
+    const { user } = useAuth();
     const { workspace, workspaceSlug } = useWorkspace();
 
     return (
-        <AppLayout nav={WORKSPACE_NAV_ITEMS} base={`/${workspaceSlug}`} workspace={workspace} section="workspace" title={title}>
+        <AppLayout nav={workspaceNav(user?.role)} base={`/${workspaceSlug}`} workspace={workspace} section="workspace" title={title}>
             {children}
         </AppLayout>
     );

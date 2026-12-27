@@ -53,6 +53,19 @@ class TaskManagementTest extends TestCase
         }
     }
 
+    public function test_a_person_is_told_about_a_task_from_someone_else_only(): void
+    {
+        $workspace = $this->workspace();
+        $admin = $this->member($workspace);
+        $writer = $this->member($workspace, UserRole::Writer);
+        $told = fn () => DB::table('user_notifications')->where('event', 'task.assigned')->pluck('user_id')->all();
+        $id = $this->actingAs($admin)->postJson('/bough/api/tasks', ['title' => 'Mine', 'assigned_to' => $admin->id])->assertCreated()->json('data.id');
+        $this->assertSame([], $told());
+        $this->patchJson("/bough/api/tasks/$id", ['assigned_to' => $writer->id])->assertOk();
+        $this->patchJson("/bough/api/tasks/$id", ['title' => 'Yours'])->assertOk();
+        $this->assertSame([$writer->id], $told());
+    }
+
     public function test_tasks_cannot_point_at_users_or_clients_from_another_workspace(): void
     {
         $workspace = $this->workspace();
@@ -98,11 +111,11 @@ class TaskManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'completed');
 
-        $this->patchJson("/bough/api/tasks/{$task->id}", ['title' => 'Renamed'])->assertForbidden();
-        $this->deleteJson("/bough/api/tasks/{$task->id}")->assertForbidden();
-        $this->postJson('/bough/api/tasks', ['title' => 'New'])->assertForbidden();
-        $this->getJson("/bough/api/tasks/{$someoneElses->id}")->assertForbidden();
-        $this->patchJson("/bough/api/tasks/{$someoneElses->id}/status", ['status' => 'completed'])->assertForbidden();
+        $this->patchJson("/bough/api/tasks/{$task->id}", ['title' => 'Renamed'])->assertNoAccess();
+        $this->deleteJson("/bough/api/tasks/{$task->id}")->assertNoAccess();
+        $this->postJson('/bough/api/tasks', ['title' => 'New'])->assertNoAccess();
+        $this->getJson("/bough/api/tasks/{$someoneElses->id}")->assertNoAccess();
+        $this->patchJson("/bough/api/tasks/{$someoneElses->id}/status", ['status' => 'completed'])->assertNoAccess();
 
         $this->getJson('/bough/api/tasks')->assertOk()->assertJsonPath('meta.total', 1);
         $this->assertSame(TaskStatus::Completed, $task->refresh()->status);

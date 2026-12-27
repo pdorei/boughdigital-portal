@@ -228,7 +228,7 @@ class UpworkSafeguardsTest extends TestCase
     public function test_the_scheduler_drains_the_database_queue(): void
     {
         $this->artisan('schedule:list')
-            ->expectsOutputToContain('queue:work --queue=upwork,default --stop-when-empty --max-time=50 --tries=1')
+            ->expectsOutputToContain('queue:work --queue=default,outreach,ai,reports,connectors,upwork --stop-when-empty --max-time=50 --tries=1')
             ->assertSuccessful();
     }
 }

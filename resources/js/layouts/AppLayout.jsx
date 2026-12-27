@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Sidebar from '@/components/layout/Sidebar';
 import Topbar from '@/components/layout/Topbar';
+import TwoFactorReminder from '@/components/layout/TwoFactorReminder';
 import Toast from '@/components/ui/Toast';
 import { useMountTransition } from '@/hooks/useMountTransition';
 import { useOverlay } from '@/hooks/useOverlay';
@@ -53,6 +54,7 @@ export default function AppLayout({ nav, base, workspace, section, title, childr
                 <Topbar title={title} workspace={workspace} section={section} base={base} onMenu={() => setMobileOpen(true)} />
                 <main className="content-wrap">
                     <Toast message={flashMessage} stamp={flashMessage || ''} />
+                    <TwoFactorReminder />
                     {children}
                 </main>
             </div>

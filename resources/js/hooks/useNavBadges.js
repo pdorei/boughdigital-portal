@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
-import { getNavBadges } from '@/api/adminNav';
+import { getNavBadges, getWorkspaceNavBadges } from '@/api/adminNav';
+import { useLive } from '@/hooks/useLive';
 
 const REFRESH_EVENT = 'nav-badges:refresh';
 
 /**
- * Sidebar counts, fetched after the page renders so a failing count can never
+ * Sidebar counts of the platform, or of one workspace, fetched after the page renders so a failing count can never
  * break a page. Failures leave the badges empty. Null until the first load,
  * so the sidebar can tell a first load from a change.
  */
-export function useNavBadges(enabled) {
+export function useNavBadges(enabled, workspaceSlug = null) {
     const [badges, setBadges] = useState(null);
+    useLive(enabled && workspaceSlug ? 'me' : null, refreshNavBadges);
 
     useEffect(() => {
         if (!enabled) return undefined;
 
         let cancelled = false;
-        const load = () => getNavBadges()
+        const load = () => (workspaceSlug ? getWorkspaceNavBadges(workspaceSlug) : getNavBadges())
             .then((response) => { if (!cancelled) setBadges(response.data || {}); })
             .catch(() => { if (!cancelled) setBadges({}); });
 
@@ -26,7 +28,7 @@ export function useNavBadges(enabled) {
             cancelled = true;
             window.removeEventListener(REFRESH_EVENT, load);
         };
-    }, [enabled]);
+    }, [enabled, workspaceSlug]);
 
     return badges;
 }

@@ -1,0 +1,12 @@
+# Example for /etc/redis/portal.conf, read by adding "include /etc/redis/portal.conf" at the end of redis.conf.
+bind 127.0.0.1
+protected-mode yes
+port 6379
+# Put the password in here on the server only: openssl rand -hex 32
+# requirepass …
+maxmemory 512mb
+# Waiting jobs and locks may never be thrown away to make room.
+maxmemory-policy noeviction
+# Waiting jobs survive a restart; at most one second is lost.
+appendonly yes
+appendfsync everysec

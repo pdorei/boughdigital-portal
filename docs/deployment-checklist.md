@@ -2,7 +2,7 @@
 
 For the Portal 2027 release. Background is in [production-readiness.md](production-readiness.md). For a server with a shell, use the scripts in [deployment-strategy.md](deployment-strategy.md); they cover parts 1 to 3. Try every release on [staging](staging.md) first.
 
-> **A push to `main` goes live at once.** `.github/workflows/deploy.yml` uploads the code by FTP on every push. It does not upload `vendor/`, and this release needs new PHP packages. Work through part 1 before anything reaches `main`.
+> **A push to `main` goes live at once.** `.github/workflows/deploy.yml` uploads the code by FTP on every push. It installs and uploads the PHP packages too, see [deployment.md](deployment.md). Migrations are run by hand from **Admin → Database**. Work through parts 1 and 2 before anything reaches `main`.
 
 ## 1. Before the upload
 
@@ -10,9 +10,7 @@ For the Portal 2027 release. Background is in [production-readiness.md](producti
 - [ ] Back up the production database and files, and restore the backup once somewhere else to check it.
 - [ ] Write down who is Super Admin. There should be two.
 - [ ] Tell Admins and Super Admins that two-factor becomes required 7 days after the migration.
-- [ ] Switch off the FTP workflow in GitHub before anything is merged: [deployment-strategy.md](deployment-strategy.md).
-- [ ] Only if the FTP hosting stays: add `composer install --no-dev --optimize-autoloader` to the workflow and use `ftps`. FTP sends the password and the code unencrypted.
-- [ ] Run `composer install --no-dev --optimize-autoloader` and `npm ci && npm run build` from the same commit.
+- [ ] `PHP_VERSION` in the workflow is the PHP version of the server, 8.4.1 or later.
 - [ ] Tests, Pint and build pass.
 
 ## 2. Settings on the server
@@ -29,8 +27,7 @@ Start from [env.production.example](../deploy/env.production.example). `php arti
 
 ## 3. Upload and migrate
 
-- [ ] Upload code, `vendor/` and `public_html/build` together
-- [ ] Delete `bootstrap/cache/config.php`, `routes-v7.php`, `events.php`, `packages.php` and `services.php`
+- [ ] The workflow uploads packages, code and pages, and clears the old caches. Wait until it is green
 - [ ] Run the migrations from **Admin → Database**, or `php artisan migrate --force`. They only add, and cannot be rolled back.
 - [ ] Restart the workers, where there are any
 
@@ -60,7 +57,8 @@ Give each step a few days before the next.
 
 | Problem | Do this |
 |---|---|
-| Pages fail after the upload | Upload the previous code, `vendor/` and build. The new tables may stay. |
+| The page “being updated” stays | The upload stopped halfway. Run the failed job again in GitHub. To open the site by hand, delete `storage/framework/maintenance.php` and `storage/framework/down` |
+| Pages fail after the upload | Revert the merge on `main`, which uploads the previous code. If the packages are the cause, rename `vendor` to `vendor_new` and `vendor_old` to `vendor`, and delete `bootstrap/cache/packages.php` and `services.php`. The new tables may stay. |
 | Pages are empty after switching on row-level security | Put back the old database login and `DB_RLS=false` |
 | Nothing runs in the background | Check the cron line, then **Admin → Operations** |
 | Email must stop now | `PORTAL_OUTBOUND_MAIL=dry_run`, then clear the configuration cache |

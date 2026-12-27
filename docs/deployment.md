@@ -44,7 +44,14 @@ Production currently has file access only (FTP, no shell, no Redis, no supervise
   | `UPWORK_TIMEZONE` | e.g. `Australia/Sydney` | The day the 500-call Upwork budget resets. |
 
 - **Upwork API key**: enter the client ID and secret on **Admin → Connections** (stored encrypted). They are no longer read from `.env`; remove any `UPWORK_CLIENT_ID` / `UPWORK_CLIENT_SECRET` lines from server `.env` files after saving them on Connections.
-- **Migrations**: run from **/admin/database** after uploading files.
+- **Upload**: [deploy.yml](../.github/workflows/deploy.yml) does it on every push to `main`, with [ftp_packages.py](../deploy/ftp_packages.py) for the PHP packages:
+  1. It stops when the upload could touch `.env`, `storage` or uploaded files.
+  2. New packages are uploaded beside the current ones while the site keeps running. This is skipped when `composer.lock` did not change.
+  3. The maintenance page goes on, the packages change place by renaming, and the code is uploaded.
+  4. It checks that `.env` and `storage` are still there, and the maintenance page goes off. If a step fails, the page stays on.
+
+  The previous packages stay in `vendor_old`. Never take `storage`, `public_html` or `bootstrap` out of the repository or the upload: the upload tool deletes a folder that disappears, with everything in it.
+- **Migrations**: run from **/admin/database** after the upload is green. The page shows the database account. It has to own the tables; otherwise nothing is run and the page says which account does.
 - **After deploy**: Connections → Upwork → **Check schema**. Job search and sending stay locked until the live schema confirms the fields the portal uses.
 
 The Horizon/Redis setup above is the target for a host with a shell.

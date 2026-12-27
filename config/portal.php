@@ -9,6 +9,13 @@ return [
     */
     'outbound_mail' => env('PORTAL_OUTBOUND_MAIL', 'dry_run'),
 
+    /*
+    | Saving email addresses found on websites. Off, and it stays off until legal
+    | approval is confirmed. App\Services\Web\WebsiteReader is the only place that
+    | looks for one. Contact pages and addresses people enter or import are not affected.
+    */
+    'collect_website_emails' => (bool) env('PORTAL_COLLECT_WEBSITE_EMAILS', false),
+
     'sender' => [
         'name' => env('PORTAL_SENDER_NAME', 'Bough Digital'),
         // Commercial email must carry a postal address (Spam Act, CAN-SPAM).
@@ -131,6 +138,7 @@ return [
     'staging_overrides' => [
         'portal.outbound_mail' => 'dry_run',
         'portal.live_services' => false,
+        'portal.collect_website_emails' => false,
         'portal.slack.webhook' => null,
         'upwork.driver' => 'fake',
     ],

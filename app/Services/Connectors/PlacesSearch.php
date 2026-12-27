@@ -72,7 +72,7 @@ class PlacesSearch
                 continue;
             }
             $lead = Lead::query()->createOrFirst(['workspace_id' => $workspace->id, 'identity' => $identity], [
-                'company' => $this->name($site['title'], $identity), 'website' => $website, 'email' => $email, 'place_id' => $place['id'], 'sales_type_id' => $salesTypeId, 'status' => LeadStatus::Queued, 'industry' => mb_substr($query, 0, 120),
+                'company' => $this->name(WebsiteReader::withoutAddresses($site['title']), $identity), 'website' => $website, 'email' => $email, 'place_id' => $place['id'], 'sales_type_id' => $salesTypeId, 'status' => LeadStatus::Queued, 'industry' => mb_substr($query, 0, 120),
                 'organic_traffic' => $place['traffic'] ?? null, 'organic_keywords' => $place['keywords'] ?? null,
                 ...isset($place['traffic']) || isset($place['keywords']) ? ['semrush_at' => now(), 'semrush_fields' => ['organic_traffic', 'organic_keywords']] : [],
                 'owner_id' => $user->isSuperAdmin() ? null : $user->id, 'created_by' => $user->id, 'contact_form_url' => $form ? mb_substr($form, 0, 500) : null,

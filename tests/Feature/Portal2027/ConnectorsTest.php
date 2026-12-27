@@ -649,7 +649,7 @@ class ConnectorsTest extends TestCase
         $this->as('sales')->postJson($this->url('sales/finder'), $body)->assertOk()->assertJsonPath('data.queued', true);
 
         $found = Lead::query()->whereNotNull('place_id')->orderBy('id')->get();
-        $this->assertSame([['Harbour Plumbing', 'hello@harbour.example', 'p2'], ['bay.example', null, 'p6']], $found->map(fn ($lead) => [$lead->company, $lead->email, $lead->place_id])->all());
+        $this->assertSame([['Harbour Plumbing', null, 'p2'], ['bay.example', null, 'p6']], $found->map(fn ($lead) => [$lead->company, $lead->email, $lead->place_id])->all());
         $this->assertStringNotContainsString('Name from Google', $found->toJson());
         $this->assertSame(1, DB::table('user_notifications')->where('event', 'leads.found')->where('user_id', $this->people['sales']->id)->count());
         Http::assertSent(fn (Request $request) => ! str_contains($request->url(), 'places.googleapis') || ($request->hasHeader('X-Goog-Api-Key', 'places-key') && ! str_contains($request->url(), 'places-key')));

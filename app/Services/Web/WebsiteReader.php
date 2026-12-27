@@ -17,7 +17,15 @@ class WebsiteReader
     /** Pages that say what a business does, the most useful first. */
     private const TELLING = ['service', 'product', 'what-we-do', 'solution', 'pricing', 'price', 'about', 'blog', 'news', 'faq'];
 
+    private const ADDRESS = '/(?<![\w.+-])[a-z0-9][\w.+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24}(?![\w-])/i';
+
     public function __construct(private PublicPage $pages) {}
+
+    /** Text of a website that is kept or passed on for sales never carries an email address. */
+    public static function withoutAddresses(string $text): string
+    {
+        return preg_replace(self::ADDRESS, '', $text) ?? '';
+    }
 
     /**
      * @return array{url: string, title: string, description: string, text: string, email: ?string, contact_url: ?string, form_url: ?string, links: list<string>}
@@ -40,24 +48,35 @@ class WebsiteReader
     }
 
     /**
-     * The address a business shows on its own site, or the page with its contact form: the home page first,
-     * then its contact page. A contact page without a form is still the place to look.
+     * The page with the contact form of a business: the home page first, then its contact page. A contact page
+     * without a form is still the place to look. An email address only when collecting them is switched on.
      *
      * @return array{email: ?string, form_url: ?string}
      */
     public function contact(array $site): array
     {
         if ($site['email'] || ! $site['contact_url']) {
-            return ['email' => $site['email'], 'form_url' => $site['form_url']];
+            return ['email' => $site['email'], 'form_url' => self::cleanUrl($site['form_url'])];
         }
         try {
             $page = $this->pages->get($site['contact_url']);
             $document = self::document($page['body']);
 
-            return ['email' => $this->email($document), 'form_url' => $this->hasForm($document) ? $page['url'] : ($site['form_url'] ?? $page['url'])];
+            return ['email' => $this->email($document), 'form_url' => self::cleanUrl($this->hasForm($document) ? $page['url'] : ($site['form_url'] ?? $page['url']))];
         } catch (PageUnavailable) {
-            return ['email' => null, 'form_url' => $site['form_url'] ?? $site['contact_url']];
+            return ['email' => null, 'form_url' => self::cleanUrl($site['form_url'] ?? $site['contact_url'])];
         }
+    }
+
+    /** Some links to a contact page name the address the form writes to. */
+    private static function cleanUrl(?string $url): ?string
+    {
+        $named = fn (string $url) => self::withoutAddresses(rawurldecode($url)) !== rawurldecode($url);
+        if ($url !== null && $named($url)) {
+            $url = (string) (new Uri($url))->withQuery('');
+        }
+
+        return $url !== null && $named($url) ? null : $url;
     }
 
     /**
@@ -105,6 +124,10 @@ class WebsiteReader
 
     private function email(HTMLDocument $document): ?string
     {
+        // The one place that looks for an address, so nothing can collect one while the switch is off.
+        if (config('portal.collect_website_emails') !== true) {
+            return null;
+        }
         foreach ($document->querySelectorAll('a[href^="mailto:" i]') as $link) {
             $email = mb_strtolower(trim(rawurldecode(explode('?', substr($link->getAttribute('href'), 7))[0])));
             if (filter_var($email, FILTER_VALIDATE_EMAIL) && mb_strlen($email) <= 255) {
@@ -113,7 +136,7 @@ class WebsiteReader
         }
         // Written as text. A code sample or the name of an image also has an @, so it has to look like a real address.
         foreach ((new XPath($document))->query('//body//text()[contains(., "@")][not(ancestor::script or ancestor::style)]') as $node) {
-            if (preg_match('/(?<![\w.+-])[a-z0-9][\w.+-]{0,63}@(?:[a-z0-9-]+\.)+[a-z]{2,24}(?![\w-])/i', $node->textContent, $match) && ! preg_match('/\.(png|jpe?g|gif|svg|webp|css|js)$/i', $match[0]) && filter_var($match[0], FILTER_VALIDATE_EMAIL)) {
+            if (preg_match(self::ADDRESS, $node->textContent, $match) && ! preg_match('/\.(png|jpe?g|gif|svg|webp|css|js)$/i', $match[0]) && filter_var($match[0], FILTER_VALIDATE_EMAIL)) {
                 return mb_strtolower($match[0]);
             }
         }

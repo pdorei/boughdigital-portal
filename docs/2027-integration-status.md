@@ -18,7 +18,7 @@ Status on 27 December 2026. **No outside account was used.** “Tested” means 
 | WhatsApp | Messages, photos, documents and voice notes in; approved replies and files out | PASS | NOT RUN |
 | WordPress | Approved pieces as drafts: articles as posts, landing pages as pages | PASS | NOT RUN |
 | Slack | Copies of notifications to one channel. Super Admins enter the address under Connections | PASS | NOT RUN |
-| Websites and feeds | News, website reviews, contact addresses | PASS | NOT RUN |
+| Websites and feeds | News, website reviews, contact pages. Saving email addresses is off | PASS | NOT RUN |
 | European Central Bank | Weekly exchange rates, off by default | PASS | NOT RUN. The public file was opened once and has the expected form |
 | Upwork | Job search, drafts, confirmed sending. Super Admin only, unchanged | PASS | NOT RUN |
 | Upwork rooms, results, contracts | Reading only, behind three locks, all closed. Messages are shown on request and never stored | PASS | NOT RUN. Needs your decision and Upwork's permission |

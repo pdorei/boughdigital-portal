@@ -121,7 +121,7 @@ class ProposalService
         }
         if (! $lead->email && $lead->contact_form_url) {
             $this->publish($proposal, $user, true);
-            $proposal->update(['stage_note' => 'No email address was found. Send the page through the contact form of the website.']);
+            $proposal->update(['stage_note' => 'There is no email address. Send the page through the contact form of the website.']);
 
             return;
         }
@@ -209,6 +209,7 @@ class ProposalService
         $pages = $this->websites->more($site);
         $review = ['url' => $site['url'], 'pages' => [$site['url'], ...array_column($pages, 'url')], 'checked_at' => now()->toISOString()];
         $site['text'] = mb_substr($site['text'], 0, 6000).implode('', array_map(fn (array $page) => "\n\nPage: {$page['title']}\n{$page['text']}", $pages));
+        $site = [...$site, ...array_map(WebsiteReader::withoutAddresses(...), array_intersect_key($site, ['title' => 1, 'description' => 1, 'text' => 1]))];
         if ($this->ai->isAvailable()) {
             $lines = ['type' => 'array', 'items' => ['type' => 'string']];
             try {
@@ -230,7 +231,7 @@ class ProposalService
             if ($email) {
                 $review['email'] = $email;
             } else {
-                $missing[] = $form ? 'No email address was found. The site has a contact page.' : 'No contact details were found on the website.';
+                $missing[] = $form ? 'There is no email address. The site has a contact page.' : 'There is no email address, and no contact page was found.';
             }
         }
 

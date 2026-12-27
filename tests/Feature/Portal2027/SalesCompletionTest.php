@@ -127,7 +127,7 @@ class SalesCompletionTest extends TestCase
         $this->assertNull($plain->proposal);
     }
 
-    public function test_a_website_is_read_beyond_the_home_page_and_contacts_are_found_as_text_or_form(): void
+    public function test_a_website_is_read_beyond_the_home_page_and_only_its_contact_page_is_kept(): void
     {
         $this->outside([
             'https://a.example' => '<body><a href="/services">S</a><a href="/about-us?x=1">A</a><a href="https://elsewhere.example/services">E</a><a href="/contact">Contact</a><img src="logo@2x.png"> icon@2x.png <form><input name="q"></form></body>',
@@ -139,7 +139,7 @@ class SalesCompletionTest extends TestCase
         $site = $reader->read('https://a.example');
         $this->assertSame(['https://a.example/services', 'https://a.example/about-us'], array_column($reader->more($site), 'url'));
         $this->assertSame([null, null], [$site['email'], $site['form_url']], 'an image name and a search box are not a contact');
-        $this->assertSame('office@a.example', $reader->contact($site)['email']);
+        $this->assertSame(['email' => null, 'form_url' => 'https://a.example/contact'], $reader->contact($site), 'addresses are not collected');
         $this->assertSame(['email' => null, 'form_url' => 'https://b.example/contact'], $reader->contact($reader->read('https://b.example')));
         Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'elsewhere'));
     }
@@ -202,7 +202,7 @@ class SalesCompletionTest extends TestCase
             'Write the first email' => ['subject' => 'Your <b>roofs</b>', 'body' => 'We read your site. See https://evil.example/x for more.'],
         ]);
         $type = $this->as('sales')->getJson($this->url('sales/options'))->json('data.types.0.value');
-        $csv = UploadedFile::fake()->createWithContent('l.csv', "Company,Website\nMail Co,mail.example\nForm Co,form.example\n");
+        $csv = UploadedFile::fake()->createWithContent('l.csv', "Company,Website,Email\nMail Co,mail.example,hi@mail.example\nForm Co,form.example,\n");
         $this->post($this->url('sales/import'), ['file' => $csv, 'sales_type_id' => $type, 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk();
 
         $mail = Lead::query()->where('company', 'Mail Co')->sole();

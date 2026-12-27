@@ -102,6 +102,7 @@ Lead statuses: Queued, Proposal ready, Sent, Opened, Replied, Meeting, Won, Lost
 
 1. Add a lead or import a CSV or Excel file. The import shows a preview and skips duplicates by website or email.
 2. Prepare the proposal page. It is private until someone shares it. The first time it is opened, its owner is told.
+   Email addresses on websites are not saved (`PORTAL_COLLECT_WEBSITE_EMAILS`, off). A person enters or imports them. Contact pages are kept.
 3. Outreach is planned within the limits: 45 a day, between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. One-off email to a lead counts too.
 4. Up to four follow-ups can run, by default on days 0, 3, 7 and 14, and stay in the same conversation. They run only if the workspace switched them on, and stop at a reply, an unsubscribe, a bounce, or when the lead is won or lost.
 5. An unsubscribe or a bounce stops all outreach to that address. Addresses and domains of clients are refused, because client email must go through the outbox.

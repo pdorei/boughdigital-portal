@@ -127,9 +127,9 @@ class OutsideSourcesTest extends TestCase
         $lead = $this->lead(['email' => null]);
         $this->as('sales')->postJson($this->url("sales/leads/$lead->id/proposal"))->assertSuccessful();
         $proposal = LeadProposal::query()->sole();
-        $this->assertSame(['ready', 'office@harbour.example'], [$proposal->stage->value, $lead->refresh()->email]);
+        $this->assertSame(['ready', null, 'https://harbour.example/contact-us'], [$proposal->stage->value, $lead->refresh()->email, $lead->contact_form_url]);
         $this->assertSame(['Clear offer'], $proposal->website_review['strengths']);
-        $this->assertSame(['Semrush is not connected, so only figures on the lead are used.'], $proposal->website_review['missing']);
+        $this->assertSame(['Semrush is not connected, so only figures on the lead are used.', 'There is no email address. The site has a contact page.'], $proposal->website_review['missing']);
         // The review is for staff; the public page shows only the written proposal.
         $proposal->update(['is_public' => true]);
         auth()->logout();

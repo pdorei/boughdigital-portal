@@ -5,7 +5,7 @@ namespace App\Services\Upwork\Client;
 use App\Models\UpworkCategory;
 
 /**
- * One Upwork search (one API call), newest first.
+ * One page of one Upwork search (one API call), newest first.
  *
  * - Per keyword: $keywords has one entry, sent as searchExpression_eq
  *   (upwork-graphql-docs.html:73453).
@@ -29,7 +29,15 @@ final readonly class UpworkSearchQuery
         public UpworkCategory $category,
         public bool $combined = false,
         public array $serverFilters = [],
+        public ?string $after = null,
+        public int $page = 1,
     ) {}
+
+    /** The same search, one page further. */
+    public function next(string $cursor): self
+    {
+        return new self($this->keywords, $this->category, $this->combined, $this->serverFilters, $cursor, $this->page + 1);
+    }
 
     /** A short label for run errors and the job's "keyword" column. */
     public function label(): string

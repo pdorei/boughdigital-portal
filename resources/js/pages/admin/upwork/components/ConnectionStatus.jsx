@@ -26,7 +26,7 @@ export default function ConnectionStatus({ data, onChanged }) {
             <div className="card-pad form-stack">
                 {data.last_error ? <div className="notice notice-warning">{data.last_error} <a className="strong-link" href="/admin/connections">Open Connections</a></div> : null}
                 <div className="field-grid">
-                    <DisplayField label="Upwork">{data.connected ? 'Connected' : 'Not connected'}</DisplayField>
+                    <DisplayField label="Upwork">{data.test_data ? 'Test data' : data.connected ? 'Connected' : 'Not connected'}</DisplayField>
                     <DisplayField label="Access token renews before">{formatDateTime(data.access_expires_at, 'Not connected')}</DisplayField>
                     <DisplayField label="Connect again before">{formatDateTime(data.refresh_expires_at, 'Not connected')}</DisplayField>
                     <DisplayField label="Schema check">{data.schema.checked_at ? `${data.schema.ok ? 'Passed' : 'Something is missing'}, ${formatDateTime(data.schema.checked_at)}` : 'Not done in the last 24 hours'}</DisplayField>

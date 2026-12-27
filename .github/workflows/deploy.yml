@@ -5,13 +5,45 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+# Two uploads at once would mix two versions.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      # The same PHP version as the server. The packages need 8.4.1 or later.
+      PHP_VERSION: '8.5'
+      FTP_HOST: ftp.boughdigital.com
+      FTP_USER: portal@boughdigital.com
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: bcmath, intl, mbstring, pcntl, pdo_pgsql, zip
+          tools: composer:v2
+          coverage: none
+
+      # In a folder of its own, so the packages do not depend on the code around them.
+      # No scripts: Laravel finds its packages itself on the first request.
+      - name: Install PHP packages
+        run: |
+          mkdir "$RUNNER_TEMP/packages"
+          cp composer.json composer.lock "$RUNNER_TEMP/packages/"
+          cd "$RUNNER_TEMP/packages"
+          composer install --no-dev --optimize-autoloader --no-scripts --prefer-dist --no-interaction --no-progress
+          composer check-platform-reqs --no-dev
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -24,11 +56,28 @@ jobs:
           npm ci
           npm run build
 
+      - name: Check that .env, storage and uploads are safe
+        run: python3 deploy/ftp_packages.py guard
+        env:
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+      # Beside the current ones, while the site keeps running. Skipped when nothing changed.
+      - name: Upload PHP packages
+        run: python3 deploy/ftp_packages.py stage "$RUNNER_TEMP/packages/vendor"
+        env:
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+      - name: Maintenance page on, new packages in place
+        run: python3 deploy/ftp_packages.py switch
+        env:
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+      # Never exclude storage, public_html or bootstrap here: the tool deletes what is no longer in the list, with everything in it.
       - name: Deploy to FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.6
         with:
-          server: ftp.boughdigital.com
-          username: portal@boughdigital.com
+          server: ${{ env.FTP_HOST }}
+          username: ${{ env.FTP_USER }}
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ftp
           port: 21
@@ -39,3 +88,17 @@ jobs:
             **/.github/**
             **/node_modules/**
             **/.DS_Store
+            .env
+            vendor/**
+
+      - name: Maintenance page off
+        run: python3 deploy/ftp_packages.py finish
+        env:
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+
+      - name: Check the site
+        run: |
+          for path in up login; do
+            curl --fail --silent --show-error --output /dev/null --retry 5 --retry-all-errors --retry-delay 5 "https://portal.boughdigital.com/$path"
+            echo "/$path answers"
+          done

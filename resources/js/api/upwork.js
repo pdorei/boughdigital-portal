@@ -6,6 +6,11 @@ export function getUpworkOverview() {
     return request(`${BASE}/overview`);
 }
 
+// Whether the pages show the real account, test data or no connection.
+export function getUpworkMode() {
+    return request(`${BASE}/mode`);
+}
+
 export function startUpworkRun() {
     return request(`${BASE}/runs`, { method: 'POST' });
 }
@@ -82,9 +87,9 @@ export function requestUpworkApplyToken(id) {
     return request(`${BASE}/proposals/${id}/apply-token`, { method: 'POST' });
 }
 
-// Apply step 2: the person confirmed. Sends the proposal to Upwork.
-export function applyUpworkProposal(id, token) {
-    return request(`${BASE}/proposals/${id}/apply`, jsonBody('POST', { token, confirm: true }));
+// Apply step 2: the person confirmed, with the Connects shown on the job. Sends the proposal to Upwork.
+export function applyUpworkProposal(id, token, connects) {
+    return request(`${BASE}/proposals/${id}/apply`, jsonBody('POST', { token, connects, confirm: true }));
 }
 
 export function getUpworkCategories() {

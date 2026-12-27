@@ -4,9 +4,12 @@ namespace App\Services\Upwork;
 
 use App\Enums\ActivityEvent;
 use App\Enums\PlatformIntegrationProvider;
+use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkRunStatus;
 use App\Jobs\Upwork\DiscoverUpworkJobs;
+use App\Jobs\Upwork\ScoreUpworkJob;
 use App\Models\UpworkCategory;
+use App\Models\UpworkJob;
 use App\Models\UpworkRun;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
@@ -133,7 +136,37 @@ class UpworkManualCheckService
             'calls_used' => (int) $run->api_calls,
             'compare_result' => $summary['compare'] ?? null,
             'errors' => array_map(fn (array $error) => $error['message'], $run->errors ?? []),
+            'result' => $finished ? self::result($run) : null,
         ];
+    }
+
+    /** What a finished check means, in one or two sentences. */
+    public static function result(UpworkRun $run): ?string
+    {
+        $summary = $run->search_matches ?? [];
+        $labels = ['too_old' => 'too old', 'applied' => 'already applied to', 'filtered' => 'outside the filters', 'already_known' => 'found earlier'];
+        $skipped = collect($summary['skipped'] ?? [])->filter()->map(fn (int $count, string $reason) => $count.' '.($labels[$reason] ?? $reason))->implode(', ');
+
+        $text = match (true) {
+            $run->status === UpworkRunStatus::RateLimited => 'Upwork asked the portal to slow down, so the check stopped. Jobs found before that are kept.',
+            $run->status === UpworkRunStatus::Failed => 'The check failed. Jobs found before that are kept.',
+            (int) $run->search_calls === 0 => 'Nothing was searched.',
+            (int) $run->jobs_found === 0 => 'Upwork has no jobs for these keywords and filters right now. Try fewer words in a keyword, or wider filters.',
+            (int) $run->jobs_new === 0 => "Nothing new. Every job was skipped: $skipped.",
+            default => null,
+        };
+        $more = empty($summary['cut_off']) ? null : 'There were more jobs than the portal reads at once for: '.implode(', ', $summary['cut_off']).'. Use narrower keywords or filters.';
+
+        return implode(' ', array_filter([$text, $more])) ?: null;
+    }
+
+    /**
+     * Scores jobs a check stored before it broke, so none is left without a decision.
+     */
+    public function scoreLeftOver(UpworkRun $run): void
+    {
+        UpworkJob::query()->where('upwork_run_id', $run->id)->where('status', UpworkJobStatus::New)->orderBy('id')->pluck('id')
+            ->each(fn (int $id) => ScoreUpworkJob::dispatch($id));
     }
 
     /**
@@ -160,8 +193,8 @@ class UpworkManualCheckService
     }
 
     /**
-     * Ends queued checks nobody picked up within 30 minutes, so a dead
-     * worker does not block checking for ever.
+     * Ends checks nobody picked up within 30 minutes, and checks that broke
+     * off without an answer, so neither blocks checking or looks busy for ever.
      */
     public function abandonStale(): void
     {
@@ -172,6 +205,17 @@ class UpworkManualCheckService
             ->each(function (UpworkRun $run): void {
                 $run->addError('worker_not_running', 'Nothing picked up this check within 30 minutes. Check that the cron job runs the scheduler.');
                 $run->forceFill(['status' => UpworkRunStatus::Failed, 'finished_at' => now()])->save();
+            });
+
+        // A check may take 10 minutes (DiscoverUpworkJobs::$timeout), so after 30 it no longer runs.
+        UpworkRun::query()
+            ->where('status', UpworkRunStatus::Running)
+            ->where('started_at', '<', now()->subMinutes(30))
+            ->get()
+            ->each(function (UpworkRun $run): void {
+                $run->addError('stopped', 'The check stopped before it was finished. The server or the worker may have been restarted.');
+                $run->forceFill(['status' => UpworkRunStatus::Failed, 'finished_at' => now(), 'jobs_new' => UpworkJob::query()->where('upwork_run_id', $run->id)->count()])->save();
+                $this->scoreLeftOver($run);
             });
     }
 

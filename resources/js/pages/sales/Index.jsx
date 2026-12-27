@@ -19,7 +19,7 @@ import SalesResults from '@/pages/sales/components/SalesResults';
 import SalesTypes from '@/pages/sales/components/SalesTypes';
 import SendSchedule from '@/pages/sales/components/SendSchedule';
 
-export default function Sales() {
+export default function Sales({ action = null }) {
     const { can } = usePermissions();
     const { workspaceName, workspaceSlug } = useWorkspace();
     const options = useResource(() => getSalesOptions(workspaceSlug));
@@ -39,7 +39,7 @@ export default function Sales() {
 
     return (
         <div className="page-stack">
-            <PageHeader eyebrow={workspaceName} title="Sales" description="Leads, proposal pages and the daily send schedule." />
+            <PageHeader eyebrow={workspaceName} title="Sales" description="Leads, proposal pages and the daily send schedule." action={action} />
             {options.data?.live === false ? <p className="notice notice-warning" role="status">Test mode: no emails are being sent. Emails are recorded as simulated, and leads and results do not change.</p> : null}
             <Card>
                 <Tabs tabs={tabs} activeTab={tab} onChange={setTab} label="Sales sections" />

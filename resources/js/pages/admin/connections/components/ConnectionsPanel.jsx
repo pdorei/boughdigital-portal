@@ -11,11 +11,12 @@ import DisplayField from '@/components/forms/DisplayField';
 import Input from '@/components/forms/Input';
 import PasswordInput from '@/components/forms/PasswordInput';
 import Select from '@/components/forms/Select';
-import { checkUpworkSchema, disconnectConnection, getConnectionHistory, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection, updateUpworkApp } from '@/api/platformSettings';
+import { checkUpworkPermissions, checkUpworkSchema, disconnectConnection, getConnectionHistory, getConnections, testUpworkConnection, UPWORK_CONNECT_URL, updateClaudeConnection, updateUpworkApp } from '@/api/platformSettings';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { formatNumber } from '@/utils/formatNumber';
 import ConnectionHistory from '@/components/ConnectionHistory';
 import ConnectionHealth, { connectionStatus } from '@/pages/admin/connections/components/ConnectionHealth';
+import { UpworkPermissions, UpworkSteps } from '@/pages/admin/connections/components/UpworkSetup';
 import ServiceCard from '@/pages/admin/connections/components/ServiceCard';
 
 function money(value) {
@@ -23,13 +24,14 @@ function money(value) {
 }
 
 function upworkStatusLabel(connection) {
+    if (connection.test_data) return 'Test data';
     if (connection.connected) return 'Connected';
     if (connection.needs_reconnect) return 'Needs reconnection';
 
     return 'Not connected';
 }
 
-const SCHEMA_GROUP_LABELS = { discovery: 'Job search and details', apply: 'Sending proposals', messages: 'Message rooms', outcomes: 'Results of sent proposals', contracts: 'Contract status' };
+const SCHEMA_GROUP_LABELS = { discovery: 'Job search and details', apply: 'Sending proposals', connects: 'Connects balance', messages: 'Message rooms', outcomes: 'Results of sent proposals', contracts: 'Contract status' };
 
 function UpworkAppForm({ connection, onSaved, onError }) {
     const [form, setForm] = useState({ client_id: '', client_secret: '' });
@@ -65,7 +67,6 @@ function UpworkAppForm({ connection, onSaved, onError }) {
         <form className="form-stack divided" onSubmit={save} noValidate>
             <p className="section-copy">
                 API key from the Upwork developer portal. Both values are stored encrypted and are never shown again.
-                Register this callback URL on the key: <code>{connection.redirect_uri}</code>
             </p>
             {error ? <div className="notice notice-error" role="alert">{error}</div> : null}
             <div className="field-grid">
@@ -142,7 +143,7 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
             icon={Briefcase}
             title="Upwork"
             description="Reads new jobs through Upwork's official GraphQL API with OAuth (at most 500 API calls a day). Proposals are only sent after a person confirms each one."
-            status={<Badge status={connection.connected ? 'connected' : connection.status}>{statusLabel}</Badge>}
+            status={<Badge status={fixtures ? 'disconnected' : connection.connected ? 'connected' : connection.status}>{statusLabel}</Badge>}
             open={open}
             onOpenChange={onOpenChange}
         >
@@ -152,11 +153,11 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
                 ) : null}
                 {fixtures ? (
                     <div className="notice notice-info">
-                        Fixture mode (UPWORK_DRIVER=fake): jobs come from local test data and no Upwork API calls are made. Proposals cannot be sent.
+                        Test data is on (UPWORK_DRIVER=fake). Upwork is not really connected: jobs are invented, no Upwork API calls are made and proposals cannot be sent.
                     </div>
                 ) : null}
-                {!fixtures && !connection.app_configured ? (
-                    <div className="notice notice-warning">Save the Upwork API key below before connecting.</div>
+                {connection.redirect_elsewhere ? (
+                    <div className="notice notice-warning">Connecting ends on {connection.redirect_elsewhere}, because the callback address points there. Open the portal at {connection.redirect_elsewhere} to connect.</div>
                 ) : null}
                 {connection.needs_reconnect ? (
                     <div className="notice notice-error" role="alert">Upwork rejected the connection. Reconnect Upwork to search and send again.</div>
@@ -165,6 +166,7 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
                     <div className="notice notice-warning">Upwork rate-limited the account. No calls are made until {formatDateTime(connection.rate_limited_until)}.</div>
                 ) : null}
                 {connection.last_error ? <div className="notice notice-warning">{connection.last_error}</div> : null}
+                {!fixtures ? <UpworkSteps connection={connection} /> : null}
                 <div className="field-grid">
                     <DisplayField label="Account">{connection.account_name || 'Not connected'}</DisplayField>
                     <DisplayField label="Status">{statusLabel}</DisplayField>
@@ -175,12 +177,16 @@ function UpworkCard({ connection, open, onOpenChange, onDisconnect, onResult }) 
                     {connection.apply_identity ? <DisplayField label="Proposals are sent as">{connection.apply_identity}</DisplayField> : null}
                 </div>
                 {!fixtures ? <SchemaCheckStatus check={connection.schema_check} /> : null}
+                {!fixtures ? <UpworkPermissions connection={connection} /> : null}
                 <div className="inline-actions action-group-end">
                     <Button icon={PlugZap} href={UPWORK_CONNECT_URL} variant={connection.connected ? 'secondary' : 'primary'} aria-disabled={!connection.app_configured || Boolean(connection.driver_problem)}>
                         {connection.connected ? 'Reconnect' : 'Connect Upwork'}
                     </Button>
                     {connection.connected ? (
                         <Button icon={Activity} variant="secondary" onClick={() => run('test', testUpworkConnection)} disabled={busy !== null}>{busy === 'test' ? 'Testing...' : 'Test connection'}</Button>
+                    ) : null}
+                    {connection.connected && !fixtures ? (
+                        <Button icon={KeyRound} variant="secondary" onClick={() => run('permissions', checkUpworkPermissions)} disabled={busy !== null}>{busy === 'permissions' ? 'Checking...' : 'Check permissions'}</Button>
                     ) : null}
                     {connection.connected && !fixtures ? (
                         <Button icon={ShieldCheck} variant="secondary" onClick={() => run('schema', checkUpworkSchema)} disabled={busy !== null}>{busy === 'schema' ? 'Checking...' : 'Check schema'}</Button>

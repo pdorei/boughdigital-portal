@@ -74,6 +74,7 @@ class DatabaseMaintenanceService
                 'name' => $connection->getName(),
                 'driver' => $connection->getDriverName(),
                 'database' => $connection->getDatabaseName(),
+                'account' => $connection->getDriverName() === 'pgsql' ? $connection->scalar('select current_user') : null,
             ],
             'environment' => app()->environment(),
             'is_production' => app()->isProduction(),
@@ -395,6 +396,7 @@ class DatabaseMaintenanceService
         } elseif (config('database.rls') && $this->connection()->scalar('select current_user') === config('database.rls_role')) {
             throw new DatabaseOperationRefused('The portal signs in to the database with a limited role. Set DB_OWNER_USERNAME, or run this from the server with the role that owns the tables.', DatabaseOperationRefused::NOT_ALLOWED);
         }
+        $this->ensureOwnsTables();
         $started = microtime(true);
 
         try {
@@ -422,6 +424,22 @@ class DatabaseMaintenanceService
     private function owner(): ?string
     {
         return config('database.rls') && filled(config('database.connections.pgsql_owner.username')) ? 'pgsql_owner' : null;
+    }
+
+    /** Only the account that owns the tables can change them. Checked first, so a run never stops halfway on it. */
+    private function ensureOwnsTables(): void
+    {
+        $other = $this->connection()->selectOne(<<<'SQL'
+            select current_user as account, string_agg(distinct pg_get_userbyid(c.relowner), ', ') as owners
+            from pg_class c join pg_namespace n on n.oid = c.relnamespace
+            where n.nspname = current_schema() and c.relkind in ('r', 'p') and not pg_has_role(c.relowner, 'USAGE')
+            SQL);
+
+        if (filled($other->owners)) {
+            $setting = config('database.rls') ? 'DB_OWNER_USERNAME' : 'DB_USERNAME';
+
+            throw new DatabaseOperationRefused("Nothing was run. The database account \"{$other->account}\" may not change the tables, because they belong to \"{$other->owners}\". Set {$setting} on the server to the account that owns the tables.", DatabaseOperationRefused::NOT_ALLOWED);
+        }
     }
 
     private function ensureDestructiveAllowed(string $operation): void

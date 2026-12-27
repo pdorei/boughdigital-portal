@@ -140,6 +140,12 @@ class UpworkFitService
         return ['decision' => $decision, 'tokens' => $response->totalTokens()];
     }
 
+    /** The check broke off (a time limit, a restart): a person decides, so the job is not lost. */
+    public function brokeOff(UpworkJob $job): UpworkJobDecision
+    {
+        return $this->decide($job, UpworkDecisionStage::Fit, UpworkDecisionOutcome::Review, 'The fit check stopped before it was finished, so the job needs a manual decision.');
+    }
+
     /**
      * Returns the normalised fit result, or null if Claude's answer does not
      * match the expected shape.

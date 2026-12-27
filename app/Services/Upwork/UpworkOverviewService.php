@@ -2,6 +2,7 @@
 
 namespace App\Services\Upwork;
 
+use App\Enums\IntegrationStatus;
 use App\Enums\PlatformIntegrationProvider;
 use App\Enums\UpworkJobStatus;
 use App\Enums\UpworkProposalStatus;
@@ -12,6 +13,7 @@ use App\Models\UpworkProposal;
 use App\Models\UpworkRun;
 use App\Services\Anthropic\ClaudeClient;
 use App\Services\Integrations\PlatformIntegrationService;
+use App\Services\Queue\QueueHealth;
 
 /**
  * Counts for the Upwork overview. "Today" uses the configured business timezone.
@@ -25,6 +27,7 @@ class UpworkOverviewService
         private ClaudeClient $claude,
         private UpworkApiBudget $budget,
         private UpworkCapabilities $capabilities,
+        private QueueHealth $queue,
     ) {}
 
     /** Sidebar counts. @return array{review: int, proposals: int} */
@@ -34,6 +37,26 @@ class UpworkOverviewService
             'review' => UpworkJob::query()->where('status', UpworkJobStatus::Review)->count(),
             'proposals' => UpworkProposal::query()->whereIn('status', UpworkProposalStatus::open())->count(),
         ];
+    }
+
+    /**
+     * Whether the Upwork pages show the real account: "live", "test" (test data), "disconnected" or "problem".
+     *
+     * @return array{mode: string, text: ?string}
+     */
+    public function mode(): array
+    {
+        $integration = $this->integrations->get(PlatformIntegrationProvider::Upwork);
+
+        return match (true) {
+            UpworkDriver::problem() !== null => ['mode' => 'problem', 'text' => UpworkDriver::problem()],
+            UpworkDriver::usesFixtures() => ['mode' => 'test', 'text' => 'Test data is on. New jobs are invented examples, Upwork is not called and no proposal can be sent from here.'],
+            $integration->isConnected() && $integration->setting('account_name') === UpworkOAuthService::FIXTURE_ACCOUNT => ['mode' => 'disconnected', 'text' => 'Upwork was only connected with test data. Connect it again with the real account. Jobs already listed here can be invented examples.'],
+            ! $integration->isConnected() => ['mode' => 'disconnected', 'text' => $integration->exists && $integration->status === IntegrationStatus::Error
+                ? 'The Upwork connection was lost. Nothing is searched or sent until Upwork is connected again.'
+                : 'Upwork is not connected. Nothing is searched or sent. What you see here was saved earlier.'],
+            default => ['mode' => 'live', 'text' => null],
+        };
     }
 
     /**
@@ -80,6 +103,7 @@ class UpworkOverviewService
             ],
             'connection' => $this->capabilities->summary(),
             'last_run' => $lastRun ? $this->run($lastRun) : null,
+            'processes' => $this->queue->processes(),
             'recent_runs' => UpworkRun::query()->with('category:id,name')->latest('started_at')->limit(15)->get()->map(fn (UpworkRun $run) => $this->run($run))->all(),
         ];
     }
@@ -105,6 +129,7 @@ class UpworkOverviewService
             'jobs_found' => $run->jobs_found,
             'jobs_new' => $run->jobs_new,
             'claude_tokens_used' => (int) $run->claude_tokens_used,
+            'result' => in_array($run->status, [UpworkRunStatus::Queued, UpworkRunStatus::Running], true) ? null : UpworkManualCheckService::result($run),
             'errors' => array_map(fn (array $error) => ['type' => $error['type'] ?? 'error', 'message' => $error['message'] ?? ''], $run->errors ?? []),
         ];
     }

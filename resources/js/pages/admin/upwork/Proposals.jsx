@@ -20,6 +20,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import ProposalDrawer from '@/pages/admin/upwork/components/ProposalDrawer';
 import { bidLabel, statusLabel } from '@/pages/admin/upwork/utils';
 import { tabFromUrl, writeTabToUrl } from '@/utils/tabs';
+import ModeNotice from '@/pages/admin/upwork/components/ModeNotice';
 
 const TABS = ['Pending', 'Approved', 'Submitting', 'Outcome unknown', 'Sent', 'Rejected', 'Expired'];
 // Sent through the API but Upwork's answer was unclear: check Upwork, then record it.
@@ -78,6 +79,7 @@ export default function UpworkProposals() {
                 title="Proposals" count={list.meta?.total}
                 description="Drafts written by Claude. Approve or edit them, then copy each one into Upwork, or send it through the Upwork API when sending is switched on in Search settings. Every send is confirmed by a person."
             />
+            <ModeNotice />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
             <Tabs tabs={TABS} activeTab={tab} onChange={changeTab} label="Proposal status" />

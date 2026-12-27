@@ -18,6 +18,11 @@ export function testUpworkConnection() {
     return request('/admin/api/connections/upwork/test', { method: 'POST' });
 }
 
+// Asks Upwork which permissions the key has (at most four small read-only calls).
+export function checkUpworkPermissions() {
+    return request('/admin/api/connections/upwork/permissions', { method: 'POST' });
+}
+
 export const UPWORK_CONNECT_URL = '/admin/upwork/oauth/connect';
 
 export function getUpworkSettings() {

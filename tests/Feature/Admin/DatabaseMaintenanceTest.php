@@ -184,6 +184,29 @@ class DatabaseMaintenanceTest extends TestCase
         $this->assertTrue($this->lockIsFree());
     }
 
+    public function test_an_account_that_does_not_own_the_tables_is_refused_before_anything_runs(): void
+    {
+        $this->useFixture('probe');
+        $admin = $this->superAdmin();
+        $body = ['confirm' => true, 'deployment_confirmed' => true, 'pending' => $this->pendingNames(), 'revision' => $this->pendingRevision()];
+        $owner = DB::scalar('select current_user');
+        $schema = DB::scalar('select current_schema()');
+        $role = config('database.rls_role');
+        DB::unprepared("grant usage on schema \"$schema\" to $role; grant all on all tables in schema \"$schema\" to $role; grant all on all sequences in schema \"$schema\" to $role; set role $role");
+
+        try {
+            $response = $this->actingAs($admin)->postJson('/admin/api/database/migrate', $body);
+        } finally {
+            DB::unprepared('reset role');
+        }
+
+        $response->assertUnprocessable()->assertJsonPath('state.connection.account', $role);
+        $this->assertStringContainsString('Nothing was run', $response->json('message'));
+        $this->assertStringContainsString("belong to \"$owner\"", $response->json('message'));
+        $this->assertSame($body['pending'], $this->pendingNames());
+        $this->assertTrue($this->lockIsFree());
+    }
+
     public function test_nothing_to_migrate(): void
     {
         $this->actingAs($this->superAdmin());

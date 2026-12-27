@@ -15,7 +15,7 @@ namespace App\Services\Upwork\Client;
 interface UpworkClient
 {
     /**
-     * Newest jobs for one keyword (one request).
+     * One page of the newest jobs for one search (one request). Call nextCursor() right after it.
      *
      * @return list<UpworkJobData>
      *
@@ -24,6 +24,11 @@ interface UpworkClient
      * @throws UpworkApiException for any other API failure
      */
     public function searchJobs(UpworkSearchQuery $query): array;
+
+    /**
+     * Where the next page of the last search starts, or null when there is no more. Not an API request.
+     */
+    public function nextCursor(): ?string;
 
     /**
      * Details for one job posting (one request): screening questions and the

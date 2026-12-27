@@ -7,8 +7,7 @@ A proposal, with scripts that were tried on this computer. **Nothing here is swi
 | Problem | Effect |
 |---|---|
 | Every push to `main` goes live | No moment to check first |
-| `vendor/` is not uploaded | This release needs new PHP packages, so **the next push would break the site** |
-| Files are replaced one by one | People get a mix of old and new for minutes |
+| Files are replaced one by one | The maintenance page is shown for some minutes |
 | Plain FTP | Password and code travel unencrypted |
 | No backup, no health check, no way back | A mistake stays live until someone uploads again |
 
@@ -55,7 +54,7 @@ If the new release does not answer or fails a test, the script puts the earlier 
 
 ## Which push goes live today
 
-`.github/workflows/deploy.yml` starts on **every push to `main`**, also a merged pull request, and has no other condition. It builds the pages, never runs Composer, and uploads everything by FTP on port 21. The file was not changed. Until it is replaced, **do not push or merge to `main`**.
+`.github/workflows/deploy.yml` starts on **every push to `main`**, also a merged pull request, and has no other condition. It installs the PHP packages, builds the pages and uploads everything by FTP on port 21. A push to `main` is a release.
 
 To replace it: put the new file on a branch, take `deploy.yml` out in the same change, and first switch off the old workflow in GitHub (Actions → Deploy to FTP → Disable workflow). Otherwise that very merge would still upload by FTP.
 

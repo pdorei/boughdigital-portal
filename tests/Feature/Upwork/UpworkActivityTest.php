@@ -285,9 +285,9 @@ class UpworkActivityTest extends TestCase
 
     public function test_the_extra_schema_groups_never_lock_search_or_sending(): void
     {
-        $this->assertSame(['discovery', 'apply'], array_keys(UpworkSchemaCheck::groups()));
+        $this->assertSame(['discovery', 'apply', 'connects'], array_keys(UpworkSchemaCheck::groups()));
         config(['upwork.reads.contracts' => true]);
-        $this->assertSame(['discovery', 'apply', 'contracts'], array_keys(UpworkSchemaCheck::groups()));
+        $this->assertSame(['discovery', 'apply', 'connects', 'contracts'], array_keys(UpworkSchemaCheck::groups()));
         foreach ((new \ReflectionClass(UpworkActivityClient::class))->getConstants() as $value) {
             $this->assertStringNotContainsString('mutation', is_string($value) ? $value : '');
         }

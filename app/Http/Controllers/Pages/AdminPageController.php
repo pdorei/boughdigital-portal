@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Clients\TeamLeaderService;
 use App\Services\Database\PendingMigrations;
+use App\Services\DateTime\DateTimePreferenceService;
 use App\Services\Storage\StorageSettingsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,10 @@ class AdminPageController extends PortalPageController
 
         if (in_array($page, self::FILTERED_PAGES, true)) {
             $pageData += $this->filters();
+        }
+
+        if ($page === 'sales') {
+            $pageData['sales_workspaces'] = $this->salesWorkspaces();
         }
 
         if ($page === 'settings') {
@@ -134,6 +139,17 @@ class AdminPageController extends PortalPageController
                 ->get(['client_integrations.provider', 'client_integrations.status', 'client_integrations.updated_at', 'clients.name as client', 'workspaces.name as workspace'])
                 ->all(),
         ];
+    }
+
+    /** The workspaces whose Sales section can be opened. Its data comes from that workspace's own API, which authorizes every request. */
+    private function salesWorkspaces(): array
+    {
+        $dates = app(DateTimePreferenceService::class);
+
+        return Workspace::query()->where('is_active', true)->orderBy('name')->get()->map(fn (Workspace $workspace) => [
+            ...$workspace->only(['id', 'name', 'slug']),
+            'date_preferences' => $dates->resolveWithSources(request()->user(), $workspace),
+        ])->all();
     }
 
     private function filters(): array

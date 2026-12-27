@@ -7,6 +7,7 @@ use App\Enums\UpworkDecisionOutcome;
 use App\Enums\UpworkJobStatus;
 use App\Models\UpworkJob;
 use App\Services\Upwork\UpworkFitService;
+use App\Support\Tenancy\DatabaseContext;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -44,5 +45,17 @@ class ScoreUpworkJob implements RunsOnPlatform, ShouldQueue
         if ($result['decision']->outcome === UpworkDecisionOutcome::Accept) {
             GenerateUpworkProposal::dispatch($job->id);
         }
+    }
+
+    /** Killed or crashed: without this the job would stay "new" and nobody would see it. */
+    public function failed(): void
+    {
+        DatabaseContext::forPlatform(function (): void {
+            $job = UpworkJob::query()->find($this->upworkJobId);
+
+            if ($job?->status === UpworkJobStatus::New) {
+                app(UpworkFitService::class)->brokeOff($job);
+            }
+        });
     }
 }

@@ -41,6 +41,7 @@ function CheckStatus({ check }) {
         <div className={`notice notice-${tone}`} role="status">
             <strong>Done{check.status !== 'completed' ? ` (${check.status.replace('_', ' ')})` : ''}:</strong>{' '}
             {`${check.found} found, ${check.new} new, ${check.skipped} skipped, ${plural(check.calls_used, 'call')} used.`}
+            {check.result ? <span className="cell-sub">{check.result}</span> : null}
             {compare ? (
                 <span className="check-compare">
                     {` Compare: combined ${compare.combined}, per keyword ${compare.per_keyword}, in both ${compare.overlap}, only combined ${compare.only_combined}, only per keyword ${compare.only_per_keyword}.`}

@@ -31,6 +31,8 @@ Clients also reach `workspace.portal.*` pages and `/api/portal/*`. `ClientPortal
 
 Sales reaches the dashboard, its profile, `workspace.features.*` pages and their APIs. Each page and API then needs its own permission, so Sales can open Sales, Inbox, Training and Updates. Client records, delivery, money and writer pages return 403. Converting a lead creates a client without commercial terms.
 
+A Super Admin also opens Sales from the platform menu (`/admin/sales`). A picker chooses one active workspace; the page is the workspace's own Sales page and calls `/{workspace}/api/sales/*`, so every check and the separation of workspaces stay the same. No other role reaches `/admin/sales`.
+
 ## Internal access
 
 - Internal non-admins see clients attached through `user_client_access` plus tasks assigned to or created by them. Client, Task and ClientDocument query scopes enforce internal access. Sales and Client cannot use historical assignments or existing grants to obtain internal access.

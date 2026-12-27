@@ -22,6 +22,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import CheckForJobs from '@/pages/admin/upwork/components/CheckForJobs';
 import JobDrawer from '@/pages/admin/upwork/components/JobDrawer';
 import { budgetLabel, statusLabel } from '@/pages/admin/upwork/utils';
+import ModeNotice from '@/pages/admin/upwork/components/ModeNotice';
 
 const REVIEWABLE = ['new', 'skipped', 'rejected', 'expired', 'accepted'];
 
@@ -76,9 +77,10 @@ export default function UpworkJobs() {
             <PageHeader
                 eyebrow="Upwork"
                 title="Jobs" count={list.meta?.total}
-                description="Every job found, with the decision behind it. Nothing is deleted, so the history can be used to tune the rules."
+                description="Every job found, with the decision behind it. The history stays until the removal of Upwork data is switched on in System settings; then a job is removed within 24 hours of the last read."
                 action={<CheckForJobs onFinished={list.reload} />}
             />
+            <ModeNotice />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
             <FilterBar>

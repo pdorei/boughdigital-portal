@@ -19,6 +19,14 @@ class UpworkOverviewController extends Controller
         return response()->json(['data' => $this->overview->summary()]);
     }
 
+    /** Whether the pages show the real account, test data or no connection. */
+    public function mode(): JsonResponse
+    {
+        $this->authorize('manage-upwork');
+
+        return response()->json(['data' => $this->overview->mode()]);
+    }
+
     /**
      * The former "Run now": a manual check of every enabled category, with
      * the same rules as "Check for new jobs" (UpworkCheckController).

@@ -12,6 +12,7 @@ use App\Services\Upwork\Client\UpworkAuthenticationException;
 use App\Services\Upwork\Client\UpworkRateLimitedException;
 use App\Services\Upwork\UpworkConnectionTester;
 use App\Services\Upwork\UpworkDriver;
+use App\Services\Upwork\UpworkPermissions;
 use App\Services\Upwork\UpworkSchemaCheck;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -83,7 +84,7 @@ class PlatformConnectionController extends Controller
         $this->authorize('manage-platform-settings');
 
         if (UpworkDriver::problem() || UpworkDriver::usesFixtures()) {
-            return response()->json(['data' => $this->connections(), 'ok' => false, 'message' => UpworkDriver::problem() ?? 'Fixture mode makes no Upwork calls, so there is no schema to check.']);
+            return response()->json(['data' => $this->connections(), 'ok' => false, 'message' => UpworkDriver::problem() ?? 'The portal uses test data and makes no Upwork calls, so there is no schema to check.']);
         }
 
         if (! $this->integrations->get(PlatformIntegrationProvider::Upwork)->isConnected()) {
@@ -163,13 +164,22 @@ class PlatformConnectionController extends Controller
      * One small read-only Upwork call. A failed test is a normal answer
      * (ok: false with the exact reason), not an HTTP error.
      */
-    public function testUpwork(UpworkConnectionTester $tester): JsonResponse
+    public function testUpwork(Request $request, UpworkConnectionTester $tester): JsonResponse
     {
         $this->authorize('manage-platform-settings');
 
-        $result = $tester->test();
+        $result = $tester->test($request->user());
 
         return response()->json(['data' => $this->connections(), 'ok' => $result['ok'], 'message' => $result['message']]);
+    }
+
+    /** Which permissions the Upwork key has. At most four small read-only calls. */
+    public function checkUpworkPermissions(Request $request, UpworkPermissions $permissions): JsonResponse
+    {
+        $this->authorize('manage-platform-settings');
+        $result = $permissions->check($request->user());
+
+        return response()->json(['data' => $this->connections(), ...$result]);
     }
 
     /**

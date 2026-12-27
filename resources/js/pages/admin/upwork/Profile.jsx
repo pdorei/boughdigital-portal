@@ -16,6 +16,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import { deleteUpworkSample, getUpworkCategories, getUpworkProfile, updateUpworkProfile } from '@/api/upwork';
 import { useRowHighlight } from '@/hooks/useRowHighlight';
 import SampleForm from '@/pages/admin/upwork/components/SampleForm';
+import ModeNotice from '@/pages/admin/upwork/components/ModeNotice';
 
 const MAX_WON = 5;
 const emptyWon = () => ({ title: '', category: '', text: '' });
@@ -112,6 +113,7 @@ export default function UpworkProfile() {
                 description="What Claude knows about you when it writes a cover letter or answers screening questions: your summary, up to 2 won proposals for tone, and up to 3 client-safe samples matched to the job's category."
                 action={<Button icon={Plus} onClick={() => setEditing('new')}>Add sample</Button>}
             />
+            <ModeNotice />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
             {loadError ? <ErrorState title="Could not load the profile" copy={loadError} /> : null}

@@ -9,6 +9,7 @@ use App\Services\Upwork\Client\UpworkApiException;
 use App\Services\Upwork\Client\UpworkAuthenticationException;
 use App\Services\Upwork\Client\UpworkRateLimitedException;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -24,6 +25,8 @@ use Throwable;
  */
 class UpworkOAuthService
 {
+    public const FIXTURE_ACCOUNT = 'Fixture data (no Upwork API calls)';
+
     private const REFRESH_MARGIN_SECONDS = 300;
 
     private const DEFAULT_ACCESS_TOKEN_SECONDS = 86400;
@@ -83,7 +86,7 @@ class UpworkOAuthService
         $this->integrations->storeUpworkTokens(
             ['access_token' => 'fixture', 'refresh_token' => null, 'expires_at' => null],
             $user,
-            'Fixture data (no Upwork API calls)',
+            self::FIXTURE_ACCOUNT,
         );
     }
 
@@ -212,7 +215,7 @@ class UpworkOAuthService
                     'client_secret' => $app['client_secret'],
                 ]);
         } catch (ConnectionException) {
-            throw new UpworkApiException('Could not reach Upwork\'s token endpoint. The connection is kept; the next run will try again.');
+            throw new UpworkApiException('Could not reach Upwork to sign in. Nothing was changed. Check the internet connection and try again in a few minutes.');
         }
 
         if ($response->status() === 429) {
@@ -223,14 +226,11 @@ class UpworkOAuthService
         }
 
         if ($response->serverError()) {
-            throw new UpworkApiException("Upwork's token endpoint failed (HTTP {$response->status()}). The connection is kept; the next run will try again.");
+            throw new UpworkApiException("Upwork's token endpoint failed (HTTP {$response->status()}). Upwork has a problem at the moment. Nothing was changed; try again in a few minutes.");
         }
 
         if ($response->failed() || blank($response->json('access_token'))) {
-            // OAuth error codes and descriptions are safe to show; tokens are never echoed back.
-            $reason = collect([$response->json('error'), $response->json('error_description')])->filter(fn ($value) => is_string($value) && $value !== '')->implode(': ');
-
-            throw new UpworkAuthenticationException("Upwork did not issue a token (HTTP {$response->status()}".($reason !== '' ? ', '.Str::limit($reason, 200) : '').').');
+            throw new UpworkAuthenticationException($this->refusal($response, $params['grant_type']));
         }
 
         $expiresIn = $response->json('expires_in');
@@ -241,6 +241,26 @@ class UpworkOAuthService
             // Upwork documents a 24-hour access token; assume that if expires_in is missing.
             'expires_at' => now()->addSeconds(is_numeric($expiresIn) ? (int) $expiresIn : self::DEFAULT_ACCESS_TOKEN_SECONDS)->getTimestamp(),
         ];
+    }
+
+    /**
+     * What went wrong and what to do, in plain words, with Upwork's own code in brackets. OAuth error codes and
+     * descriptions are safe to show; tokens and keys are never repeated.
+     */
+    private function refusal(Response $response, string $grant): string
+    {
+        $text = fn (string $key) => is_string($response->json($key)) ? $response->json($key) : '';
+        $code = strtolower($text('error'));
+        $detail = Str::limit(collect(["HTTP {$response->status()}", implode(': ', array_filter([$text('error'), $text('error_description')]))])->filter()->implode(', '), 220);
+
+        return match (true) {
+            str_contains(strtolower($code.' '.$text('error_description')), 'redirect') => "The callback address is wrong. The Upwork key must have exactly this address: {$this->redirectUri()} ($detail).",
+            in_array($code, ['invalid_client', 'unauthorized_client'], true), $code === '' && $response->status() === 401 => "The Upwork key is wrong: Upwork does not know this client ID and secret. Enter both again on Connections ($detail).",
+            $code === 'invalid_grant' && $grant === 'refresh_token' => "The connection has expired, or access was withdrawn at Upwork ($detail).",
+            $code === 'invalid_grant' => "The sign-in code has expired or was already used. Press Connect Upwork again. If it keeps failing, check that the key has exactly this callback address: {$this->redirectUri()} ($detail).",
+            $code === 'access_denied', $response->status() === 403 => "Upwork refused permission. Sign in with the account that owns the key and allow access ($detail).",
+            default => "Upwork did not issue a token ($detail).",
+        };
     }
 
     /**

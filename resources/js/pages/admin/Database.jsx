@@ -83,7 +83,7 @@ export default function AdminDatabase() {
     const locked = busy || status.running;
 
     const stats = [
-        { label: 'Connection', value: status.connection.name, trend: `${status.connection.driver} · ${status.connection.database}`, icon: Database, variant: 'indigo' },
+        { label: 'Connection', value: status.connection.name, trend: [status.connection.driver, status.connection.database, status.connection.account && `account ${status.connection.account}`].filter(Boolean).join(' · '), icon: Database, variant: 'indigo' },
         { label: 'Migrations run', value: status.totals.ran, trend: `of ${status.totals.files} files`, icon: ListChecks, variant: 'blue' },
         { label: 'Pending', value: status.totals.pending, trend: status.totals.pending ? 'Waiting to run' : 'Up to date', icon: status.totals.pending ? Hourglass : ShieldCheck, variant: status.totals.pending ? 'orange' : 'success' },
         { label: 'Last batch', value: lastBatch ?? '—', trend: 'Rolled back as one', icon: Layers, variant: 'violet' },

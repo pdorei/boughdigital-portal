@@ -25,6 +25,11 @@ class FakeUpworkClient implements UpworkClient
     /** @var list<UpworkSearchQuery> */
     public array $queries = [];
 
+    /** Jobs on one page; null puts everything on one page. */
+    public ?int $pageSize = null;
+
+    private ?string $cursor = null;
+
     /**
      * Fixtures never return partial data; tests may queue warnings here to
      * see how a run records them.
@@ -47,7 +52,7 @@ class FakeUpworkClient implements UpworkClient
 
         // Mimics Upwork: any keyword matches (one keyword unless combined),
         // and the server-side filters are applied.
-        return collect($this->nodes())
+        $jobs = collect($this->nodes())
             ->filter(fn (array $node) => Str::contains(
                 Str::lower(($node['title'] ?? '').' '.($node['description'] ?? '')),
                 array_map(Str::lower(...), $query->keywords),
@@ -56,8 +61,18 @@ class FakeUpworkClient implements UpworkClient
             ->map(fn (array $node) => UpworkJobData::fromNode(Arr::except($this->withPostedTime($node), ['details'])))
             ->filter()
             ->sortByDesc(fn (UpworkJobData $job) => $job->postedAt?->getTimestamp())
-            ->values()
-            ->all();
+            ->values();
+
+        $start = (int) $query->after;
+        $end = $start + ($this->pageSize ?? $jobs->count());
+        $this->cursor = $end < $jobs->count() ? (string) $end : null;
+
+        return $jobs->slice($start, $end - $start)->values()->all();
+    }
+
+    public function nextCursor(): ?string
+    {
+        return $this->cursor;
     }
 
     /**

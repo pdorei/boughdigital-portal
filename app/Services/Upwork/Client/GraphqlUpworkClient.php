@@ -41,8 +41,9 @@ class GraphqlUpworkClient implements UpworkClient
      * totalPostedJobs :31695, totalSpent :31700, verificationStatus :31705,
      * location :31710 (country :32440), totalReviews :31715, totalFeedback :31720.
      *
-     * pagination_eq (:73597) is not sent: only the newest first page is read
-     * and the frequent schedule plus de-duplication covers the rest.
+     * Pages: pagination_eq (:73597) with after and first (:76890; "0" is the
+     * start), pageInfo.endCursor and hasNextPage (:76841). A null connection
+     * is an error, never "no jobs".
      */
     public const SEARCH_QUERY = <<<'GRAPHQL'
 query searchJobs(
@@ -55,6 +56,8 @@ query searchJobs(
     searchType: $searchType
     sortAttributes: $sortAttributes
   ) {
+    totalCount
+    pageInfo { endCursor hasNextPage }
     edges {
       node {
         id
@@ -115,8 +118,12 @@ GRAPHQL;
     /** docs: query user :16405-16421; CurrentUser.id :51068, name :51097. */
     public const CURRENT_USER_QUERY = 'query currentUser { user { id name } }';
 
+    private const PAGE_SIZE = 50;
+
     /** @var list<array{type: string, message: string, fields: list<string>}> */
     private array $warnings = [];
+
+    private ?string $cursor = null;
 
     /**
      * Error codes are matched exactly. Upwork's own code list is not public
@@ -144,22 +151,36 @@ GRAPHQL;
 
     public function searchJobs(UpworkSearchQuery $query): array
     {
+        $this->cursor = null;
         // Keywords plus the filters Upwork applies itself (UpworkSearchQuery,
         // UpworkSearchFilters::serverFilters); the rest is filtered in code.
         $data = $this->post(self::SEARCH_QUERY, [
-            'marketPlaceJobFilter' => $query->filter(),
+            'marketPlaceJobFilter' => [...$query->filter(), 'pagination_eq' => ['after' => $query->after ?? '0', 'first' => self::PAGE_SIZE]],
             'searchType' => 'USER_JOBS_SEARCH',
             'sortAttributes' => [['field' => 'RECENCY']],
         ], 'search');
 
+        $found = $data['marketplaceJobPostingsSearch'] ?? null;
+        if (! is_array($found) || (! is_array($found['edges'] ?? null) && (int) ($found['totalCount'] ?? 1) !== 0)) {
+            throw new UpworkApiException('Upwork answered without search results, so it is not known whether there are new jobs. Try again later.');
+        }
+
+        $next = data_get($found, 'pageInfo.endCursor');
+        $this->cursor = data_get($found, 'pageInfo.hasNextPage') === true && filled($next) && (string) $next !== $query->after ? (string) $next : null;
+
         // A node without any id cannot be stored or de-duplicated: it is dropped.
-        return collect(data_get($data, 'marketplaceJobPostingsSearch.edges', []))
+        return collect($found['edges'] ?? [])
             ->pluck('node')
             ->filter(fn ($node) => is_array($node))
             ->map(fn (array $node) => UpworkJobData::fromNode($node))
             ->filter()
             ->values()
             ->all();
+    }
+
+    public function nextCursor(): ?string
+    {
+        return $this->cursor;
     }
 
     public function jobDetails(string $postingId): ?UpworkJobDetails
@@ -254,7 +275,7 @@ GRAPHQL;
                 ->timeout((int) config('upwork.timeout', 30))
                 ->post(config('upwork.graphql_url'), ['query' => $query, 'variables' => $variables === [] ? new \stdClass : $variables]);
         } catch (ConnectionException) {
-            throw new UpworkApiException('Could not reach the Upwork API.');
+            throw new UpworkApiException('Could not reach the Upwork API. The connection is kept. Check the internet connection and try again in a few minutes.');
         }
 
         $errors = array_values(array_filter((array) ($response->json('errors') ?? []), 'is_array'));
@@ -267,7 +288,7 @@ GRAPHQL;
         }
 
         if ($response->status() === 401) {
-            throw new UpworkAuthenticationException('Upwork rejected the access token (HTTP 401). Reconnect Upwork.');
+            throw new UpworkAuthenticationException('Upwork rejected the access token (HTTP 401): it has expired, or access was withdrawn at Upwork. Reconnect Upwork.');
         }
 
         if ($response->status() === 403) {
@@ -275,7 +296,7 @@ GRAPHQL;
                 throw $this->scopeException($scopeErrors);
             }
 
-            throw new UpworkForbiddenException('Upwork refused access (HTTP 403). Reconnect Upwork.');
+            throw new UpworkForbiddenException('Upwork refused permission (HTTP 403). Check the permissions of the key in the Upwork API Center, then reconnect Upwork.');
         }
 
         if ($response->failed()) {

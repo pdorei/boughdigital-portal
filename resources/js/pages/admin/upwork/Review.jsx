@@ -13,6 +13,7 @@ import { getUpworkJobs, reviewUpworkJob } from '@/api/upwork';
 import { refreshNavBadges } from '@/hooks/useNavBadges';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import JobFacts from '@/pages/admin/upwork/components/JobFacts';
+import ModeNotice from '@/pages/admin/upwork/components/ModeNotice';
 
 export default function UpworkReview() {
     const list = usePaginatedList(getUpworkJobs, { initialFilters: { status: 'review' }, perPage: 20, keepRows: false });
@@ -45,6 +46,7 @@ export default function UpworkReview() {
                 title="Review" count={list.meta?.total}
                 description="Borderline jobs, oldest first. Yes drafts a proposal for approval; No rejects the job (it stays in the history)."
             />
+            <ModeNotice />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
             {list.error ? <ErrorState title="Could not load the review queue" copy={list.error} /> : null}

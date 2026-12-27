@@ -13,6 +13,7 @@ import PageHeader from '@/components/layout/PageHeader';
 import { useRowHighlight } from '@/hooks/useRowHighlight';
 import { deleteUpworkCategory, getUpworkCategories, updateUpworkCategory } from '@/api/upwork';
 import CategoryForm from '@/pages/admin/upwork/components/CategoryForm';
+import ModeNotice from '@/pages/admin/upwork/components/ModeNotice';
 
 export default function UpworkCategories() {
     const [categories, setCategories] = useState(null);
@@ -61,6 +62,7 @@ export default function UpworkCategories() {
                 description="The kinds of work to look for. Each category has its own keywords, and Claude places every job in one enabled category or skips it."
                 action={<Button icon={Plus} onClick={() => setEditing('new')}>Add category</Button>}
             />
+            <ModeNotice />
             <Toast message={message} />
             {error ? <Toast message={error} tone="error" /> : null}
             {categories && categories.length && !enabledCount ? (

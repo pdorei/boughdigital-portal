@@ -3,6 +3,7 @@
 namespace App\Services\Upwork;
 
 use App\Enums\PlatformIntegrationProvider;
+use App\Models\User;
 use App\Services\Integrations\PlatformIntegrationService;
 use App\Services\Upwork\Client\GraphqlUpworkClient;
 use App\Services\Upwork\Client\UpworkApiException;
@@ -27,24 +28,35 @@ class UpworkConnectionTester
     ) {}
 
     /**
+     * Every test that reached Upwork, passed or not, is kept in the history of the connection.
+     *
      * @return array{ok: bool, message: string}
      */
-    public function test(): array
+    public function test(User $user): array
     {
         if ($problem = UpworkDriver::problem()) {
             return ['ok' => false, 'message' => $problem];
         }
 
         if ($this->oauth->usesFixtures()) {
-            return ['ok' => false, 'message' => 'Fixture mode (UPWORK_DRIVER=fake or unset): no Upwork API call was made. Set UPWORK_DRIVER=graphql to test the real connection.'];
+            return ['ok' => false, 'message' => 'Fixture mode (UPWORK_DRIVER=fake or unset): the portal uses test data and made no Upwork API call. Set UPWORK_DRIVER=graphql to test the real connection.'];
         }
 
         if (! $this->integrations->get(PlatformIntegrationProvider::Upwork)->isConnected()) {
             return ['ok' => false, 'message' => 'Upwork is not connected. Connect it first.'];
         }
 
+        $result = $this->ask();
+        $this->integrations->logTest(PlatformIntegrationProvider::Upwork, $user, $result['ok'], $result['message']);
+
+        return $result;
+    }
+
+    /** @return array{ok: bool, message: string} */
+    private function ask(): array
+    {
         try {
-            $user = $this->client->currentUser();
+            $account = $this->client->currentUser();
         } catch (UpworkAuthenticationException $exception) {
             // accessToken() already marks a refused refresh; mark a rejected token too.
             $this->integrations->markError(PlatformIntegrationProvider::Upwork, $exception->getMessage());
@@ -69,12 +81,12 @@ class UpworkConnectionTester
             return ['ok' => false, 'message' => 'Connected, but Upwork returned errors: '.$message];
         }
 
-        if (blank($user['id'])) {
+        if (blank($account['id'])) {
             return ['ok' => false, 'message' => 'Upwork answered without the user\'s id. The connection may lack the scope for the current user.'];
         }
 
-        $this->integrations->recordSuccessfulTest(PlatformIntegrationProvider::Upwork, $user['name']);
+        $this->integrations->recordSuccessfulTest(PlatformIntegrationProvider::Upwork, $account['name']);
 
-        return ['ok' => true, 'message' => 'Upwork connection works'.(filled($user['name']) ? " (signed in as {$user['name']})." : '.')];
+        return ['ok' => true, 'message' => 'Upwork connection works'.(filled($account['name']) ? " (signed in as {$account['name']})." : '.')];
     }
 }

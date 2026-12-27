@@ -47,6 +47,9 @@ use Throwable;
  * which no run starts. Before any call, the schema-check lock must be open
  * for discovery.
  *
+ * A search reads the next page only while its jobs can still be new enough, up
+ * to upwork.max_pages_per_search. Every page is one call.
+ *
  * Final status: Failed when every search failed, the token was rejected, a
  * scope is missing or something unexpected broke; Partial when the run
  * finished but recorded errors (failed keywords or details, partial data,
@@ -186,7 +189,8 @@ class UpworkJobDiscoveryService
                 return ['run' => $run, 'new_job_ids' => []];
             }
 
-            foreach ($this->queries($settings, $categories, (bool) $run->compare_modes) as $query) {
+            $queries = $this->queries($settings, $categories, (bool) $run->compare_modes);
+            while ($query = array_shift($queries)) {
                 if ($run->api_calls >= $maxCalls) {
                     $run->addError('api_call_cap', "Stopped after {$maxCalls} API calls (per-run cap).");
                     break;
@@ -218,6 +222,7 @@ class UpworkJobDiscoveryService
                 }
 
                 $searchesOk++;
+                $cursor = $this->client->nextCursor();
                 $this->recordWarnings($run, ['keyword' => $query->label()]);
                 $filters = UpworkSearchFilters::effective($settings, $query->category);
 
@@ -253,6 +258,15 @@ class UpworkJobDiscoveryService
                         $stats->added($query->category->slug);
                     } else {
                         $stats->skip('already_known');
+                    }
+                }
+
+                // Newest first: when the last job of a page is still new enough, the next page can hold more.
+                if ($cursor !== null && $results !== [] && $this->isFresh($results[array_key_last($results)], $maxAge)) {
+                    if ($query->page < (int) config('upwork.max_pages_per_search', 3)) {
+                        array_unshift($queries, $query->next($cursor));
+                    } else {
+                        $stats->cutOff($query->label());
                     }
                 }
             }

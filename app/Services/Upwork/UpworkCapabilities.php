@@ -122,6 +122,7 @@ class UpworkCapabilities
 
         return [
             'connected' => $connected,
+            'test_data' => UpworkDriver::usesFixtures(),
             'last_error' => $integration->last_error,
             'access_expires_at' => $connected && ($expires = $integration->credentials['expires_at'] ?? null) ? CarbonImmutable::createFromTimestamp((int) $expires)->toISOString() : null,
             'refresh_expires_at' => $connected ? $integration->setting('refresh_token_expires_at') : null,

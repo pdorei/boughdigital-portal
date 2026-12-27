@@ -46,15 +46,23 @@ class QueueHealth
         Cache::put(self::SCHEDULER, now()->timestamp, now()->addDays(7));
     }
 
+    /** @return list<array{label: string, seen_at: ?string, ok: bool}> empty when jobs run at once, without a worker */
+    public function processes(): array
+    {
+        $state = function (string $label, string $key): array {
+            $time = ($seen = Cache::get($key)) ? Carbon::createFromTimestamp($seen) : null;
+
+            return ['label' => $label, 'seen_at' => $time?->toISOString(), 'ok' => $time !== null && $time->gt(now()->subMinutes(self::LATE_MINUTES))];
+        };
+
+        return config('queue.default') === 'sync' ? [] : [$state('Worker', self::WORKER), $state('Scheduler', self::SCHEDULER)];
+    }
+
     public function show(): array
     {
-        $driver = config('queue.default');
-        $seen = fn (string $key) => ($time = Cache::get($key)) ? Carbon::createFromTimestamp($time) : null;
-        $state = fn (string $label, ?Carbon $time) => ['label' => $label, 'seen_at' => $time?->toISOString(), 'ok' => $time !== null && $time->gt(now()->subMinutes(self::LATE_MINUTES))];
-
         return [
-            'driver' => $driver,
-            'processes' => $driver === 'sync' ? [] : [$state('Worker', $seen(self::WORKER)), $state('Scheduler', $seen(self::SCHEDULER))],
+            'driver' => config('queue.default'),
+            'processes' => $this->processes(),
             'queues' => array_map(fn (string $name) => ['name' => $name, 'waiting' => rescue(fn () => Queue::size($name), null, false)], self::names()),
             'failed' => DB::table('failed_jobs')->latest('id')->limit(25)->get()->map(fn ($row) => $this->failure($row))->all(),
             'failed_total' => DB::table('failed_jobs')->count(),

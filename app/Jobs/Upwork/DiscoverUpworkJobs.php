@@ -9,6 +9,7 @@ use App\Services\Upwork\UpworkManualCheckService;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Throwable;
 
 /**
  * One check for new jobs, then a scoring job per new Upwork job. A manual
@@ -47,7 +48,17 @@ class DiscoverUpworkJobs implements RunsOnPlatform, ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $result = $discovery->run($this->trigger, $run);
+        try {
+            $result = $discovery->run($this->trigger, $run);
+        } catch (Throwable $exception) {
+            // The check is marked failed; what it had already stored is still scored.
+            if ($broken = $run ?? UpworkRun::query()->where('trigger', $this->trigger)->latest('id')->first()) {
+                $checks->scoreLeftOver($broken);
+            }
+
+            throw $exception;
+        }
+
         $checks->logFinished($result['run']);
 
         foreach ($result['new_job_ids'] as $jobId) {

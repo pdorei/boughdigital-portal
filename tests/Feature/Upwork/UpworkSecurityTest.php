@@ -74,6 +74,7 @@ class UpworkSecurityTest extends TestCase
             ['get', '/admin/upwork/oauth/connect'],
             ['get', '/admin/upwork/oauth/callback?state=x&code=y'],
             ['getJson', '/admin/api/upwork/overview'],
+            ['getJson', '/admin/api/upwork/mode'],
             ['postJson', '/admin/api/upwork/runs'],
             ['getJson', '/admin/api/upwork/checks/preview'],
             ['postJson', '/admin/api/upwork/checks'],
@@ -102,6 +103,7 @@ class UpworkSecurityTest extends TestCase
             ['getJson', '/admin/api/connections'],
             ['patchJson', '/admin/api/connections/anthropic', ['api_key' => 'sk-ant-attacker-key-000000000000']],
             ['postJson', '/admin/api/connections/upwork/test'],
+            ['postJson', '/admin/api/connections/upwork/permissions'],
             ['postJson', '/admin/api/connections/upwork/disconnect'],
             ['postJson', '/admin/api/connections/anthropic/disconnect'],
         ];

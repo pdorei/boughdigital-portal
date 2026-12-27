@@ -3,7 +3,7 @@ export function statusTone(status) {
         return 'success';
     }
 
-    if (['on_hold', 'backlog', 'draft', 'paused', 'high', 'urgent', 'error', 'rate_limited', 'failed', 'partial', 'submission_unknown', 'overdue', 'due_soon', 'held', 'check', 'queried', 'blocked', 'revisions', 'needs_review', 'requested', 'dry_run', 'complaint'].includes(status)) {
+    if (['on_hold', 'backlog', 'draft', 'paused', 'high', 'urgent', 'error', 'rate_limited', 'failed', 'partial', 'submission_unknown', 'overdue', 'due_soon', 'held', 'check', 'queried', 'blocked', 'revisions', 'needs_review', 'requested', 'dry_run', 'simulated', 'complaint'].includes(status)) {
         return 'warning';
     }
 

@@ -64,6 +64,18 @@ No email reaches a client without an approval record from the Team Leader respon
 
 Sending is simulated until `PORTAL_OUTBOUND_MAIL=mail`. A simulated email is labelled as simulated.
 
+### Emails to leads in test mode
+
+| | Test mode | Real sending | Sent elsewhere by a person |
+|---|---|---|---|
+| Result of the email | Simulated | Sent, or Failed | Recorded as a message |
+| Lead becomes Sent, last contact is set | No | Yes | Yes |
+| Counts in Sent today, the funnel and results | No | Yes | Funnel and results |
+| Takes a place in the daily limit | Of a separate test count | Yes | No |
+| Follow-ups | Simulated only | After real emails only | None |
+
+When real sending is switched on, emails that test mode planned become drafts that a person has to check and schedule again. Automatic follow-ups to a simulated email are cancelled. A warm-up starts counting at the first real email.
+
 ## Incoming messages
 
 Messages come from the client portal, Gmail, WhatsApp, or are added by hand. Gmail and WhatsApp need their connection. Upwork messages never reach this inbox: Upwork is for Super Admins only.

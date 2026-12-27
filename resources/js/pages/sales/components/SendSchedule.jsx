@@ -59,9 +59,8 @@ export default function SendSchedule({ choices, onChanged }) {
             {(schedule) => (
                 <div className="form-stack">
                     <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
-                    {schedule.live ? null : <p className="notice notice-info">Test mode: emails are recorded as simulated and nothing leaves the portal.</p>}
                     <StatsGrid stats={[
-                        { label: 'Sent today', value: schedule.sent, trend: schedule.limit_today < schedule.settings.daily_limit ? `Limit ${schedule.limit_today} today, growing to ${schedule.settings.daily_limit}` : `Limit ${schedule.settings.daily_limit}`, icon: Send, variant: 'blue' },
+                        { label: 'Sent today', value: schedule.sent, trend: schedule.limit_today < schedule.settings.daily_limit ? `Limit ${schedule.limit_today} today, growing to ${schedule.settings.daily_limit}` : `Limit ${schedule.settings.daily_limit}${schedule.simulated ? `. ${schedule.simulated} simulated` : ''}`, icon: Send, variant: 'blue' },
                         { label: 'Planned today', value: schedule.sends.filter((send) => send.status === 'scheduled').length, trend: schedule.timezone, icon: CalendarClock, variant: 'violet' },
                         { label: 'Waiting for a time', value: schedule.waiting, trend: 'Planned on the next sending day', icon: Hourglass, variant: 'orange' },
                     ]} />
@@ -94,7 +93,7 @@ export default function SendSchedule({ choices, onChanged }) {
                             { key: 'company', label: 'Company', render: (send) => <><button className="client-link link-button" type="button" onClick={() => setOpenId(send.lead_id)}>{send.company}</button><span className="cell-sub">{send.subject}</span></> },
                             { key: 'time', label: 'Time', cellClassName: 'cell-nowrap', render: (send) => send.time || '—' },
                             { key: 'step', label: 'Email', render: (send) => <>{send.step}{send.automatic ? <span className="cell-sub">Automatic</span> : null}</> },
-                            { key: 'status', label: 'Status', render: (send) => <><Badge status={send.status}>{send.status}</Badge>{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.delivery === 'simulated' ? <span className="cell-sub">Simulated</span> : null}</> },
+                            { key: 'status', label: 'Status', render: (send) => <><Badge status={send.status}>{send.status}</Badge>{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.status === 'simulated' ? <span className="cell-sub">Not sent</span> : null}</> },
                             { key: 'actions', label: 'Actions', render: (send) => (editable && send.status === 'scheduled' ? <RowActions label={`Open actions for ${send.company}`} actions={[{ label: 'Cancel email', icon: CircleX, variant: 'danger', confirm: { title: 'Cancel this email?', description: `The email to ${send.company} will not be sent.`, confirmLabel: 'Cancel email', cancelLabel: 'Keep it' }, onClick: () => change(() => cancelSend(workspaceSlug, send.id), 'Email cancelled.') }]} /> : null) },
                         ]} />
                     ) : <EmptyState icon={CalendarClock} title="Nothing planned today" copy="Schedule an email from a lead." />}

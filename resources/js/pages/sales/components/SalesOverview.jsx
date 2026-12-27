@@ -27,7 +27,7 @@ export default function SalesOverview({ choices }) {
             {(data) => (
                 <div className="form-stack">
                     <StatsGrid stats={[
-                        { label: 'Sent today', value: data.sent_today, trend: `Limit ${data.daily_limit} a day${data.next_send ? `. Next at ${formatDateTime(data.next_send)}` : ''}`, icon: Send, variant: 'blue' },
+                        { label: 'Sent today', value: data.sent_today, trend: `Limit ${data.daily_limit} a day${data.simulated_today ? `. ${data.simulated_today} simulated` : ''}${data.next_send ? `. Next at ${formatDateTime(data.next_send)}` : ''}`, icon: Send, variant: 'blue' },
                         { label: 'Replies', value: data.replies, trend: `Leads, last 7 days. ${change(data.replies, data.replies_before)}`, icon: Reply, variant: 'emerald' },
                         { label: 'Meetings', value: data.meetings_month, trend: 'Agreed this month', icon: CalendarCheck, variant: 'violet' },
                         { label: 'In the proposal queue', value: data.proposals_waiting, trend: `${formatNumber(data.queued)} emails waiting to be sent`, icon: FileText, variant: 'orange' },
@@ -39,7 +39,7 @@ export default function SalesOverview({ choices }) {
                                 <li className="list-row" key={lead.id}>
                                     <span>
                                         <button className="client-link link-button" type="button" onClick={() => setOpenId(lead.id)}>{lead.company}</button>
-                                        <span className="cell-sub">{lead.last || (lead.has_draft ? 'Opened the proposal. A follow-up is ready to check.' : lead.status === 'replied' ? 'Replied. Answer from the lead.' : 'The proposal is ready to send.')}</span>
+                                        <span className="cell-sub">{lead.last || (lead.has_draft ? 'An email is written and waits for your check.' : lead.status === 'replied' ? 'Replied. Answer from the lead.' : 'The proposal is ready to send.')}</span>
                                     </span>
                                     <Badge status={lead.status}>{lead.status_label}</Badge>
                                 </li>

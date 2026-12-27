@@ -133,18 +133,19 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                                             <li key={message.id} className={message.direction === 'out' ? 'is-out' : undefined}>
                                                 <p className="preserve-lines">{message.body}</p>
                                                 <FileLinks files={message.files} />
-                                                <small>{message.direction === 'out' ? message.by || 'Us' : lead.contact_name || lead.company} · {formatDateTime(message.at)}{message.delivery === 'simulated' ? ' · Simulated, not sent' : ''}</small>
+                                                <small>{message.direction === 'out' ? message.by || 'Us' : lead.contact_name || lead.company} · {formatDateTime(message.at)}{{ external: ' · Sent elsewhere', simulated: ' · Not sent' }[message.delivery]}</small>
+                                                {message.delivery === 'simulated' ? <div><Badge status="simulated">Simulated</Badge></div> : null}
                                             </li>
                                         ))}
                                     </ul>
                                     {!lead.messages.length ? <p className="muted">No messages yet.</p> : null}
                                     {lead.sends.length ? (
                                         <div>
-                                            <h3 className="card-title">Scheduled emails</h3>
+                                            <h3 className="card-title">Planned and earlier emails</h3>
                                             <ul className="list">
                                                 {lead.sends.map((send) => (
                                                     <li className="list-row" key={send.id}>
-                                                        <span>{send.step}. {send.subject}{send.automatic ? <span className="cell-sub">Automatic</span> : null}{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.status === 'draft' ? <span className="cell-sub">Written after they opened the page. It waits for you.</span> : null}</span>
+                                                        <span>{send.step}. {send.subject}{send.automatic ? <span className="cell-sub">Automatic</span> : null}{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.status === 'draft' && !send.failure ? <span className="cell-sub">Written after they opened the page. It waits for you.</span> : null}</span>
                                                         <span className="inline-actions">
                                                             <Badge status={send.status}>{send.status}</Badge>
                                                             {can('sales.schedule.update') && send.status === 'draft' ? <Button icon={CalendarClock} variant="secondary" disabled={busy} onClick={() => { setDraft({ subject: send.subject, body: send.body, stamp: Date.now() }); setModal('schedule'); }}>Check and schedule</Button> : null}

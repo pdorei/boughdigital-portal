@@ -22,7 +22,7 @@ export default function SalesHistory({ client }) {
                             <li key={message.id} className={message.direction === 'out' ? 'is-out' : undefined}>
                                 <p className="preserve-lines">{message.body}</p>
                                 <FileLinks files={message.files} />
-                                <small>{message.direction === 'out' ? message.by || 'Us' : client.name} · {formatDateTime(message.at)}</small>
+                                <small>{message.direction === 'out' ? message.by || 'Us' : client.name} · {formatDateTime(message.at)}{message.delivery === 'simulated' ? ' · Simulated, not sent' : ''}</small>
                             </li>
                         ))}
                     </ul>

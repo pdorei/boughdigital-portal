@@ -86,7 +86,8 @@ class TeamOverviewService
         $steps = [LeadStatus::Sent, LeadStatus::Opened, LeadStatus::Replied, LeadStatus::Meeting, LeadStatus::Won];
 
         return [
-            'sent_today' => (clone $sends)->whereDate('send_date', $today->toDateString())->where('status', 'sent')->count(),
+            'sent_today' => (clone $sends)->whereDate('send_date', $today->toDateString())->reallySent()->count(),
+            'simulated_today' => (clone $sends)->whereDate('send_date', $today->toDateString())->where('delivery', 'simulated')->count(),
             'daily_limit' => $this->outreach->limit($workspace, $today),
             'queued' => (clone $sends)->whereIn('status', ['queued', 'scheduled'])->count(),
             'replies' => LeadMessage::query()->whereBelongsTo($workspace)->where('direction', 'in')->where('created_at', '>=', $week)->distinct()->count('lead_id'),
@@ -102,7 +103,7 @@ class TeamOverviewService
             'month' => [
                 ['label' => 'Leads found', 'count' => Lead::query()->whereBelongsTo($workspace)->where('created_at', '>=', $month)->count()],
                 ['label' => 'Proposals written', 'count' => LeadProposal::query()->whereBelongsTo($workspace)->whereNotNull('content')->where('created_at', '>=', $month)->count()],
-                ['label' => 'Leads emailed', 'count' => (clone $sends)->where('status', 'sent')->where('sent_at', '>=', $month)->distinct()->count('lead_id')],
+                ['label' => 'Leads emailed', 'count' => (clone $sends)->reallySent()->where('sent_at', '>=', $month)->distinct()->count('lead_id')],
                 ['label' => 'Opened', 'count' => LeadProposal::query()->whereBelongsTo($workspace)->where('first_viewed_at', '>=', $month)->count()],
                 ['label' => 'Replied', 'count' => LeadMessage::query()->whereBelongsTo($workspace)->where('direction', 'in')->where('created_at', '>=', $month)->distinct()->count('lead_id')],
                 ['label' => 'Meetings', 'count' => Lead::query()->whereBelongsTo($workspace)->where('meeting_at', '>=', $month)->count()],

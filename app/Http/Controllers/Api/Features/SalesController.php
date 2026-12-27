@@ -150,7 +150,7 @@ class SalesController extends FeatureController
 
             return [
                 'id' => $lead->id, 'lead_id' => $lead->id, 'company' => $lead->company, 'website' => $lead->website, 'type' => $lead->salesType?->name, 'stage' => $stage?->value ?? 'none', 'stage_label' => $stage?->label() ?? 'No page yet', 'progress' => $progress,
-                'note' => $lead->proposal?->stage_note, 'contact' => $lead->email ? 'email' : ($lead->contact_form_url ? 'form' : null), 'updated_at' => ($lead->proposal ?? $lead)->updated_at?->toISOString(),
+                'note' => $lead->proposal?->stage_note, 'simulated' => (bool) $lead->is_simulated, 'contact' => $lead->email ? 'email' : ($lead->contact_form_url ? 'form' : null), 'updated_at' => ($lead->proposal ?? $lead)->updated_at?->toISOString(),
             ];
         });
     }
@@ -244,7 +244,7 @@ class SalesController extends FeatureController
         return [
             ...$this->summary($lead), ...$lead->only(['phone', 'notes', 'sales_type_id', 'owner_id', 'follow_ups']), 'extra' => $lead->extra ?? [], 'may_name' => app(PastClientService::class)->matches($lead),
             'messages' => $lead->messages->map(fn ($message) => ['id' => $message->id, 'direction' => $message->direction, 'channel' => $message->channel, 'body' => $message->body, 'delivery' => $message->delivery, 'by' => $message->creator?->name, 'at' => $message->created_at?->toISOString(), 'files' => MessageFileService::present($message->files->concat($message->inbox_message_id ? $message->inboxFiles : []), $this->workspace())]),
-            'sends' => $lead->sends->map(fn ($send) => ['id' => $send->id, 'step' => $send->step, 'subject' => $send->subject, 'body' => $send->status === 'draft' ? $send->body : null, 'automatic' => $send->automatic, 'status' => $send->status, 'failure' => $send->failure, 'scheduled_at' => $send->scheduled_at?->toISOString()]),
+            'sends' => $lead->sends->map(fn ($send) => ['id' => $send->id, 'step' => $send->step, 'subject' => $send->subject, 'body' => $send->status === 'draft' ? $send->body : null, 'automatic' => $send->automatic, 'status' => $send->result(), 'failure' => $send->failure, 'scheduled_at' => $send->scheduled_at?->toISOString()]),
             'proposal' => $proposal ? ['stage' => $proposal->stage->value, 'stage_label' => $proposal->stage->label(), 'note' => $proposal->stage_note, 'review' => $proposal->website_review, 'figures' => $proposal->semrush_snapshot, 'content' => $proposal->content, 'is_public' => $proposal->is_public, 'views' => $proposal->views, 'last_viewed_at' => $proposal->last_viewed_at?->toISOString(), 'url' => route('proposal.show', $proposal->slug)] : null,
             'client' => $lead->client ? ['name' => $lead->client->name, 'slug' => $user->can('view', $lead->client) ? $lead->client->slug : null] : null,
         ];

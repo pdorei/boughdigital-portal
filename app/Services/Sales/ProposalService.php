@@ -266,7 +266,7 @@ class ProposalService
         abort_unless($user->hasPermission('sales.proposals.view', $workspace), 403);
 
         return Pagination::paginate(Lead::query()->whereBelongsTo($workspace)->with(['salesType:id,name', 'proposal'])
-            ->withExists(['sends as is_planned' => fn ($q) => $q->whereIn('status', ['queued', 'scheduled', 'sending'])])
+            ->withExists(['sends as is_planned' => fn ($q) => $q->whereIn('status', ['queued', 'scheduled', 'sending']), 'messages as is_simulated' => fn ($q) => $q->where('delivery', 'simulated')])
             ->whereIn('status', [LeadStatus::Queued, LeadStatus::ProposalReady])
             // A lead from Upwork is answered on Upwork and gets no page here.
             ->where('identity', 'not like', 'upwork:%')
@@ -302,12 +302,20 @@ class ProposalService
         if ($request->user() || $agent === '' || preg_match('/bot|crawl|spider|preview|facebookexternalhit|slack|whatsapp|curl|wget|python|headless/i', $agent) || $request->headers->get('Purpose') === 'prefetch') {
             return;
         }
-        DB::transaction(function () use ($proposal) {
+        // Test mode reached nobody, so this visit is not the lead opening our email. It counts as a view and no more.
+        $simulated = $proposal->lead->onlySimulated();
+        DB::transaction(function () use ($proposal, $simulated) {
             $proposal->newQuery()->whereKey($proposal->id)->update(['views' => DB::raw('views + 1'), 'last_viewed_at' => now()]);
+            if ($simulated) {
+                return;
+            }
             $proposal->newQuery()->whereKey($proposal->id)->whereNull('first_viewed_at')->update(['first_viewed_at' => now()]);
             app(LeadService::class)->move($proposal->lead, [LeadStatus::Sent], LeadStatus::Opened);
             $this->outreach->draftAfterView($proposal->lead);
         });
+        if ($simulated) {
+            return;
+        }
         // Once per proposal: the key does not change with later visits.
         $owner = $proposal->lead->owner_id ? [$proposal->lead->owner_id] : $this->notifier->members($proposal->workspace_id, UserRole::Sales);
         $this->notifier->send($proposal->workspace_id, $owner, 'proposal.opened', "{$proposal->lead->company} opened their proposal. A good time to follow up.", 'sales', (string) $proposal->id);

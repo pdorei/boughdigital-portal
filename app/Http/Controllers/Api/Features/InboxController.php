@@ -14,6 +14,7 @@ use App\Services\Clients\TeamLeaderService;
 use App\Services\Messaging\InboxService;
 use App\Services\Messaging\MessageFileService;
 use App\Services\Messaging\MessageSettings;
+use App\Services\Messaging\OutboundMail;
 use App\Services\Messaging\OutboxService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -236,6 +237,7 @@ class InboxController extends FeatureController
             'assignees' => $user->hasPermission('inbox.messages.reassign', $workspace) ? $this->inbox->assignees($message) : [],
             'documents' => $message->client_id && $user->hasPermission('operations.documents.view', $workspace) ? ClientDocument::query()->where('client_id', $message->client_id)->whereNotNull('storage_path')->latest('id')->limit(100)->get(['id', 'title'])->map(fn ($document) => ['value' => $document->id, 'label' => $document->title]) : [],
             'suggestion' => $this->suggestion($message),
+            'live' => OutboundMail::isLive(),
             'can' => ['reply' => $message->status === 'open' && $user->hasPermission('inbox.messages.reply', $workspace), 'reassign' => $user->hasPermission('inbox.messages.reassign', $workspace)],
         ]);
     }

@@ -158,7 +158,7 @@ class GmailService
         $address = mb_strtolower(trim((string) $address));
         $later = (bool) preg_match('/^Status:\s*4\./mi', $text);
         if (($final || $later || isset($headers['x-failed-recipients'])) && filter_var($address, FILTER_VALIDATE_EMAIL)
-            && OutreachSend::query()->where('workspace_id', $workspaceId)->where('status', 'sent')->whereHas('lead', fn ($q) => $q->whereRaw('lower(email) = ?', [$address]))->exists()) {
+            && OutreachSend::query()->where('workspace_id', $workspaceId)->reallySent()->whereHas('lead', fn ($q) => $q->whereRaw('lower(email) = ?', [$address]))->exists()) {
             CommercialEmail::bounced($workspaceId, $address, ! $later);
         }
 

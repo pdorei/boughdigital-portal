@@ -62,7 +62,7 @@ class CommercialEmail
         $email = mb_strtolower(trim($email));
         DatabaseContext::forWorkspace($workspaceId, function () use ($workspaceId, $email, $final): void {
             foreach (Lead::query()->where('workspace_id', $workspaceId)->whereRaw('lower(email) = ?', [$email])->get() as $lead) {
-                $again = $lead->email_problem === 'soft' && $lead->sends()->where('status', 'sent')->where('sent_at', '>', $lead->email_problem_at)->exists();
+                $again = $lead->email_problem === 'soft' && $lead->sends()->reallySent()->where('sent_at', '>', $lead->email_problem_at)->exists();
                 if ($final || $again || $lead->email_problem === null) {
                     $lead->update(['email_problem' => $final || $again ? 'hard' : 'soft', 'email_problem_at' => now()]);
                 }

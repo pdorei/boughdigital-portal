@@ -48,6 +48,12 @@ class Lead extends Model
         return $this->hasMany(OutreachSend::class);
     }
 
+    /** Written to in test mode only: nothing reached them, and they did not write to us. */
+    public function onlySimulated(): bool
+    {
+        return $this->messages()->where('delivery', 'simulated')->exists() && $this->messages()->whereRaw("delivery is distinct from 'simulated'")->doesntExist();
+    }
+
     protected function casts(): array
     {
         return [

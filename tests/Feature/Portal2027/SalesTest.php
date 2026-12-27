@@ -90,9 +90,9 @@ class SalesTest extends TestCase
             $this->assertTrue($gap >= 3 && $gap <= 30, "gap $gap");
         }
         $this->travelTo(CarbonImmutable::parse('2026-03-09 12:00', 'Australia/Sydney'));
-        $this->assertSame('sent', $outreach->sendDue($this->space->refresh())->status);
+        $this->assertSame('simulated', $outreach->sendDue($this->space->refresh())->status);
         $this->assertNull($outreach->sendDue($this->space), 'no burst after a delay');
-        $this->assertSame('simulated', OutreachSend::query()->where('status', 'sent')->sole()->delivery);
+        $this->assertSame([1, 0], [OutreachSend::query()->where('delivery', 'simulated')->count(), OutreachSend::query()->where('status', 'sent')->count()]);
         Mail::assertNothingOutgoing();
     }
 

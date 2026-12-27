@@ -217,8 +217,8 @@ class SalesCompletionTest extends TestCase
         // The person sends the text through the form and records it.
         $this->postJson($this->url("sales/leads/$form->id/reply"), ['body' => 'Sent by form', 'sent_elsewhere' => true])->assertSuccessful()->assertJsonPath('data.status', 'sent');
         $this->work(120);
-        $this->assertSame(['sent', 'simulated'], [$send->refresh()->status, $send->delivery]);
-        $this->assertSame('sent', $mail->refresh()->status->value);
+        $this->assertSame(['simulated', 'simulated'], [$send->refresh()->status, $send->delivery]);
+        $this->assertSame('proposal_ready', $mail->refresh()->status->value, 'test mode reached nobody');
     }
 
     public function test_follow_ups_go_out_on_their_day_and_stop_for_every_reason(): void
@@ -251,7 +251,7 @@ class SalesCompletionTest extends TestCase
         $this->assertStringContainsString('Hi Jo,', $second->body);
         $this->assertStringContainsString("/p/page-{$leads['goes']->id}", $second->body);
         $this->work(120);
-        $this->assertSame('sent', $second->refresh()->status);
+        $this->assertSame('simulated', $second->refresh()->status);
 
         // The later steps, and then no more.
         foreach ([4, 7] as $days) {
@@ -261,7 +261,7 @@ class SalesCompletionTest extends TestCase
         }
         $this->travel(60)->days();
         $this->assertSame(0, $outreach->queueFollowUps($this->space));
-        $this->assertSame(4, $leads['goes']->sends()->where('status', 'sent')->count());
+        $this->assertSame(['sent', 'simulated', 'simulated', 'simulated'], $leads['goes']->sends()->orderBy('step')->pluck('status')->all());
         $this->assertSame(1, $old->sends()->count(), 'written to before the switch');
         foreach (['replied', 'unsubscribed', 'bounced', 'lost', 'meeting', 'paused'] as $name) {
             $this->assertSame(1, $leads[$name]->sends()->count(), $name);
@@ -385,7 +385,7 @@ class SalesCompletionTest extends TestCase
         $this->assertSame([1, 0], [Lead::query()->count(), $lead->messages()->count()]);
         $this->as('team_leader')->postJson($this->url("outbox/$email/approve"))->assertOk();
         $this->postJson($this->url("outbox/$email/send"))->assertOk();
-        $this->assertSame(['Archived client', 'sent', 1], [$lead->refresh()->salesType->name, $lead->status->value, $lead->messages()->count()]);
+        $this->assertSame(['Archived client', 'queued', 'simulated'], [$lead->refresh()->salesType->name, $lead->status->value, $lead->messages()->sole()->delivery], 'kept, but test mode reached nobody');
     }
 
     public function test_the_overview_names_who_waits_and_compares_with_last_week(): void

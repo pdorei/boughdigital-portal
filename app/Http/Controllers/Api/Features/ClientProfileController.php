@@ -40,7 +40,7 @@ class ClientProfileController extends FeatureController
     public function history(Request $request, string $workspace, int $client): JsonResponse
     {
         return $this->data($this->profiles->history($this->openClient($client), $request->user())->map(fn (LeadMessage $message) => [
-            'id' => $message->id, 'direction' => $message->direction, 'body' => $message->body, 'by' => $message->creator?->name, 'at' => $message->created_at?->toISOString(),
+            'id' => $message->id, 'direction' => $message->direction, 'body' => $message->body, 'delivery' => $message->delivery, 'by' => $message->creator?->name, 'at' => $message->created_at?->toISOString(),
             'files' => MessageFileService::present($message->files, $this->workspace()),
         ]));
     }

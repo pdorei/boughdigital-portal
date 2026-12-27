@@ -26,6 +26,7 @@ use Throwable;
  * The daily outreach schedule. Times are planned in the workspace's own time
  * zone, between opening and closing time, with random gaps, up to the limit.
  * A send is claimed under a lock, so a retry or a second worker cannot repeat it.
+ * In test mode an email ends as "simulated": the lead, the counts and the real limit stay as they were.
  */
 class OutreachService
 {
@@ -65,7 +66,12 @@ class OutreachService
         if (! $warmup['enabled'] || ! $warmup['since'] || $limit <= $warmup['start']) {
             return $limit;
         }
-        $passed = (int) max(0, CarbonImmutable::parse($warmup['since'], $day->getTimezone())->startOfDay()->diffInDays($day->startOfDay()));
+        $since = $warmup['since'];
+        if (OutboundMail::isLive()) {
+            // Days of test mode taught no mail server anything, so the count starts at the first real email.
+            $since = OutreachSend::query()->whereBelongsTo($workspace)->reallySent()->whereDate('send_date', '>=', $since)->min('send_date') ?? $day->toDateString();
+        }
+        $passed = (int) max(0, CarbonImmutable::parse(substr($since, 0, 10), $day->getTimezone())->startOfDay()->diffInDays($day->startOfDay()));
 
         return $passed >= $warmup['days'] ? $limit : (int) floor($warmup['start'] + ($limit - $warmup['start']) * $passed / $warmup['days']);
     }
@@ -141,14 +147,15 @@ class OutreachService
     }
 
     /** Nothing written before may leave any more: the lead answered, was won or lost, or became a client. */
-    public static function stop(Lead $lead, string $reason): void
+    public static function stop(Lead $lead, string $reason, bool $drafts = true): void
     {
-        $lead->sends()->whereIn('status', ['draft', 'queued', 'scheduled'])->update(['status' => 'cancelled', 'failure' => $reason]);
+        $lead->sends()->whereIn('status', [...$drafts ? ['draft'] : [], 'queued', 'scheduled'])->update(['status' => 'cancelled', 'failure' => $reason]);
     }
 
     /**
      * The next step for every lead that has not answered. Only with the switch on, only for leads first
      * written to since then, and never after a reply, a failed email or a word from a person.
+     * Test mode also follows up what it simulated. Real sending looks at real emails only.
      */
     public function queueFollowUps(Workspace $workspace, ?CarbonImmutable $now = null): int
     {
@@ -158,23 +165,23 @@ class OutreachService
         }
         $now ??= CarbonImmutable::now();
         $steps = $settings['steps'];
-        $leads = Lead::query()->whereBelongsTo($workspace)->with('proposal')->whereIn('status', [LeadStatus::Sent, LeadStatus::Opened])->whereNull('client_id')->where('follow_ups', true)->whereNotNull('email')
+        $live = OutboundMail::isLive();
+        $at = 'coalesce(sent_at, simulated_at)';
+        $leads = Lead::query()->whereBelongsTo($workspace)->with(['proposal', 'sends' => fn ($q) => $q->written()->oldest('step')])->whereIn('status', [LeadStatus::Sent, LeadStatus::Opened, ...$live ? [] : [LeadStatus::Queued, LeadStatus::ProposalReady]])->whereNull('client_id')->where('follow_ups', true)->whereNotNull('email')
             ->whereDoesntHave('messages', fn ($q) => $q->where('direction', 'in'))
-            ->whereDoesntHave('sends', fn ($q) => $q->whereIn('status', [...self::WAITING, 'failed']))
-            ->withCount(['sends as sent_count' => fn ($q) => $q->where('status', 'sent')])
-            ->withMin(['sends as first_sent_at' => fn ($q) => $q->where('status', 'sent')], 'sent_at')
-            ->withMax(['sends as last_sent_at' => fn ($q) => $q->where('status', 'sent')], 'sent_at')
-            ->whereHas('sends', fn ($q) => $q->where('status', 'sent')->where('sent_at', '<=', $now->subDay()->utc()))
-            ->whereDoesntHave('sends', fn ($q) => $q->where('status', 'sent')->where('sent_at', '<', CarbonImmutable::parse($settings['automatic_since'])->utc()))
+            ->whereDoesntHave('sends', fn ($q) => $q->whereIn('status', self::WAITING)->orWhere(fn ($q) => $q->where('status', 'failed')->when($live, fn ($q) => $q->where('live', true))))
+            ->whereHas('sends', fn ($q) => $q->written()->whereRaw("$at <= ?", [$now->subDay()->utc()]))
+            ->whereDoesntHave('sends', fn ($q) => $q->written()->whereRaw("$at < ?", [CarbonImmutable::parse($settings['automatic_since'])->utc()]))
             ->oldest('last_contact_at')->limit(500)->get();
         $added = 0;
         foreach ($leads as $lead) {
-            if (! $step = $steps[$lead->sent_count] ?? null) {
+            $written = $lead->sends->count();
+            if (! $step = $steps[$written] ?? null) {
                 continue;
             }
-            $due = CarbonImmutable::parse($lead->last_sent_at, 'UTC')->addDays($step['days'] - $steps[$lead->sent_count - 1]['days']);
+            $due = $lead->sends->map(fn (OutreachSend $send) => $send->sent_at ?? $send->simulated_at)->max()->toImmutable()->addDays($step['days'] - $steps[$written - 1]['days']);
             // Opening the page is the best moment to write again, the day after.
-            if ($lead->sent_count === 1 && ($opened = $lead->proposal?->first_viewed_at)) {
+            if ($written === 1 && ($opened = $lead->proposal?->first_viewed_at)) {
                 $due = $due->min($opened->toImmutable()->addDay());
             }
             if ($due->gt($now) || $this->problem($lead)) {
@@ -195,7 +202,7 @@ class OutreachService
     public function draftAfterView(Lead $lead): void
     {
         $settings = $this->settings($lead->workspace);
-        $sent = $lead->sends()->where('status', 'sent')->count();
+        $sent = $lead->sends()->reallySent()->count();
         if ($settings['automatic'] || ! ($step = $settings['steps'][$sent] ?? null) || $sent === 0 || $this->problem($lead) || $lead->sends()->whereIn('status', ['draft', ...self::WAITING])->exists()) {
             return;
         }
@@ -212,7 +219,7 @@ class OutreachService
         abort_unless($user->hasPermission('sales.leads.update', $lead->workspace_id), 403);
         $last = $lead->messages()->latest('id')->first();
         $steps = $this->settings($lead->workspace)['steps'];
-        $sent = $lead->messages()->where('direction', 'out')->count();
+        $sent = $lead->messages()->where('direction', 'out')->when(OutboundMail::isLive(), fn ($q) => $q->whereRaw("delivery is distinct from 'simulated'"))->count();
         $kind = $lead->messages()->where('direction', 'in')->exists() ? 'reply' : ($sent ? 'follow_up' : 'first');
         $text = $this->fill($lead, $steps[min($sent, count($steps) - 1)]);
         if (! $this->ai->isAvailable()) {
@@ -290,11 +297,33 @@ class OutreachService
         return $proposal && str_contains($body, "/p/$proposal->slug") && ! ($proposal->is_public && filled($proposal->content)) ? 'This email links to the proposal page, which is still private. Make the page visible first.' : null;
     }
 
+    /**
+     * Real sending never takes over what test mode left behind: a person checks such an email first. A follow-up to an
+     * email that was only simulated makes no sense to the reader, so it is cancelled. The other way round, what still
+     * waits while test mode is on is marked, so it does not leave by itself later either.
+     */
+    private function holdTestEmails(Workspace $workspace): void
+    {
+        $waiting = fn () => OutreachSend::query()->whereBelongsTo($workspace)->whereIn('status', ['queued', 'scheduled']);
+        if (! OutboundMail::isLive()) {
+            $waiting()->where('live', true)->update(['live' => false]);
+
+            return;
+        }
+        $clear = ['scheduled_at' => null, 'send_date' => null];
+        $waiting()->where('live', false)->where('automatic', true)
+            ->whereExists(fn ($q) => $q->from('outreach_sends as earlier')->whereColumn('earlier.lead_id', 'outreach_sends.lead_id')->where('earlier.delivery', 'simulated'))
+            ->whereNotExists(fn ($q) => $q->from('outreach_sends as earlier')->whereColumn('earlier.lead_id', 'outreach_sends.lead_id')->where('earlier.status', 'sent')->whereRaw("earlier.delivery is distinct from 'simulated'"))
+            ->update(['status' => 'cancelled', 'failure' => 'It followed an email that was only simulated.', ...$clear]);
+        $waiting()->where('live', false)->update(['status' => 'draft', 'failure' => 'Planned in test mode. Check it and schedule it again.', ...$clear]);
+    }
+
     /** Gives waiting emails a time today, as far as the limit and the closing time allow. Safe to run repeatedly. */
     public function plan(Workspace $workspace, ?CarbonImmutable $now = null): int
     {
         $timezone = $this->dates->workspaceBusinessPreferences($workspace)['timezone'];
         $now = ($now ?? CarbonImmutable::now())->setTimezone($timezone);
+        $this->holdTestEmails($workspace);
         if ($now->isWeekend() && ! $this->settings($workspace)['weekends']) {
             return 0;
         }
@@ -305,7 +334,7 @@ class OutreachService
             // Yesterday's unsent times go back in the queue instead of all leaving at once.
             OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'scheduled')->whereDate('send_date', '<', $today)->update(['status' => 'queued', 'scheduled_at' => null, 'send_date' => null]);
 
-            $planned = OutreachSend::query()->whereBelongsTo($workspace)->whereDate('send_date', $today)->whereIn('status', ['scheduled', 'sending', 'sent', 'failed']);
+            $planned = OutreachSend::query()->whereBelongsTo($workspace)->whereDate('send_date', $today)->takesPlace();
             $room = $this->limit($workspace, $now) - (clone $planned)->count();
             if ($room <= 0) {
                 return 0;
@@ -345,10 +374,11 @@ class OutreachService
             // Stopped halfway: it may or may not have left, so it is never sent again by itself.
             OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'sending')->where('updated_at', '<', $now->subMinutes(15)->utc())->update(['status' => 'failed', 'failure' => 'Stopped while sending. Check whether it arrived before writing again.']);
             $gap = (int) config('portal.sales.gap_minutes.0');
-            if (OutreachSend::query()->whereBelongsTo($workspace)->where('sent_at', '>', $now->subMinutes($gap)->utc())->exists()) {
+            if (OutreachSend::query()->whereBelongsTo($workspace)->where(OutboundMail::isLive() ? 'sent_at' : 'simulated_at', '>', $now->subMinutes($gap)->utc())->exists()) {
                 return null;
             }
-            $send = OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'scheduled')->where('scheduled_at', '<=', $now->utc())->oldest('scheduled_at')->first();
+            // Checked here too: what test mode planned never leaves for real.
+            $send = OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'scheduled')->when(OutboundMail::isLive(), fn ($q) => $q->where('live', true))->where('scheduled_at', '<=', $now->utc())->oldest('scheduled_at')->first();
             $send?->update(['status' => 'sending']);
 
             return $send;
@@ -375,8 +405,12 @@ class OutreachService
             return $send;
         }
         DB::transaction(function () use ($send, $lead, $delivery, $now) {
-            $send->update(['status' => 'sent', 'sent_at' => $now->utc(), 'delivery' => $delivery]);
+            $simulated = $delivery === 'simulated';
+            $send->update(['status' => $simulated ? 'simulated' : 'sent', $simulated ? 'simulated_at' : 'sent_at' => $now->utc(), 'delivery' => $delivery]);
             $lead->messages()->create(['workspace_id' => $lead->workspace_id, 'direction' => 'out', 'channel' => 'email', 'body' => $send->subject."\n\n".$send->body, 'delivery' => $delivery, 'created_by' => $send->created_by]);
+            if ($simulated) {
+                return;
+            }
             $lead->update(['last_contact_at' => now(), ...$this->mail->threadId ? ['thread_id' => $this->mail->threadId] : []]);
             app(LeadService::class)->move($lead, [LeadStatus::Queued, LeadStatus::ProposalReady], LeadStatus::Sent);
         });
@@ -393,9 +427,9 @@ class OutreachService
 
         return [
             'settings' => $this->settings($workspace), 'limit_today' => $this->limit($workspace, CarbonImmutable::now($timezone)), 'timezone' => $timezone, 'live' => OutboundMail::isLive(),
-            'sent' => $sends->where('status', 'sent')->count(), 'waiting' => OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'queued')->count(),
+            'sent' => $sends->filter(fn (OutreachSend $send) => $send->result() === 'sent')->count(), 'simulated' => $sends->filter(fn (OutreachSend $send) => $send->result() === 'simulated')->count(), 'waiting' => OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'queued')->count(),
             'sends' => $sends->map(fn (OutreachSend $send) => [
-                'id' => $send->id, 'company' => $send->lead->company, 'subject' => $send->subject, 'step' => $send->step, 'status' => $send->status,
+                'id' => $send->id, 'company' => $send->lead->company, 'subject' => $send->subject, 'step' => $send->step, 'status' => $send->result(),
                 'delivery' => $send->delivery, 'failure' => $send->failure, 'time' => $send->scheduled_at?->setTimezone($timezone)->format('H:i'), 'automatic' => $send->automatic, 'lead_id' => $send->lead_id,
             ])->values(),
             'queue' => $next->map(fn (OutreachSend $send) => ['id' => $send->id, 'lead_id' => $send->lead_id, 'company' => $send->lead->company, 'subject' => $send->subject, 'step' => $send->step, 'automatic' => $send->automatic]),
@@ -422,14 +456,15 @@ class OutreachService
 
     /**
      * A first email written by hand counts like a planned one: it takes a place
-     * in today's limit. An answer to someone who wrote to us does not.
+     * in today's limit. An answer to someone who wrote to us does not. In test mode it is recorded as simulated.
      */
     public function recordFirstContact(Lead $lead, User $user, string $body, string $delivery, ?CarbonImmutable $now = null): void
     {
         $now ??= CarbonImmutable::now();
+        $simulated = $delivery === 'simulated';
         $lead->sends()->create([
-            'workspace_id' => $lead->workspace_id, 'step' => (int) $lead->sends()->max('step') + 1, 'subject' => $lead->company, 'body' => $body, 'created_by' => $user->id, 'status' => 'sent', 'delivery' => $delivery,
-            'scheduled_at' => $now->utc(), 'sent_at' => $now->utc(), 'send_date' => $now->setTimezone($this->dates->workspaceBusinessPreferences($lead->workspace)['timezone'])->toDateString(),
+            'workspace_id' => $lead->workspace_id, 'step' => (int) $lead->sends()->max('step') + 1, 'subject' => $lead->company, 'body' => $body, 'created_by' => $user->id, 'status' => $simulated ? 'simulated' : 'sent', 'delivery' => $delivery,
+            'scheduled_at' => $now->utc(), $simulated ? 'simulated_at' : 'sent_at' => $now->utc(), 'send_date' => $now->setTimezone($this->dates->workspaceBusinessPreferences($lead->workspace)['timezone'])->toDateString(),
         ]);
     }
 
@@ -438,7 +473,7 @@ class OutreachService
         $now = CarbonImmutable::now($this->dates->workspaceBusinessPreferences($workspace)['timezone']);
         $today = $now->toDateString();
         DB::select('select pg_advisory_xact_lock(48174, ?)', [$workspace->id]);
-        if (OutreachSend::query()->whereBelongsTo($workspace)->whereDate('send_date', $today)->whereIn('status', ['scheduled', 'sending', 'sent', 'failed'])->count() >= $this->limit($workspace, $now)) {
+        if (OutreachSend::query()->whereBelongsTo($workspace)->whereDate('send_date', $today)->takesPlace()->count() >= $this->limit($workspace, $now)) {
             throw ValidationException::withMessages(['body' => 'Today\'s limit for new contacts is reached. Schedule this email instead.']);
         }
     }

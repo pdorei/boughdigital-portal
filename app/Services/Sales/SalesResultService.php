@@ -19,8 +19,8 @@ class SalesResultService
     public function results(Workspace $workspace, User $user, int $days): array
     {
         abort_unless($user->hasPermission('sales.leads.view', $workspace), 403);
-        // The first email decides the period. A lead from Upwork has no email here, so its last contact counts.
-        $first = "coalesce((select min(m.created_at) from lead_messages m where m.lead_id = leads.id and m.direction = 'out'), last_contact_at)";
+        // The first real email decides the period; a simulated one reached nobody. A lead from Upwork has no email here, so its last contact counts.
+        $first = "coalesce((select min(m.created_at) from lead_messages m where m.lead_id = leads.id and m.direction = 'out' and m.delivery is distinct from 'simulated'), last_contact_at)";
         $rows = Lead::query()->whereBelongsTo($workspace)->toBase()->whereNotIn('status', ['queued', 'proposal_ready'])->whereRaw("$first >= ?", [now()->subDays($days)])
             ->leftJoin('sales_types', 'sales_types.id', '=', 'leads.sales_type_id')->groupBy('sales_types.name')->orderBy('sales_types.name')
             ->select('sales_types.name as type', DB::raw('count(*) as contacted'))
@@ -51,7 +51,7 @@ class SalesResultService
     {
         $this->allowExport($workspace, $user);
         $rows = [['Company', 'Website', 'Sales type', 'Status', 'Priority score', 'Tier', 'Category', 'City', 'Country', 'Contact', 'Email', 'Email problem', 'Phone', 'Emails sent', 'Proposal views', 'Last contact', 'Meeting', 'Won', 'Monthly value']];
-        $query = $this->leads->query($workspace, $user, $filters)->with(['salesType:id,name', 'proposal:id,lead_id,views'])->withCount(['sends as sent_count' => fn ($q) => $q->where('status', 'sent')]);
+        $query = $this->leads->query($workspace, $user, $filters)->with(['salesType:id,name', 'proposal:id,lead_id,views'])->withCount(['sends as sent_count' => fn ($q) => $q->reallySent()]);
         foreach ($query->limit(20000)->get() as $lead) {
             $rows[] = [
                 $lead->company, $lead->website, $lead->salesType?->name, $lead->status->label(), $lead->priority_score, LeadService::tier($lead->priority_score), $lead->industry, $lead->city, $lead->country, $lead->contact_name, $lead->email, $lead->email_problem,

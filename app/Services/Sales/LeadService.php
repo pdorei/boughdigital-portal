@@ -196,14 +196,17 @@ class LeadService
     public function delete(Lead $lead, User $user): void
     {
         $this->allow($user, $lead->workspace, 'sales.leads.delete');
-        if ($lead->client_id || $lead->sends()->where('status', 'sent')->exists()) {
+        if ($lead->client_id || $lead->sends()->reallySent()->exists()) {
             throw ValidationException::withMessages(['lead' => 'This lead has been contacted or converted. Mark it as lost instead so its history is kept.']);
         }
         $this->activity->log(ActivityEvent::LeadDeleted, $lead->workspace, $user, $lead, ['name' => $lead->company]);
         $this->files->deleteWith($lead, fn () => $lead->delete());
     }
 
-    /** Sends from the shared account, or records a reply that was sent elsewhere. */
+    /**
+     * Sends from the shared account, or records a reply that was sent elsewhere. In test mode only the simulated
+     * message is recorded: the lead was not contacted, so its status and last contact stay as they are.
+     */
     public function reply(Lead $lead, User $user, string $body, bool $sentElsewhere = false, array $files = []): LeadMessage
     {
         abort_unless($user->hasPermission('inbox.messages.reply', $lead->workspace_id) || $user->hasPermission('sales.leads.update', $lead->workspace_id), 403);
@@ -226,16 +229,19 @@ class LeadService
         // Recorded first and sent last: a failed upload sends nothing, and a failed send records nothing.
         return $this->files->saveWith($files, function () use ($lead, $user, $body, $sentElsewhere) {
             $cold = ! $lead->messages()->where('direction', 'in')->exists();
+            $simulated = ! $sentElsewhere && ! OutboundMail::isLive();
             if ($cold && ! $sentElsewhere) {
                 $this->outreach()->ensureRoomToday($lead->workspace);
-                $this->outreach()->recordFirstContact($lead, $user, $body, OutboundMail::isLive() ? 'mail' : 'simulated');
+                $this->outreach()->recordFirstContact($lead, $user, $body, $simulated ? 'simulated' : 'mail');
             }
-            $lead->update(['last_contact_at' => now()]);
-            if ($cold) {
+            if (! $simulated) {
+                $lead->update(['last_contact_at' => now()]);
+            }
+            if ($cold && ! $simulated) {
                 $this->move($lead, [LeadStatus::Queued, LeadStatus::ProposalReady], LeadStatus::Sent, $user);
             }
-            // What the person wrote takes the place of a draft or a planned email.
-            OutreachService::stop($lead, 'Somebody wrote to this lead instead.');
+            // What the person wrote takes the place of a planned email, and of a draft when it was real.
+            OutreachService::stop($lead, 'Somebody wrote to this lead instead.', drafts: ! $simulated);
 
             return $lead->messages()->create(['workspace_id' => $lead->workspace_id, 'direction' => 'out', 'channel' => 'email', 'body' => $body, 'delivery' => 'external', 'created_by' => $user->id]);
         }, fn (LeadMessage $message) => $sentElsewhere ?: $message->update(['delivery' => $this->send($lead, $message, $body)]));
@@ -297,6 +303,9 @@ class LeadService
         DatabaseContext::forWorkspace($client->workspace_id, function () use ($client, $body, $delivery, $userId): void {
             if ($lead = Lead::query()->where('workspace_id', $client->workspace_id)->where('client_id', $client->id)->latest('id')->first()) {
                 $lead->messages()->create(['workspace_id' => $client->workspace_id, 'client_id' => $client->id, 'direction' => 'out', 'channel' => 'email', 'body' => $body, 'delivery' => $delivery, 'created_by' => $userId]);
+                if ($delivery === 'simulated') {
+                    return;
+                }
                 $lead->update(['last_contact_at' => now()]);
                 app(self::class)->move($lead, [LeadStatus::Queued, LeadStatus::ProposalReady], LeadStatus::Sent);
             }

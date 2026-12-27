@@ -245,7 +245,12 @@ class InboxService
                 ]));
                 $message->update(['status' => 'pending', 'draft_reply' => $body]);
             } elseif ($message->lead) {
-                $this->leads->reply($message->lead, $user, $body, files: $files);
+                if ($this->leads->reply($message->lead, $user, $body, files: $files)->delivery === 'simulated') {
+                    // Nobody got an answer, so the message keeps waiting for one.
+                    $message->update(['draft_reply' => $body]);
+
+                    return $message;
+                }
                 $message->update(['status' => 'replied', 'draft_reply' => $body]);
             } else {
                 throw ValidationException::withMessages(['body' => 'Link this message to a client or lead before replying.']);

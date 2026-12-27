@@ -40,6 +40,7 @@ export default function Sales() {
     return (
         <div className="page-stack">
             <PageHeader eyebrow={workspaceName} title="Sales" description="Leads, proposal pages and the daily send schedule." />
+            {options.data?.live === false ? <p className="notice notice-warning" role="status">Test mode: no emails are being sent. Emails are recorded as simulated, and leads and results do not change.</p> : null}
             <Card>
                 <Tabs tabs={tabs} activeTab={tab} onChange={setTab} label="Sales sections" />
                 <TabPanel tab={tab}>

@@ -138,9 +138,9 @@ Public API Documentation:
 https://www.upwork.com/developer/documentation/graphql/api/docs/index.html
 
 Key:
-1156a9134cc30be846249c8183a07b7c
+<client ID: enter it on Admin → Connections, never in this file>
 
-Secret: 2604aae4560a8562
+Secret: <client secret: enter it on Admin → Connections, never in this file>
 
 Callback URL: https://portal.boughdigital.com/admin/upwork/oauth/callback
 

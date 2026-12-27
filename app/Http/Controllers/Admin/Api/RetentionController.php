@@ -40,7 +40,7 @@ class RetentionController extends Controller
 
     public function preview(Request $request, string $provider): JsonResponse
     {
-        return response()->json(['data' => $this->run($this->sweep->preview($provider, $request->user()))]);
+        return response()->json(['data' => [...$this->run($this->sweep->preview($provider, $request->user())), 'stock' => $this->sweep->stock($provider)]]);
     }
 
     public function remove(Request $request, string $provider): JsonResponse

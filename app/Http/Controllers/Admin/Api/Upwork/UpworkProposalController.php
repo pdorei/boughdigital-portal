@@ -129,9 +129,10 @@ class UpworkProposalController extends Controller
         $data = $request->validate([
             'token' => ['required', 'string', 'size:48'],
             'confirm' => ['accepted'],
-        ], ['confirm.accepted' => 'Confirm that the proposal should be sent to Upwork.']);
+            'connects' => ['required', 'integer', 'min:0', 'max:1000'],
+        ], ['confirm.accepted' => 'Confirm that the proposal should be sent to Upwork.', 'connects.required' => 'Enter the Connects this job costs. Upwork shows the number on the job.']);
 
-        $proposal = $apply->apply($upworkProposal, $data['token'], $request->user());
+        $proposal = $apply->apply($upworkProposal, $data['token'], $request->user(), (int) $data['connects']);
 
         // Not sent: refused (back to Approved) or outcome unknown (submission_unknown).
         return $proposal->status === UpworkProposalStatus::Sent

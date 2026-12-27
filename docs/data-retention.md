@@ -48,7 +48,7 @@ Data that people wrote, chose or measured themselves does not expire. An importe
 
 - Data goes a little before the limit: 2 hours early for Upwork, 12 hours for Semrush.
 - If removal has not worked for 6 hours, collection stops by itself.
-- **Preview** shows what would go. Each run is listed with its counts, and each change of a setting is in the activity log.
+- **Preview** lists what would go and what stays, and changes nothing. **Change** shows the same list. Each run is listed with its counts, and each change of a setting is in the activity log.
 - The limits are in [config/retention.php](../config/retention.php). Raise them only with written permission.
 
 ## What this costs
@@ -70,4 +70,4 @@ Data that people wrote, chose or measured themselves does not expire. An importe
 - Every new call to Upwork or Semrush first asks `ProviderRetention::blocked()`.
 - Every new place that stores Semrush figures marks them (`SemrushData`) and is added to the sweep.
 - Every text for Claude that may hold Semrush figures checks `ProviderRetention::aiMayReadSemrush()`.
-- Tests: `tests/Feature/Security/DataRetentionTest.php`.
+- Tests: `tests/Feature/Security/DataRetentionTest.php` and `UpworkRemovalScopeTest.php`, which compares every table before and after.

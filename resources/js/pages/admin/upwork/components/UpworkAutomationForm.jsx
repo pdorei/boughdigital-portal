@@ -122,7 +122,7 @@ export default function UpworkAutomationForm() {
                     <Checkbox checked={Boolean(form.apply?.enabled)} onChange={(event) => update('apply.enabled', event.target.checked)}>
                         Allow sending approved proposals through the Upwork API
                     </Checkbox>
-                    <p className="field-hint">Off by default. When on, an approved proposal shows a Send to Upwork button; each send is confirmed in a dialog first, one proposal at a time, as the freelancer account (never an agency) and never boosted. Sending stays locked until the Upwork schema check on Connections passes.</p>
+                    <p className="field-hint">Off by default. When on, an approved proposal shows a Send to Upwork button; each send is confirmed in a dialog first, with the Connects cost and balance, one proposal at a time, as the freelancer account (never an agency) and never boosted. Sending stays locked until the Upwork schema check on Connections passes.</p>
                     <FormError message={error('apply.enabled')} />
                 </div>
             </Card>
@@ -177,7 +177,7 @@ export default function UpworkAutomationForm() {
                         <NumberField icon={Clock} label="Send no later than (minutes after posting)" value={form.bidding.send_delay_max_minutes} onChange={(value) => update('bidding.send_delay_max_minutes', value)} error={error('bidding.send_delay_max_minutes')} />
                         <NumberField icon={Clock} label="Proposal expires (minutes after posting)" min={30} value={form.bidding.proposal_expiry_minutes} onChange={(value) => update('bidding.proposal_expiry_minutes', value)} error={error('bidding.proposal_expiry_minutes')} />
                     </div>
-                    <p className="field-hint">The balance goes down by the Connects entered when a proposal is marked as sent. Drafting stops when the daily cap is reached or the balance is below the floor.</p>
+                    <p className="field-hint">The balance goes down by the Connects entered when a proposal is sent or marked as sent. The cap also counts proposals sent through the API, and those whose outcome is not known yet. Drafting stops when the daily cap is reached or the balance is below the floor.</p>
                 </div>
             </Card>
 

@@ -77,7 +77,7 @@ Files: `routes/web.php`, `app/Http/Controllers/Admin/Api/Upwork/UpworkCheckContr
 - **Per-keyword** (seeded categories): 1 search per keyword. **Combined** (default for new categories): 1 search per category with all keywords OR'ed. **Compare** runs both and reports the difference. A keyword shared by two categories is searched once.
 - **Sent to the API:**
   - the keyword(s);
-  - newest first, first page only;
+  - newest first, 50 per page. The next page is read only while the jobs are still new enough, at most 3 pages per search;
   - `jobType_eq` only when the payment type is hourly-only or fixed-only;
   - `experienceLevel_eq` only when exactly one level is chosen;
   - `locations_any` only when a country list is set.
@@ -459,7 +459,6 @@ Token figures are estimated from the prompt length (about 4 characters per token
 
 **Still open**
 
-- The sidebar count badges are not shown: `NavBadgeController` calls `UpworkOverviewService::badges()`, which was removed in commit e64ff5c. The error is caught and reported, so the page works without badges.
 - Proposals approved before 2026-12-20 have no recorded approved text, so Send to Upwork asks for them to be approved again (the Approve button is shown for them). Copy all and open in Upwork is not affected.
 
 **Needs the live Upwork connection** (not verified):

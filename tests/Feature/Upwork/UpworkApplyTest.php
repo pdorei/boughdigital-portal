@@ -9,9 +9,11 @@ use App\Models\PlatformIntegration;
 use App\Models\UpworkJob;
 use App\Models\UpworkProposal;
 use App\Services\Upwork\UpworkApplyService;
+use App\Services\Upwork\UpworkProposalService;
 use App\Services\Upwork\UpworkProposalSubmitter;
 use App\Services\Upwork\UpworkSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
@@ -110,12 +112,12 @@ class UpworkApplyTest extends TestCase
             ->json('data.token');
     }
 
-    private function send(string $token, ?UpworkProposal $proposal = null): TestResponse
+    private function send(string $token, ?UpworkProposal $proposal = null, int $connects = 0): TestResponse
     {
         $proposal ??= $this->proposal;
 
         return $this->actingAs($this->superAdmin())
-            ->postJson("/admin/api/upwork/proposals/{$proposal->id}/apply", ['token' => $token, 'confirm' => true]);
+            ->postJson("/admin/api/upwork/proposals/{$proposal->id}/apply", ['token' => $token, 'confirm' => true, 'connects' => $connects]);
     }
 
     private function mutationRequests(): array
@@ -469,6 +471,99 @@ class UpworkApplyTest extends TestCase
         $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")
             ->assertUnprocessable()->assertJsonValidationErrors(['apply']);
         Http::assertNothingSent();
+    }
+
+    // --- Connects ------------------------------------------------------------
+
+    /** @param array<string, mixed> $bidding */
+    private function connectsSettings(array $bidding): void
+    {
+        app(UpworkSettingsService::class)->update(['bidding' => $bidding], $this->superAdmin());
+    }
+
+    public function test_the_connects_cost_must_be_entered_before_sending(): void
+    {
+        $this->enableApply();
+
+        $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply", ['token' => $this->token(), 'confirm' => true])
+            ->assertUnprocessable()->assertJsonValidationErrors(['connects']);
+        $this->assertCount(0, $this->mutationRequests());
+    }
+
+    public function test_balance_and_daily_limit_are_shown_and_a_cost_above_them_is_refused(): void
+    {
+        $this->enableApply();
+        $this->connectsSettings(['connects_balance' => 60, 'connects_balance_floor' => 10, 'daily_connects_cap' => 20]);
+        $admin = $this->superAdmin();
+
+        $issued = $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")->assertOk()
+            ->assertJsonPath('data.summary.connects', ['balance' => 60, 'source' => 'typed', 'used_today' => 0, 'daily_limit' => 20]);
+        $token = $issued->json('data.token');
+
+        $this->send($token, connects: 61)->assertUnprocessable()->assertJsonPath('errors.connects.0', fn (string $message) => str_contains($message, 'the balance is 60'));
+        $this->send($token, connects: 21)->assertUnprocessable()->assertJsonPath('errors.connects.0', fn (string $message) => str_contains($message, 'limit of 20'));
+        $this->assertCount(0, $this->mutationRequests());
+        $this->assertSame(UpworkProposalStatus::Approved, $this->proposal->refresh()->status);
+
+        // The refusal did not use up the confirmation. A send counts once: in the limit and off the balance.
+        $this->send($token, connects: 12)->assertOk()->assertJsonPath('data.connects_spent', 12);
+        $this->assertSame(48, app(UpworkSettingsService::class)->get('bidding.connects_balance'));
+
+        $other = $this->approvedProposal('2002');
+        $second = $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$other->id}/apply-token")->assertJsonPath('data.summary.connects.used_today', 12);
+        $this->send($second->json('data.token'), $other, 9)->assertUnprocessable()->assertJsonValidationErrors(['connects']);
+        $this->assertCount(1, $this->mutationRequests());
+    }
+
+    public function test_the_balance_comes_from_upwork_when_the_key_may_read_it(): void
+    {
+        $this->enableApply();
+        $this->connectsSettings(['connects_balance' => 60]);
+        $integration = PlatformIntegration::query()->where('provider', 'upwork')->firstOrFail();
+        $check = $this->passedSchemaCheck();
+        $check['groups']['connects'] = ['ok' => true, 'missing' => []];
+        $integration->forceFill(['settings' => [...$integration->settings, 'schema_check' => $check]])->save();
+        Http::swap(new Factory);
+        Http::fake([self::GRAPHQL_URL => fn (Request $request) => str_contains($request['query'], 'connectsSummary')
+            ? Http::response(['data' => ['connectsSummary' => ['connectsBalance' => 7]]])
+            : Http::response(['data' => ['user' => ['id' => 'user-1', 'rid' => 'rid-1'], 'companySelector' => ['items' => $this->organizations]]])]);
+
+        $token = $this->actingAs($this->superAdmin())->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/apply-token")->assertOk()
+            ->assertJsonPath('data.summary.connects.balance', 7)->assertJsonPath('data.summary.connects.source', 'upwork')->json('data.token');
+
+        $this->send($token, connects: 8)->assertUnprocessable()->assertJsonValidationErrors(['connects']);
+        $this->assertCount(0, $this->mutationRequests());
+    }
+
+    public function test_an_unknown_outcome_counts_towards_the_limit_and_a_refusal_does_not(): void
+    {
+        $this->enableApply();
+        $this->connectsSettings(['connects_balance' => 100, 'daily_connects_cap' => 50]);
+        $admin = $this->superAdmin();
+        $used = fn (): int => app(UpworkProposalService::class)->connectsUsedToday();
+        $balance = fn () => app(UpworkSettingsService::class)->get('bidding.connects_balance');
+
+        $this->mutationResult = ['newProposalId' => null, 'status' => 'FAILURE', 'error' => 'NOT_ENOUGH_CONNECTS_BALANCE'];
+        $this->send($this->token(), connects: 10)->assertUnprocessable()->assertJsonPath('data.status', 'approved');
+        $this->assertSame([0, 100, null], [$used(), $balance(), $this->proposal->refresh()->connects_spent]);
+
+        $this->mutationResult = ['newProposalId' => null, 'status' => 'PENDING', 'error' => null];
+        $this->send($this->token(), connects: 10)->assertUnprocessable()->assertJsonPath('data.status', 'submission_unknown');
+        $this->assertSame([10, 100], [$used(), $balance()]);
+
+        // "It was sent" without another figure keeps the cost and takes it off the balance once.
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/resolve-submission", ['sent' => true])->assertOk();
+        $this->assertSame([10, 90], [$used(), $balance()]);
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$this->proposal->id}/resolve-submission", ['sent' => true])->assertUnprocessable();
+        $this->assertSame([10, 90], [$used(), $balance()]);
+
+        // "It was not sent" gives the Connects back to the limit.
+        $other = $this->approvedProposal('2002');
+        $this->send($this->token($other), $other, 5)->assertUnprocessable();
+        $this->assertSame(15, $used());
+        $this->actingAs($admin)->postJson("/admin/api/upwork/proposals/{$other->id}/resolve-submission", ['sent' => false])->assertOk();
+        $this->assertSame([10, 90], [$used(), $balance()]);
+        $this->assertCount(3, $this->mutationRequests());
     }
 
     public function test_the_token_hash_is_never_returned(): void

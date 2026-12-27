@@ -17,6 +17,8 @@ import CheckForJobs from '@/pages/admin/upwork/components/CheckForJobs';
 import ConnectionStatus from '@/pages/admin/upwork/components/ConnectionStatus';
 import { statusLabel } from '@/pages/admin/upwork/utils';
 import { formatNumber } from '@/utils/formatNumber';
+import LastCheck from '@/pages/admin/upwork/components/LastCheck';
+import ModeNotice from '@/pages/admin/upwork/components/ModeNotice';
 
 export default function UpworkOverview() {
     const { options } = useWorkspace();
@@ -49,11 +51,8 @@ export default function UpworkOverview() {
     const { stats, automation } = data;
     const budget = automation.api_budget;
     const warnings = [
-        automation.driver_problem ? { tone: 'error', text: automation.driver_problem } : null,
         budget?.cooling_down_until && new Date(budget.cooling_down_until) > new Date() ? { tone: 'warning', text: `Upwork rate-limited the account. No Upwork calls until ${formatDateTime(budget.cooling_down_until)}.` } : null,
         budget && budget.discovery_calls_today >= budget.discovery_limit ? { tone: 'warning', text: `Today's search budget (${budget.discovery_limit} Upwork API calls) is used up. Searches resume tomorrow.` } : null,
-        automation.driver === 'fake' ? { tone: 'info', text: 'Fixture mode: jobs come from local test data and no Upwork API calls are made.' } : null,
-        !automation.upwork_connected ? { tone: 'warning', text: 'Upwork is not connected.', href: '/admin/connections', link: 'Open Connections' } : null,
         !automation.claude_connected ? { tone: 'warning', text: 'Claude is not connected, so new jobs go to review without a fit score.', href: '/admin/connections', link: 'Open Connections' } : null,
         automation.claude_connected && automation.claude_budget_remaining_usd !== null && automation.claude_budget_remaining_usd <= 0 ? { tone: 'warning', text: 'The monthly Claude cap has been reached. Fit checks and drafts are paused.' } : null,
         automation.connects_blocked ? { tone: 'warning', text: `${automation.connects_blocked} New proposals are not being drafted.` } : null,
@@ -74,6 +73,7 @@ export default function UpworkOverview() {
                     </div>
                 )}
             />
+            <ModeNotice />
             {warnings.map((warning) => (
                 <div key={warning.text} className={`notice notice-${warning.tone}`}>
                     {warning.text} {warning.href ? <a className="strong-link" href={warning.href}>{warning.link}</a> : null}
@@ -92,7 +92,8 @@ export default function UpworkOverview() {
 
             <ConnectionStatus data={data.connection} onChanged={load} />
 
-            <Card title="Recent checks">
+            <Card title="Checks for new jobs">
+                <LastCheck data={data} />
                 {data.recent_runs.length ? (
                     <Table
                         rowKey={(run) => run.id}

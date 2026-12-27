@@ -119,6 +119,7 @@ Route::prefix('admin')
 
             Route::prefix('/api/upwork')->name('admin.api.upwork.')->group(function (): void {
                 Route::get('/overview', [UpworkOverviewController::class, 'show'])->name('overview');
+                Route::get('/mode', [UpworkOverviewController::class, 'mode'])->name('mode');
                 Route::post('/runs', [UpworkOverviewController::class, 'run'])->middleware('throttle:6,1')->name('runs.store');
 
                 Route::controller(UpworkCapabilityController::class)->middleware('throttle:10,1,upwork.reads:')->group(function (): void {
@@ -178,6 +179,9 @@ Route::prefix('admin')
             Route::post('/api/connections/upwork/test', [PlatformConnectionController::class, 'testUpwork'])
                 ->middleware('throttle:6,1')
                 ->name('admin.api.connections.upwork.test');
+            Route::post('/api/connections/upwork/permissions', [PlatformConnectionController::class, 'checkUpworkPermissions'])
+                ->middleware('throttle:3,1,connections.upwork-permissions:')
+                ->name('admin.api.connections.upwork.permissions');
             Route::patch('/api/connections/{provider}', [PlatformConnectionController::class, 'updateService'])->whereIn('provider', ['google', 'xero', 'whatsapp', 'google_places', 'semrush', 'slack'])->name('admin.api.connections.service');
             Route::post('/api/connections/{provider}/test', [PlatformConnectionController::class, 'test'])->whereIn('provider', ['anthropic', 'google', 'xero', 'whatsapp', 'google_places', 'semrush', 'mail', 'storage'])->middleware('throttle:10,1,connections.test:')->name('admin.api.connections.test');
             Route::post('/api/connections/{provider}/sync', [PlatformConnectionController::class, 'retry'])->whereIn('provider', ['google', 'xero', 'semrush'])->middleware('throttle:6,1,connections.sync:')->name('admin.api.connections.sync');

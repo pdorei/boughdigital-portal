@@ -31,7 +31,7 @@ class UpworkOAuthController extends Controller
         if ($this->oauth->usesFixtures()) {
             $this->oauth->connectFixtures($request->user());
 
-            return redirect(self::RETURN_TO)->with('status', 'Upwork connected in fixture mode (no API calls).');
+            return redirect(self::RETURN_TO)->with('status', 'Test data is on: Upwork is not really connected and no API calls are made.');
         }
 
         if (! $this->oauth->appConfigured()) {
@@ -51,11 +51,11 @@ class UpworkOAuthController extends Controller
         $expected = $request->session()->pull('upwork_oauth_state');
 
         if (! $expected || ! hash_equals($expected, (string) $request->query('state'))) {
-            return redirect(self::RETURN_TO)->with('status', 'Upwork connection failed: the request could not be verified. Try again.');
+            return redirect(self::RETURN_TO)->with('status', 'Upwork connection failed: the request could not be verified. Start from this page with Connect Upwork, stay in the same browser and use the portal address that the callback has: '.$this->oauth->redirectUri());
         }
 
         if ($request->filled('error') || ! $request->filled('code')) {
-            return redirect(self::RETURN_TO)->with('status', 'Upwork connection was cancelled.');
+            return redirect(self::RETURN_TO)->with('status', $this->refusal((string) $request->query('error')));
         }
 
         try {
@@ -67,6 +67,19 @@ class UpworkOAuthController extends Controller
             return redirect(self::RETURN_TO)->with('status', 'Upwork connection failed: '.$exception->getMessage());
         }
 
-        return redirect(self::RETURN_TO)->with('status', 'Upwork connected successfully.');
+        return redirect(self::RETURN_TO)->with('status', 'Upwork connected successfully. Now test the connection and check the permissions.');
+    }
+
+    /** Only codes we know are explained; the text in the address is never repeated. */
+    private function refusal(string $code): string
+    {
+        return match ($code) {
+            '', 'access_denied' => 'Upwork connection was cancelled: permission was refused on the Upwork page. Press Connect Upwork again and allow access.',
+            'redirect_uri_mismatch' => 'Upwork connection failed: the callback address is wrong. The Upwork key must have exactly this address: '.$this->oauth->redirectUri(),
+            'invalid_client', 'unauthorized_client' => 'Upwork connection failed: the Upwork key is wrong or not active. Check the client ID and secret.',
+            'invalid_scope' => 'Upwork connection failed: the key does not have the permissions it asks for. Check them in the Upwork API Center.',
+            'server_error', 'temporarily_unavailable' => 'Upwork connection failed: Upwork has a problem at the moment. Try again in a few minutes.',
+            default => 'Upwork connection failed: Upwork returned an error. Try again.',
+        };
     }
 }

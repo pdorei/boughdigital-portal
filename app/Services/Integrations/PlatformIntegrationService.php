@@ -11,6 +11,7 @@ use App\Services\Audit\ActivityLogger;
 use App\Services\Connectors\ConnectionHealth;
 use App\Services\Connectors\ServiceConnections;
 use App\Services\Upwork\UpworkDriver;
+use App\Services\Upwork\UpworkPermissions;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -73,6 +74,11 @@ class PlatformIntegrationService
             $status['app_secret_configured'] = filled($app['client_secret']);
             $status['app_configured'] = UpworkDriver::usesFixtures() || (filled($app['client_id']) && filled($app['client_secret']));
             $status['redirect_uri'] = config('upwork.redirect_uri') ?: route('admin.upwork.oauth.callback');
+            // Upwork sends the browser to that address. When it is another site, connecting cannot finish here.
+            $status['redirect_elsewhere'] = ! UpworkDriver::usesFixtures() && strcasecmp((string) parse_url($status['redirect_uri'], PHP_URL_HOST), request()->getHost()) !== 0 ? parse_url($status['redirect_uri'], PHP_URL_HOST) : null;
+            $status['test_data'] = UpworkDriver::usesFixtures();
+            $status['permissions'] = app(UpworkPermissions::class)->list();
+            $status['permissions_checked_at'] = $integration->isConnected() ? $integration->setting('permissions.checked_at') : null;
             $status['rate_limited_until'] = $integration->setting('rate_limited_until');
             $status['schema_check'] = $this->publicSchemaCheck($integration->setting('schema_check'));
             $status['apply_identity'] = $integration->setting('apply_identity.organization_title');
@@ -369,6 +375,12 @@ class PlatformIntegrationService
         if ($tester || (! $keep && ($problem === null) !== ($before === null))) {
             $this->activity->log(ActivityEvent::PlatformIntegrationChecked, null, $tester, $integration, ['provider' => $provider->value, 'ok' => $problem === null, 'message' => $problem ?? 'It works.', 'test' => $tester !== null], $tester ? 'portal' : $provider->value);
         }
+    }
+
+    /** A test somebody ran, in the history of the connection. The message never holds a key. */
+    public function logTest(PlatformIntegrationProvider $provider, User $user, bool $ok, string $message): void
+    {
+        $this->activity->log(ActivityEvent::PlatformIntegrationChecked, null, $user, $this->get($provider), ['provider' => $provider->value, 'ok' => $ok, 'message' => mb_substr($message, 0, 500), 'test' => true]);
     }
 
     /**

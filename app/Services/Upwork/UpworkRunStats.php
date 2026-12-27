@@ -29,6 +29,9 @@ final class UpworkRunStats
 
     private bool $compared = false;
 
+    /** @var list<string> searches with more new jobs than the pages that are read */
+    private array $cutOff = [];
+
     public function returned(UpworkSearchQuery $query, string $upworkJobId): void
     {
         $this->byMode[$query->combined ? 'combined' : 'per_keyword'][$upworkJobId] = true;
@@ -56,6 +59,11 @@ final class UpworkRunStats
         $this->newByCategory[$categorySlug] = ($this->newByCategory[$categorySlug] ?? 0) + 1;
     }
 
+    public function cutOff(string $label): void
+    {
+        $this->cutOff[] = $label;
+    }
+
     public function compared(): void
     {
         $this->compared = true;
@@ -78,6 +86,7 @@ final class UpworkRunStats
             'skipped_total' => array_sum($this->skipped),
             // Kept for the overview and older readers.
             'applied_skipped' => $this->skipped['applied'],
+            'cut_off' => $this->cutOff,
         ];
 
         if ($this->compared) {

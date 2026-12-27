@@ -18,8 +18,10 @@ use InvalidArgumentException;
  *   token                    OAuth code exchange and token refresh
  *   account                  account name lookup after connecting
  *   connection_test          "Test connection"
+ *   permission_check         "Check permissions"
  *   schema_check             the schema-check lock
  *   identity                 the freelancer identity used by Apply
+ *   connects                 the Connects balance shown before a proposal is sent
  *   submit                   Apply (createJobProposal)
  *   rooms, stories, outcomes, contracts
  *                            reading after a proposal was sent (at most
@@ -37,7 +39,7 @@ class UpworkApiBudget
 {
     public const DISCOVERY_KINDS = ['search', 'details'];
 
-    public const KINDS = ['search', 'details', 'token', 'account', 'connection_test', 'schema_check', 'identity', 'submit', ...self::ACTIVITY_KINDS];
+    public const KINDS = ['search', 'details', 'token', 'account', 'connection_test', 'permission_check', 'schema_check', 'identity', 'connects', 'submit', ...self::ACTIVITY_KINDS];
 
     public const ACTIVITY_KINDS = ['rooms', 'stories', 'outcomes', 'contracts'];
 

@@ -28,6 +28,7 @@ use Illuminate\Support\Str;
  * - discovery: search, job details and the connection test (fields cited on
  *   GraphqlUpworkClient).
  * - apply: createJobProposal and the identity lookup (UpworkProposalSubmitter::SCHEMA).
+ * - connects: the Connects balance (UpworkConnects). Locks only itself.
  * - messages, outcomes, contracts: only when the server setting allows them
  *   (UpworkCapabilities). They lock only themselves, never the two above.
  *
@@ -38,9 +39,11 @@ class UpworkSchemaCheck
     /** @var array<string, list<string>> */
     public const DISCOVERY = [
         'Query' => ['marketplaceJobPostingsSearch', 'marketplaceJobPosting', 'user'],
-        'MarketplaceJobPostingsSearchFilter' => ['searchExpression_eq', 'searchTerm_eq', 'jobType_eq', 'experienceLevel_eq', 'locations_any'],
+        'MarketplaceJobPostingsSearchFilter' => ['searchExpression_eq', 'searchTerm_eq', 'jobType_eq', 'experienceLevel_eq', 'locations_any', 'pagination_eq'],
+        'Pagination' => ['after', 'first'],
+        'PageInfo' => ['endCursor', 'hasNextPage'],
         'SearchTerm' => ['orTerms_any'],
-        'MarketplaceJobPostingSearchConnection' => ['edges'],
+        'MarketplaceJobPostingSearchConnection' => ['totalCount', 'edges', 'pageInfo'],
         'MarketplaceJobpostingSearchEdge' => ['node'],
         'MarketplaceJobPostingSearchResult' => [
             'id', 'ciphertext', 'title', 'description', 'publishedDateTime', 'experienceLevel', 'duration', 'amount',
@@ -70,7 +73,7 @@ class UpworkSchemaCheck
      */
     public static function groups(): array
     {
-        return ['discovery' => self::DISCOVERY, 'apply' => UpworkProposalSubmitter::SCHEMA, ...array_intersect_key(UpworkActivityClient::SCHEMA, array_flip(UpworkCapabilities::allowed()))];
+        return ['discovery' => self::DISCOVERY, 'apply' => UpworkProposalSubmitter::SCHEMA, 'connects' => UpworkConnects::SCHEMA, ...array_intersect_key(UpworkActivityClient::SCHEMA, array_flip(UpworkCapabilities::allowed()))];
     }
 
     /**

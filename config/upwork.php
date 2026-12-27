@@ -34,6 +34,10 @@ return [
     // Each search call counts towards Upwork's limits; a run stops at this cap.
     'max_api_calls_per_run' => (int) env('UPWORK_MAX_API_CALLS_PER_RUN', 60),
 
+    // Pages of 50 jobs read for one search. The next page is only read while its
+    // jobs can still be new enough, and every page is one counted call.
+    'max_pages_per_search' => 3,
+
     // Daily budget for every Upwork HTTP call (business day, see timezone).
     // Discovery (searches and job details) stops at discovery_daily_calls so
     // the rest stays free for token refreshes, tests, checks and Apply.

@@ -38,6 +38,21 @@ function isDirty(proposal, draft) {
     return JSON.stringify(draftFrom(proposal)) !== JSON.stringify({ ...draft, bid_amount: draft.bid_amount === '' ? '' : Number(draft.bid_amount) });
 }
 
+function connectsBalance({ balance, source }) {
+    if (balance === null) return 'Not known. Enter it in Search settings.';
+
+    return `${balance} ${source === 'upwork' ? '(from Upwork, just now)' : '(typed in Search settings)'}`;
+}
+
+function connectsAfter({ balance, daily_limit: limit, used_today: used }, cost) {
+    if (cost === '') return 'Open the job on Upwork and enter the number shown there. The Upwork API does not tell it.';
+
+    return [
+        balance === null ? null : `Balance after sending: ${balance - Number(cost)}.`,
+        limit ? `Used today after sending: ${used + Number(cost)} of ${limit}.` : null,
+    ].filter(Boolean).join(' ') || undefined;
+}
+
 /**
  * Review and act on one proposal. Two ways to send an approved proposal:
  * - "Copy all and open in Upwork" copies the text and opens the job so a person
@@ -139,15 +154,22 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
 
     const requestSend = () => run('token', async () => {
         setTicket((await requestUpworkApplyToken(proposal.id)).data);
+        setConnects('');
+        setErrors({});
     });
 
     const send = async () => {
         setBusy('send');
         setError(null);
         try {
-            apply(await applyUpworkProposal(proposal.id, ticket.token));
+            apply(await applyUpworkProposal(proposal.id, ticket.token, connects === '' ? null : Number(connects)));
+            setTicket(null);
         } catch (apiError) {
             setErrors(apiError.errors || {});
+            // Refused because of the Connects: nothing was sent and the confirmation is still good.
+            if (apiError.errors?.connects) return;
+            // The token is single-use: another send always asks for a new one.
+            setTicket(null);
             setError(apiError.message);
             if (apiError.payload?.data) {
                 setProposal(apiError.payload.data);
@@ -157,8 +179,6 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                 await reload();
             }
         } finally {
-            // The token is single-use: another send always asks for a new one.
-            setTicket(null);
             setBusy(null);
         }
     };
@@ -406,7 +426,7 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                     footer={(
                         <>
                             <Button variant="secondary" onClick={() => setTicket(null)} disabled={busy === 'send'}>Cancel</Button>
-                            <Button icon={Send} onClick={send} disabled={busy === 'send'}>{busy === 'send' ? 'Sending...' : 'Send to Upwork'}</Button>
+                            <Button icon={Send} onClick={send} disabled={busy === 'send' || connects === ''}>{busy === 'send' ? 'Sending...' : 'Send to Upwork'}</Button>
                         </>
                     )}
                 >
@@ -419,8 +439,20 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                         <div><dt>Bid</dt><dd>{`$${Number(ticket.summary.bid_amount).toFixed(2)}`}{ticket.summary.proposal_type === 'hourly' ? ' per hour' : ' fixed price'}</dd></div>
                         <div><dt>Screening answers</dt><dd>{ticket.summary.screening_answers}</dd></div>
                         <div><dt>Sent as</dt><dd>{ticket.summary.sends_as} (freelancer, no boost)</dd></div>
+                        <div><dt>Connects balance</dt><dd>{connectsBalance(ticket.summary.connects)}</dd></div>
+                        <div><dt>Connects used today</dt><dd>{ticket.summary.connects.used_today}{ticket.summary.connects.daily_limit ? ` of ${ticket.summary.connects.daily_limit}` : ' (no daily limit)'}</dd></div>
                         <div><dt>Confirm before</dt><dd>{formatDateTime(ticket.expires_at)}</dd></div>
                     </dl>
+                    <Input
+                        type="number"
+                        min="0"
+                        required
+                        label="Connects this job costs"
+                        hint={connectsAfter(ticket.summary.connects, connects)}
+                        value={connects}
+                        onChange={(event) => setConnects(event.target.value)}
+                        error={errors.connects?.[0]}
+                    />
                     <section className="drawer-section" aria-label="What will be sent">
                         <h3>Cover letter</h3>
                         <p className="confirm-text">{ticket.summary.cover_letter}</p>
@@ -431,7 +463,7 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                             </div>
                         ))}
                     </section>
-                    <p className="field-hint">This is exactly what will be sent. Upwork charges Connects for this job as usual.</p>
+                    <p className="field-hint">This is exactly what will be sent.</p>
                 </Modal>
             ) : null}
 
@@ -456,6 +488,7 @@ export default function ProposalDrawer({ proposalId, onClose, onChanged }) {
                             type="number"
                             min="0"
                             label="Connects spent (optional)"
+                            placeholder={proposal.connects_spent === null ? undefined : `${proposal.connects_spent}, as entered before sending`}
                             value={connects}
                             onChange={(event) => setConnects(event.target.value)}
                             error={errors.connects_spent?.[0]}

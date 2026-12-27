@@ -25,7 +25,9 @@ Field references below are line numbers in the Upwork GraphQL reference saved ou
 
 - The API key (client ID and secret) is entered on **Admin → Connections** and stored encrypted with the OAuth tokens in `platform_integrations.credentials`. It is not read from `config/` or `.env`. The secret is never returned; the UI only sees `app_client_id_configured` / `app_secret_configured`.
 - Changing the client ID while connected drops the tokens; Upwork has to be connected again. Disconnecting keeps the API key.
-- OAuth: authorize URL (docs 1686), token endpoint (docs 1725). The callback URL to register on the key is shown on Connections.
+- OAuth: authorize URL (docs 1686), token endpoint (docs 1725). The callback URL to register on the key is shown on Connections, with the setup steps.
+- **Check permissions** (`UpworkPermissions`) asks one small question per permission and shows granted, missing or not checked. Submit Proposal cannot be checked without sending. Every connection test and permission check is in the history.
+- First connection, first test and undo: [upwork-go-live.md](upwork-go-live.md).
 
 ### Daily budget and rate limits
 
@@ -63,6 +65,7 @@ Automatic checking is **off** unless the server sets `UPWORK_AUTOMATIC_CHECKING=
 - It cannot start (button disabled with the reason, and refused by the server) when Upwork is not connected, a check is queued or running, a rate-limit cooldown is active, today's budget cannot cover the estimate, or the last manual check was under 5 minutes ago.
 - The check is queued (`upwork_runs` row with status `queued`) and the page polls `GET /admin/api/upwork/checks/{run}`: Queued… / Checking… / Done: found, new, skipped, calls used. If no worker picks it up within 2 minutes the page says the background worker isn't running (see `docs/deployment.md`); after 30 minutes the check is marked failed.
 - **Compare search modes** (one category): searches it both ways once and reports found / overlap / only-in-each, so the combined-search switch can be decided with data.
+- A check that breaks still scores the jobs it had stored. Overview shows the last check with its result and error, the next check, and when the worker and the scheduler were last seen.
 - Each finished check logs `upwork.sync_manual`.
 
 ### Reading after a proposal was sent (locked)
@@ -103,8 +106,8 @@ Off by default (Upwork settings → **Send through Upwork**). When on:
 
 1. A person approves the proposal (confirm step).
 2. **Send to Upwork** asks the server for a single-use token (5 minutes, stored as a hash). The confirm dialog shows the job, job link, job type, bid, number of screening answers and the account it is sent as.
-3. Confirming sends `createJobProposal` once. Only one send runs at a time (cache lock plus row lock). The proposal is marked Sent only when Upwork answers `SUCCESS` with a new proposal ID; `PENDING`, `FAILURE`, an error code or an exception returns it to Approved with the reason.
-4. A send stuck in Submitting for 15 minutes is returned to Approved by the expiry job.
+3. The person enters what the job costs in Connects, next to the balance and what is used today. Confirming sends `createJobProposal` once. Only one send runs at a time (cache lock plus row lock). The proposal is marked Sent only when Upwork answers `SUCCESS` with a new proposal ID; an explicit refusal (`FAILURE`, an error code, or Upwork refusing the request) returns it to Approved with the reason. Anything unclear (`PENDING`, no ID, a timeout) becomes **Outcome unknown**: it cannot be sent again until a person checked Upwork.
+4. A send stuck in Submitting for 15 minutes becomes **Outcome unknown** as well.
 
 Blocked when: Apply is off, fixture mode, not connected, not Approved, expired, no bid, the job type is not confirmed by job details or differs from the bid type, cooling down after a rate limit, no budget left, Connects rules block it, another send is running, or the `apply` schema group is locked.
 
@@ -131,4 +134,4 @@ UNVERIFIED mappings (the docs describe the fields but not which value to send). 
 - `jobReference` = the job posting `id` from search (the docs' example for `marketplaceJobPosting` uses the numeric search id, line 4138).
 - `teamOrgId` and the tenant header = the freelancer's own `SoleProprietor` organization.
 - `chargedAmount` = the bid (hourly rate or fixed price) in USD.
-- Connects spent on an API send are not returned by Upwork; `connects_spent` stays empty for those proposals.
+- Upwork's API does not tell what a job costs. The person enters the Connects shown on the job; more than the balance or the rest of the daily limit is refused. `connects_spent` is set when sending starts, also counts while the outcome is unknown, and is cleared when nothing was sent. The balance comes from Upwork (`connectsSummary`) when the key may read it, otherwise from Search settings.

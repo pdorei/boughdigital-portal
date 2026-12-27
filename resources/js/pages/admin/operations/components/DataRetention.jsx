@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DetailList from '@/components/ui/DetailList';
 import Resource from '@/components/ui/Resource';
+import Modal from '@/components/ui/Modal';
 import Table from '@/components/ui/Table';
 import Toast from '@/components/ui/Toast';
 import { useAction } from '@/hooks/useAction';
@@ -21,6 +22,17 @@ const TERMS = {
     upwork: 'Upwork allows its data to be kept for 24 hours. After that the portal removes jobs without a proposal and empties the job of the others. Your letters, bids and answers stay.',
     semrush: 'Semrush allows its data to be kept for one month, longer only with its written consent. Keywords and figures people typed or imported, and figures of Google, stay.',
 };
+
+function Stock({ rows, removes = false }) {
+    return (
+        <Table rows={rows} rowKey={(row) => row.key} columns={[
+            { key: 'label', label: 'Data' },
+            { key: 'stored', label: 'Stored', render: (row) => formatNumber(row.stored) },
+            { key: 'expired', label: removes ? 'Would go now' : 'Expired', render: (row) => formatNumber(row.expired) },
+            removes ? { key: 'stays', label: 'Stays', render: (row) => formatNumber(row.stored - row.expired) } : null,
+        ].filter(Boolean)} />
+    );
+}
 
 function Service({ service, busy, onEdit, onPreview, onRemove }) {
     const { formatDateTime } = useDateFormatter();
@@ -45,11 +57,7 @@ function Service({ service, busy, onEdit, onPreview, onRemove }) {
                 service.key === 'semrush' ? { label: 'Written consent', value: service.consent ? `${service.consent.reference} (${service.consent.by}, ${formatDateTime(service.consent.at)})` : 'None' } : null,
                 service.key === 'semrush' ? { label: 'Claude may read it', value: service.consent?.ai ? 'Yes' : 'No' } : null,
             ].filter(Boolean)} />
-            <Table rows={service.stock} rowKey={(row) => row.key} columns={[
-                { key: 'label', label: 'Data' },
-                { key: 'stored', label: 'Stored', render: (row) => formatNumber(row.stored) },
-                { key: 'expired', label: 'Expired', render: (row) => formatNumber(row.expired) },
-            ]} />
+            <Stock rows={service.stock} />
         </section>
     );
 }
@@ -65,7 +73,7 @@ export default function DataRetention() {
     async function preview(chosen) {
         const response = await run(() => previewRetention(chosen.key), null);
         if (response) {
-            notify(response.data.total ? `${chosen.label}: ${formatNumber(response.data.total)} records have expired. Nothing was removed.` : `${chosen.label}: nothing has expired.`);
+            setModal({ type: 'preview', service: chosen, result: response.data });
             resource.reload();
         }
     }
@@ -116,7 +124,15 @@ export default function DataRetention() {
                         notify('Data retention saved.');
                         resource.reload();
                     }}
-                />
+                >
+                    <Stock rows={service.stock} removes />
+                </FormModal>
+            ) : null}
+            {modal?.type === 'preview' ? (
+                <Modal title={`What would go now: ${service.label}`} description={modal.result.total ? `${formatNumber(modal.result.total)} records have expired. Nothing was removed.` : 'Nothing has expired. Nothing was removed.'} onClose={() => setModal(null)} footer={<Button variant="secondary" onClick={() => setModal(null)}>Close</Button>}>
+                    <p className="muted text-sm">{TERMS[service.key]}</p>
+                    <Stock rows={modal.result.stock} removes />
+                </Modal>
             ) : null}
             {modal?.type === 'remove' ? (
                 <ConfirmDialog title={`Remove expired ${service.label} data?`} description={`${formatNumber(expired(service))} records are older than ${period(service, service.hours)}. They cannot be brought back.`} confirmLabel="Remove" loading={busy} onCancel={() => setModal(null)} onConfirm={remove} />

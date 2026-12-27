@@ -177,15 +177,7 @@ class UpworkProposalService
             $letter = $this->claude->message(
                 model: $this->versions->model($version, 'cover_letter'),
                 system: $version->system,
-                prompt: $this->prompts->renderWithContext($version->template, [
-                    'track' => $job->category?->name ?? (string) $job->track,
-                    'category' => $job->category?->name ?? (string) $job->track,
-                    'guidance' => $job->category?->proposal_guidance ?: 'none',
-                    'bid' => $amount === null ? 'to be set' : '$'.number_format($amount, 2).($rate->bidType->value === 'hourly' ? ' per hour' : ' fixed'),
-                    'fit_reason' => $fitReason ?: 'none',
-                    ...$profileVariables,
-                    'job' => $this->prompts->jobSummary($job),
-                ]),
+                prompt: $this->letterPrompt($version->template, $job, $profileVariables, $amount === null ? 'to be set' : '$'.number_format($amount, 2).($rate->bidType->value === 'hourly' ? ' per hour' : ' fixed'), $fitReason),
                 maxTokens: 8000,
                 purpose: 'upwork.cover_letter',
                 context: $this->versions->context($version, $job),
@@ -259,6 +251,24 @@ class UpworkProposalService
         ]);
 
         return ['proposal' => $proposal, 'tokens' => $tokens];
+    }
+
+    /**
+     * What Claude gets to write the letter.
+     *
+     * @param  array{profile: string, won_proposals: string, samples: string}  $profile
+     */
+    public function letterPrompt(string $template, UpworkJob $job, array $profile, string $bid, string $fitReason): string
+    {
+        return $this->prompts->renderWithContext($template, [
+            'track' => $job->category?->name ?? (string) $job->track,
+            'category' => $job->category?->name ?? (string) $job->track,
+            'guidance' => $job->category?->proposal_guidance ?: 'none',
+            'bid' => $bid,
+            'fit_reason' => $fitReason ?: 'none',
+            ...$profile,
+            'job' => $this->prompts->jobSummary($job),
+        ]);
     }
 
     /**
@@ -439,7 +449,8 @@ class UpworkProposalService
             $locked->forceFill(['submission_checked_at' => now(), 'submission_checked_by' => $user->id]);
 
             if ($sent) {
-                $this->recordSent($locked, $connectsSpent);
+                // Without another figure the cost entered before sending stays.
+                $this->recordSent($locked, $connectsSpent ?? $locked->connects_spent);
 
                 return;
             }
@@ -447,6 +458,7 @@ class UpworkProposalService
             $locked->forceFill([
                 'status' => UpworkProposalStatus::Approved,
                 'submission_error' => 'Checked in Upwork: it was not sent.',
+                'connects_spent' => null,
             ])->save();
         });
 
@@ -454,7 +466,7 @@ class UpworkProposalService
 
         $this->log(ActivityEvent::UpworkProposalSubmissionResolved, $proposal, $user, [
             'outcome' => $sent ? 'sent' : 'not_sent',
-            'connects_spent' => $sent ? $connectsSpent : null,
+            'connects_spent' => $sent ? $proposal->connects_spent : null,
         ]);
         if ($sent) {
             $this->leads->sent($proposal, $user);
@@ -474,7 +486,8 @@ class UpworkProposalService
     }
 
     /**
-     * Connects recorded on proposals sent today (business timezone).
+     * Connects used today (business timezone): on proposals sent, and on those being sent or with an unknown outcome,
+     * because Upwork may have charged them.
      */
     public function connectsUsedToday(): int
     {
@@ -482,8 +495,9 @@ class UpworkProposalService
         $start = now($timezone)->startOfDay()->utc();
 
         return (int) UpworkProposal::query()
-            ->where('status', UpworkProposalStatus::Sent)
-            ->where('sent_at', '>=', $start)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $sent) => $sent->where('status', UpworkProposalStatus::Sent)->where('sent_at', '>=', $start))
+                ->orWhere(fn (Builder $open) => $open->whereIn('status', [UpworkProposalStatus::Submitting, UpworkProposalStatus::SubmissionUnknown])->where('submission_started_at', '>=', $start)))
             ->sum('connects_spent');
     }
 

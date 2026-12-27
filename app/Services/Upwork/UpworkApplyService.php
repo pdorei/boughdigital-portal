@@ -37,6 +37,8 @@ use Throwable;
  * - the content unchanged since approval: the token is hashed together with
  *   contentHash(), and approved_content_hash must match it
  * - no rate-limit cooldown, budget left, Connects cap and floor respected
+ * - the Connects cost entered by the person (the API does not tell it) fits the
+ *   balance and what is left of the daily limit
  * - no other proposal being sent (one at a time: a cache lock plus the
  *   "submitting" status, with the proposal row locked while it changes)
  *
@@ -68,6 +70,7 @@ class UpworkApplyService
         private UpworkProposalSubmitter $submitter,
         private UpworkProposalService $proposals,
         private UpworkLeadService $leads,
+        private UpworkConnects $connects,
         private ActivityLogger $activity,
     ) {}
 
@@ -183,6 +186,7 @@ class UpworkApplyService
             $this->failIf('Could not check Upwork before sending: '.$exception->getMessage());
         }
 
+        $this->connects->refresh();
         $token = Str::random(48);
 
         $expiresAt = DB::transaction(function () use ($proposal, $token) {
@@ -214,15 +218,17 @@ class UpworkApplyService
                 // Exactly what will be sent, for the confirm modal.
                 'cover_letter' => (string) $proposal->cover_letter,
                 'answers' => array_values(array_map(fn (array $item) => ['question' => (string) ($item['question'] ?? ''), 'answer' => (string) ($item['answer'] ?? '')], $proposal->screening_answers ?? [])),
+                'connects' => $this->connectsSummary(),
                 'sends_as' => $identity['organization_title'] ?: 'your freelancer profile',
             ],
         ];
     }
 
     /**
-     * Step 2: the person confirmed. Spends the token and sends the proposal.
+     * Step 2: the person confirmed, with the Connects cost they saw on the job. Spends the token and sends the
+     * proposal. The cost counts towards the daily limit from this moment, also while the outcome is unknown.
      */
-    public function apply(UpworkProposal $proposal, string $token, User $user): UpworkProposal
+    public function apply(UpworkProposal $proposal, string $token, User $user, int $connects): UpworkProposal
     {
         $lock = Cache::lock(self::LOCK, 120);
 
@@ -231,7 +237,7 @@ class UpworkApplyService
         }
 
         try {
-            $identity = DB::transaction(function () use ($proposal, $token) {
+            $identity = DB::transaction(function () use ($proposal, $token, $connects) {
                 $locked = UpworkProposal::query()->lockForUpdate()->findOrFail($proposal->id);
 
                 if (! $this->tokenMatches($locked, $token)) {
@@ -239,6 +245,7 @@ class UpworkApplyService
                 }
 
                 $this->failIf($this->blockedReason($locked));
+                $this->failIf($this->connectsRefusal($connects), 'connects');
                 $this->failIf($this->schema->storedLockReason('apply'));
 
                 $identity = $this->integrations->get(PlatformIntegrationProvider::Upwork)->setting('apply_identity');
@@ -251,6 +258,7 @@ class UpworkApplyService
                     'status' => UpworkProposalStatus::Submitting,
                     'submission_started_at' => now(),
                     'submission_error' => null,
+                    'connects_spent' => $connects,
                 ])->save();
 
                 return $identity;
@@ -340,10 +348,12 @@ class UpworkApplyService
                 'submission_error' => null,
             ])->save();
             $locked->job->forceFill(['status' => UpworkJobStatus::ProposalSent])->save();
+            $this->settings->adjustConnectsBalance((int) $locked->connects_spent);
         });
 
+        $this->connects->forget();
         $proposal->refresh();
-        $this->log(ActivityEvent::UpworkProposalSubmitted, $proposal, $user, ['upwork_proposal_id' => $upworkProposalId]);
+        $this->log(ActivityEvent::UpworkProposalSubmitted, $proposal, $user, ['upwork_proposal_id' => $upworkProposalId, 'connects_spent' => $proposal->connects_spent]);
         $this->leads->sent($proposal, $user);
 
         return $proposal;
@@ -379,6 +389,8 @@ class UpworkApplyService
             UpworkProposal::query()->lockForUpdate()->findOrFail($proposal->id)->forceFill([
                 'status' => UpworkProposalStatus::Approved,
                 'submission_error' => mb_substr($reason, 0, 1000),
+                // Nothing was sent, so nothing was spent.
+                'connects_spent' => null,
             ])->save();
         });
 
@@ -399,10 +411,30 @@ class UpworkApplyService
         ]);
     }
 
-    private function failIf(?string $reason): void
+    /** @return array{balance: ?int, source: ?string, used_today: int, daily_limit: ?int} */
+    private function connectsSummary(): array
+    {
+        $balance = $this->connects->balance();
+        $limit = (int) $this->settings->get('bidding.daily_connects_cap', 0);
+
+        return ['balance' => $balance['amount'], 'source' => $balance['source'], 'used_today' => $this->proposals->connectsUsedToday(), 'daily_limit' => $limit > 0 ? $limit : null];
+    }
+
+    private function connectsRefusal(int $cost): ?string
+    {
+        ['balance' => $balance, 'used_today' => $used, 'daily_limit' => $limit] = $this->connectsSummary();
+
+        return match (true) {
+            $balance !== null && $cost > $balance => "This job costs {$cost} Connects and the balance is {$balance}. Nothing was sent.",
+            $limit !== null && $used + $cost > $limit => "This job costs {$cost} Connects. {$used} of today's limit of {$limit} are already used, so nothing was sent.",
+            default => null,
+        };
+    }
+
+    private function failIf(?string $reason, string $field = 'apply'): void
     {
         if ($reason !== null) {
-            throw ValidationException::withMessages(['apply' => $reason]);
+            throw ValidationException::withMessages([$field => $reason]);
         }
     }
 }

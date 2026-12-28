@@ -2687,6 +2687,8 @@ textarea {
     font-size: 0.9rem;
 }
 
+.scroll-box { max-height: 280px; overflow-y: auto; }
+
 .plain-list {
     display: grid;
     gap: 6px;

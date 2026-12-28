@@ -10,6 +10,7 @@ use App\Models\UpworkProposal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Sales\LeadChecks;
 use App\Services\Sales\LeadService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -55,11 +56,15 @@ class UpworkLeadService
                 throw ValidationException::withMessages(['workspace_id' => 'Choose an active workspace.']);
             }
 
+            // Nothing of the job itself: Upwork allows its data to be kept for a day only. A website or an
+            // address somebody adds later passes the same checks in LeadService.
+            $company = "Upwork proposal $proposal->id";
+            LeadChecks::admit($workspace, $user, ['company' => $company]);
+
             $lead = Lead::query()->create([
                 'workspace_id' => $workspace->id,
                 'identity' => $this->identity($proposal),
-                // Nothing of the job itself: Upwork allows its data to be kept for a day only.
-                'company' => "Upwork proposal $proposal->id",
+                'company' => $company,
                 'sales_type_id' => $this->leads->types($workspace)->firstWhere('name', 'Upwork')?->id,
                 'status' => $proposal->status === UpworkProposalStatus::Sent ? LeadStatus::Sent : LeadStatus::Queued,
                 'last_contact_at' => $proposal->sent_at,

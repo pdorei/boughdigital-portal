@@ -31,7 +31,7 @@ use Illuminate\Validation\ValidationException;
 class LeadService
 {
     /** Mail hosts anyone can have an address at, so the domain says nothing about the company. */
-    private const PUBLIC_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'yahoo.com.au', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'bigpond.com', 'optusnet.com.au', 'gmx.com', 'mail.com', 'zoho.com'];
+    public const PUBLIC_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'yahoo.com.au', 'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'bigpond.com', 'optusnet.com.au', 'gmx.com', 'mail.com', 'zoho.com'];
 
     /** From this score on a lead is in this tier; everything below is tier 3. */
     public const TIERS = [1 => 40, 2 => 25, 3 => 0];
@@ -120,16 +120,17 @@ class LeadService
     public function create(Workspace $workspace, User $user, array $data): Lead
     {
         $this->allow($user, $workspace, 'sales.leads.create');
+        $override = LeadChecks::admit($workspace, $user, $data, $data['override_reason'] ?? null);
         $data = $this->prepare($workspace, $data);
         $source = blank($data['email'] ?? null) ? [] : ['email_source' => self::source($data), 'email_source_note' => $data['email_source_note'] ?? null, 'email_source_at' => now(), 'email_source_by' => $user->id];
         $lead = Lead::query()->createOrFirst(
             ['workspace_id' => $workspace->id, 'identity' => self::identity($data['company'], $data['website'] ?? null)],
-            [...Arr::only($data, self::FIELDS), ...$source, 'owner_id' => $data['owner_id'] ?? $this->defaultOwner($user, $workspace), 'status' => LeadStatus::Queued, 'created_by' => $user->id],
+            [...Arr::only($data, self::FIELDS), ...$source, 'check_override' => $override, 'owner_id' => $data['owner_id'] ?? $this->defaultOwner($user, $workspace), 'status' => LeadStatus::Queued, 'created_by' => $user->id],
         );
         if (! $lead->wasRecentlyCreated) {
             throw ValidationException::withMessages(['website' => "This lead already exists: {$lead->company}."]);
         }
-        $this->activity->log(ActivityEvent::LeadCreated, $workspace, $user, $lead, ['name' => $lead->company]);
+        $this->activity->log(ActivityEvent::LeadCreated, $workspace, $user, $lead, ['name' => $lead->company, ...self::overrideDetails($override)]);
 
         return $lead->refresh();
     }
@@ -137,6 +138,10 @@ class LeadService
     public function update(Lead $lead, User $user, array $data): Lead
     {
         $this->allow($user, $lead->workspace, 'sales.leads.update');
+        // Only what changes is checked: an older lead can still be edited, lost or won.
+        $text = fn (string $field, ?string $value) => mb_strtolower(trim((string) ($field === 'website' ? (LeadChecks::website($value) ?: $value) : $value)));
+        $changes = array_filter(Arr::only($data, ['company', 'website', 'email']), fn ($value, string $field) => filled($value) && $text($field, $value) !== $text($field, $lead->$field), ARRAY_FILTER_USE_BOTH);
+        $override = $changes ? LeadChecks::admit($lead->workspace, $user, $changes, $data['override_reason'] ?? null, $lead) : null;
         $data = $this->prepare($lead->workspace, $data);
         $lead->fill(Arr::only($data, self::FIELDS));
         // A figure typed over one of Semrush is the person's own and stays.
@@ -161,6 +166,9 @@ class LeadService
         if (filled($lead->email) && (($changed ?? false) || ($data['confirm_email'] ?? false) || filled($data['email_source'] ?? null))) {
             $lead->sourceOfEmail(self::source($data), $data['email_source_note'] ?? null, $user->id);
         }
+        if ($override) {
+            $lead->check_override = $override;
+        }
         $from = $lead->status;
         if (isset($data['status'])) {
             $lead->status = LeadStatus::from($data['status']);
@@ -177,7 +185,7 @@ class LeadService
         }
         $changes = $lead->getDirty();
         $lead->save();
-        $this->activity->log(ActivityEvent::LeadUpdated, $lead->workspace, $user, $lead, ['name' => $lead->company, 'fields' => array_keys($changes), 'status' => $lead->status->value, ...array_key_exists('email_source_at', $changes) ? ['email_source' => $lead->email_source?->value] : [], ...$from !== $lead->status ? ['from' => $from->value, 'to' => $lead->status->value] : []]);
+        $this->activity->log(ActivityEvent::LeadUpdated, $lead->workspace, $user, $lead, ['name' => $lead->company, 'fields' => array_keys($changes), ...self::overrideDetails($override), 'status' => $lead->status->value, ...array_key_exists('email_source_at', $changes) ? ['email_source' => $lead->email_source?->value] : [], ...$from !== $lead->status ? ['from' => $from->value, 'to' => $lead->status->value] : []]);
 
         return $lead;
     }
@@ -267,6 +275,11 @@ class LeadService
         }
 
         return $delivery;
+    }
+
+    private static function overrideDetails(?array $override): array
+    {
+        return $override ? ['admitted' => $override['checks'], 'reason' => $override['reason']] : [];
     }
 
     /** What a person said about the origin of an address. */
@@ -394,7 +407,7 @@ class LeadService
     private function prepare(Workspace $workspace, array $data): array
     {
         if (array_key_exists('website', $data)) {
-            $data['website'] = self::normaliseWebsite($data['website']);
+            $data['website'] = LeadChecks::website($data['website']) ?: null;
         }
         if (array_key_exists('contact_form_url', $data)) {
             $data['contact_form_url'] = self::normaliseWebsite($data['contact_form_url']);

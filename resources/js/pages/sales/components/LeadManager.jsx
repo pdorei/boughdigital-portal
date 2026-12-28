@@ -24,6 +24,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import LeadDrawer from '@/pages/sales/components/LeadDrawer';
 import LeadImportModal from '@/pages/sales/components/LeadImportModal';
 import { leadFields } from '@/pages/sales/components/leadFields';
+import { useLeadChecks } from '@/pages/sales/components/useLeadChecks';
 import { formatNumber } from '@/utils/formatNumber';
 import { formatMoney } from '@/utils/money';
 
@@ -35,6 +36,8 @@ export default function LeadManager({ choices, onChoicesChanged }) {
     const [view, setView] = useState('table');
     const [openId, setOpenId] = useState(null);
     const [modal, setModal] = useState(null);
+    const checks = useLeadChecks((id) => { closeCreate(); setOpenId(id); });
+    const closeCreate = () => { setModal(null); checks.reset(); };
     const list = usePaginatedList((params) => getLeads(workspaceSlug, params), {
         initialFilters: { search: '', status: '', sales_type_id: '', country: '', contact: '', category: '', tier: '', sort: '' }, perPage: 25,
     });
@@ -125,19 +128,20 @@ export default function LeadManager({ choices, onChoicesChanged }) {
                 <FormModal
                     title="Add lead"
                     wide
-                    fields={leadFields({}, choices)}
+                    fields={[checks.reason, ...leadFields({}, choices)]}
+                    before={checks.notice}
                     submitLabel="Add lead"
-                    onClose={() => setModal(null)}
+                    onClose={closeCreate}
                     onSubmit={async (values) => {
-                        const response = await createLead(workspaceSlug, values);
-                        setModal(null);
+                        const response = await checks.guard(() => createLead(workspaceSlug, values));
+                        closeCreate();
                         notify('Lead added.');
                         reload();
                         list.highlight(response.data.id);
                     }}
                 />
             ) : null}
-            {modal === 'import' ? <LeadImportModal choices={choices} onClose={() => setModal(null)} onImported={(message) => { setModal(null); notify(message); reload(); onChoicesChanged(); }} /> : null}
+            {modal === 'import' ? <LeadImportModal choices={choices} onClose={() => setModal(null)} onImported={() => { reload(); onChoicesChanged(); }} /> : null}
         </div>
     );
 }

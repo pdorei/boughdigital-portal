@@ -13,6 +13,7 @@ use App\Services\Connectors\ServiceConnections;
 use App\Services\Messaging\MessageFileService;
 use App\Services\Messaging\OutboundMail;
 use App\Services\Sales\EmailTemplateService;
+use App\Services\Sales\LeadChecks;
 use App\Services\Sales\LeadFinderService;
 use App\Services\Sales\LeadImportService;
 use App\Services\Sales\LeadService;
@@ -22,6 +23,7 @@ use App\Services\Sales\ProposalService;
 use App\Services\Workspaces\TeamOverviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\Rule;
 
 class SalesController extends FeatureController
@@ -102,7 +104,7 @@ class SalesController extends FeatureController
         ], ['file.extensions' => 'Choose a .csv or .xlsx file. Open an old .xls file in Excel and save it as .xlsx first.']);
 
         return $this->data($request->boolean('preview')
-            ? $imports->preview($this->workspace(), $request->file('file'), $data['mapping'] ?? null, isset($data['profile_id']) ? (int) $data['profile_id'] : null)
+            ? $imports->preview($this->workspace(), $request->file('file'), $data['mapping'] ?? null, isset($data['profile_id']) ? (int) $data['profile_id'] : null, LeadChecks::isAdmin($request->user(), $this->workspace()))
             : $imports->import($this->workspace(), $request->user(), $request->file('file'), (int) $data['sales_type_id'], $data['mapping'] ?? null, $request->boolean('proposals'), $data['remember'] ?? null, $request->boolean('semrush'), $data));
     }
 
@@ -227,7 +229,7 @@ class SalesController extends FeatureController
             'industry' => ['sometimes', 'nullable', 'string', 'max:120'], 'contact_name' => ['sometimes', 'nullable', 'string', 'max:160'], 'email' => ['sometimes', 'nullable', 'email', 'max:255'], 'phone' => ['sometimes', 'nullable', 'string', 'max:40'], 'contact_form_url' => ['sometimes', 'nullable', 'string', 'max:500'], 'follow_ups' => ['sometimes', 'boolean'],
             'sales_type_id' => ['sometimes', 'nullable', 'integer'], 'owner_id' => ['sometimes', 'nullable', 'integer'], 'monthly_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999'],
             'organic_traffic' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:2000000000'], 'organic_keywords' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:2000000000'], 'keyword_gap' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:2000000000'],
-            'priority_score' => ['sometimes', 'nullable', 'integer', 'between:0,1000'], 'notes' => ['sometimes', 'nullable', 'string', 'max:10000'], ...self::SOURCE, ...$creating ? [] : ['confirm_email' => ['sometimes', 'boolean'], 'status' => ['sometimes', Rule::enum(LeadStatus::class)]],
+            'priority_score' => ['sometimes', 'nullable', 'integer', 'between:0,1000'], 'notes' => ['sometimes', 'nullable', 'string', 'max:10000'], 'override_reason' => ['nullable', 'string', 'min:5', 'max:300'], ...self::SOURCE, ...$creating ? [] : ['confirm_email' => ['sometimes', 'boolean'], 'status' => ['sometimes', Rule::enum(LeadStatus::class)]],
         ];
     }
 
@@ -246,7 +248,7 @@ class SalesController extends FeatureController
         $proposal = $user->hasPermission('sales.proposals.view', $lead->workspace_id) ? $lead->proposal : null;
 
         return [
-            ...$this->summary($lead), ...$lead->only(['phone', 'notes', 'sales_type_id', 'owner_id', 'follow_ups', 'email_source_note']), 'email_source' => $lead->email_source?->value, 'email_source_label' => $lead->email_source?->label(), 'email_source_at' => $lead->email_source_at?->toISOString(), 'email_source_by' => $lead->emailSourceUser?->name, 'extra' => $lead->extra ?? [], 'may_name' => app(PastClientService::class)->matches($lead),
+            ...$this->summary($lead), ...$lead->only(['phone', 'notes', 'sales_type_id', 'owner_id', 'follow_ups', 'email_source_note']), 'email_source' => $lead->email_source?->value, 'email_source_label' => $lead->email_source?->label(), 'email_source_at' => $lead->email_source_at?->toISOString(), 'email_source_by' => $lead->emailSourceUser?->name, 'extra' => $lead->extra ?? [], 'admitted' => $lead->check_override ? Arr::only($lead->check_override, ['reason', 'name', 'at']) : null, 'may_name' => app(PastClientService::class)->matches($lead),
             'messages' => $lead->messages->map(fn ($message) => ['id' => $message->id, 'direction' => $message->direction, 'channel' => $message->channel, 'body' => $message->body, 'delivery' => $message->delivery, 'by' => $message->creator?->name, 'at' => $message->created_at?->toISOString(), 'files' => MessageFileService::present($message->files->concat($message->inbox_message_id ? $message->inboxFiles : []), $this->workspace())]),
             'sends' => $lead->sends->map(fn ($send) => ['id' => $send->id, 'step' => $send->step, 'subject' => $send->subject, 'body' => $send->status === 'draft' ? $send->body : null, 'automatic' => $send->automatic, 'status' => $send->result(), 'failure' => $send->failure, 'scheduled_at' => $send->scheduled_at?->toISOString()]),
             'proposal' => $proposal ? ['stage' => $proposal->stage->value, 'stage_label' => $proposal->stage->label(), 'note' => $proposal->stage_note, 'review' => $proposal->website_review, 'figures' => $proposal->semrush_snapshot, 'content' => $proposal->content, 'is_public' => $proposal->is_public, 'views' => $proposal->views, 'last_viewed_at' => $proposal->last_viewed_at?->toISOString(), 'url' => route('proposal.show', $proposal->slug)] : null,

@@ -150,8 +150,9 @@ Claude applies the label when it is connected; otherwise fixed rules do. An unce
 
 Lead statuses: Queued, Proposal ready, Sent, Opened, Replied, Meeting, Won, Lost.
 
-1. Add a lead or import a CSV or Excel file. The import shows a preview and skips duplicates by website or email.
+1. Add a lead or import a CSV or Excel file. The import shows a preview.
    Every email address needs a source: who adds or changes it says where it came from, and the date and person are kept. An import asks once for the whole file. An address without a source is "unknown" and gets no first email or follow-up until a person confirms it. Their own message can still be answered.
+   Add, edit, import, search, Upwork and former clients use the same checks (`LeadChecks`). Someone who unsubscribed, bounced or is blocked is always refused. The same email address shows the existing lead, and an Admin may go on with a reason. A company that looks like a current client needs an Admin with a reason; Sales is told only that. Archived clients are allowed. An import lists every refused row with its reason and adds the others.
 2. Prepare the proposal page. It is private until someone shares it. The first time it is opened, its owner is told.
    Email addresses on websites are not saved (`PORTAL_COLLECT_WEBSITE_EMAILS`, off). A person enters or imports them. Contact pages are kept.
 3. Outreach is planned within the limits: 45 a day, between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. One-off email to a lead counts too.

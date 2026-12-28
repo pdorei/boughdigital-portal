@@ -15,6 +15,8 @@ use App\Services\Ai\AiService;
 use App\Services\Anthropic\ClaudeException;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Messaging\OutboxService;
+use App\Services\Sales\LeadChecks;
+use App\Services\Sales\LeadRefused;
 use App\Services\Sales\LeadService;
 use App\Services\Sales\ProposalService;
 use App\Support\Tenancy\DatabaseContext;
@@ -31,7 +33,12 @@ class ClientOutreachService
     {
         $this->archived($client);
         [$name, $email] = $this->contact($client, $user);
-        $lead = $this->lead($client, $user);
+        try {
+            $lead = $this->lead($client, $user);
+        } catch (LeadRefused) {
+            // This email goes through the outbox, which has its own checks. It only misses its place among the leads.
+            $lead = null;
+        }
         $body = "Hi $name,\n\nIt has been a while since we worked together on content for {$client->name}. How is it going, and is there anything we can help with?\n\nIf it is useful, we can look at how your website ranks today and send you a short plan.\n\nThank you";
         if ($this->ai->isAvailable()) {
             try {
@@ -71,6 +78,8 @@ class ClientOutreachService
             if ($existing) {
                 return $existing->client_id === $client->id ? $existing : null;
             }
+            // The former client itself is no obstacle; a block, or another client with the same website, is.
+            LeadChecks::admit($client->workspace, $user, ['company' => $client->name, 'website' => LeadService::normaliseWebsite($client->website_url)]);
             $lead = Lead::query()->create([
                 'workspace_id' => $client->workspace_id, 'identity' => $identity, 'company' => mb_substr($client->name, 0, 200), 'website' => LeadService::normaliseWebsite($client->website_url), 'country' => $client->country, 'industry' => $client->industry, 'client_id' => $client->id,
                 'sales_type_id' => $this->leads->archivedClientType($client->workspace)->id, 'status' => LeadStatus::Queued, 'owner_id' => $user->hasPermission('sales.leads.view', $client->workspace_id) ? $this->leads->defaultOwner($user, $client->workspace) : null, 'created_by' => $user->id,

@@ -93,6 +93,7 @@ class Lead extends Model
             'email_source_at' => 'datetime',
             'monthly_value' => 'decimal:2',
             'extra' => 'array',
+            'check_override' => 'array',
             'semrush_fields' => 'array',
             'semrush_at' => 'datetime',
             'last_contact_at' => 'datetime',

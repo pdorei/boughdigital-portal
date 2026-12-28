@@ -22,6 +22,7 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useResource } from '@/hooks/useResource';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { leadFields } from '@/pages/sales/components/leadFields';
+import { useLeadChecks } from '@/pages/sales/components/useLeadChecks';
 import LeadProposal from '@/pages/sales/components/LeadProposal';
 import { formatNumber } from '@/utils/formatNumber';
 import { formatMoney } from '@/utils/money';
@@ -36,6 +37,8 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
     const [modal, setModal] = useState(null);
     const [draft, setDraft] = useState({ body: '', subject: '', stamp: 0 });
     const lead = resource.data;
+    const checks = useLeadChecks();
+    const closeEdit = () => { setModal(null); checks.reset(); };
     const templates = useResource(() => (can('sales.schedule.view') ? getEmailTemplates(workspaceSlug) : Promise.resolve({ data: { templates: [] } })));
     const [check, setCheck] = useState(null);
     // The result belongs to the text that was checked.
@@ -202,6 +205,7 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                                     { label: 'Organic keywords', value: lead.organic_keywords === null ? 'Unknown' : formatNumber(lead.organic_keywords) },
                                     { label: 'Keyword gap', value: lead.keyword_gap === null ? 'Unknown' : formatNumber(lead.keyword_gap) },
                                     ...Object.entries(lead.extra).map(([label, value]) => ({ label, value: String(value) })),
+                                    lead.admitted && { label: 'Added after a check', value: <>{lead.admitted.reason}<span className="cell-sub">{formatDateTime(lead.admitted.at)} · {lead.admitted.name}</span></>, block: true },
                                     lead.notes && { label: 'Notes', value: <span className="preserve-lines">{lead.notes}</span>, block: true },
                                 ]} />
                             ) : null}
@@ -211,13 +215,21 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                 )}
             </Resource>
             {modal === 'edit' ? (
-                <FormModal title="Edit lead" wide fields={leadFields(lead, choices)} onClose={() => setModal(null)} onSubmit={async (values) => {
-                    const response = await updateLead(workspaceSlug, id, values);
-                    resource.setData(response.data);
-                    setModal(null);
-                    notify('Lead updated.');
-                    onChanged();
-                }} />
+                <FormModal
+                    title="Edit lead"
+                    wide
+                    fields={[...leadFields(lead, choices), checks.reason]}
+                    onClose={closeEdit}
+                    onSubmit={async (values) => {
+                        const response = await checks.guard(() => updateLead(workspaceSlug, id, values));
+                        resource.setData(response.data);
+                        closeEdit();
+                        notify('Lead updated.');
+                        onChanged();
+                    }}
+                >
+                    {checks.notice}
+                </FormModal>
             ) : null}
             {modal === 'source' ? (
                 <FormModal

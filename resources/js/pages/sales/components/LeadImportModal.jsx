@@ -15,6 +15,24 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import { formatNumber } from '@/utils/formatNumber';
 import { labelize } from '@/utils/text';
 
+/** Every row that is not imported, with the reason. */
+function RefusedRows({ rows }) {
+    if (!rows.length) return null;
+
+    return (
+        <section aria-label="Rows that are not imported">
+            <h3 className="card-title">Rows that are not imported ({formatNumber(rows.length)})</h3>
+            <div className="scroll-box">
+                <Table rows={rows} rowKey={(row) => row.row} columns={[
+                    { key: 'row', label: 'Row' },
+                    { key: 'company', label: 'Company', render: (row) => row.company || '—' },
+                    { key: 'reason', label: 'Reason' },
+                ]} />
+            </div>
+        </section>
+    );
+}
+
 /** Choose a file, check the columns and the counts, then import. Nothing is saved before the last step. */
 export default function LeadImportModal({ choices, onClose, onImported }) {
     const { can } = usePermissions();
@@ -28,6 +46,7 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
     const [remember, setRemember] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
+    const [done, setDone] = useState(null);
 
     async function send(isPreview, chosen = file, mapping = preview?.mapping, profile = null) {
         const form = new FormData();
@@ -48,7 +67,10 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
         try {
             const { data } = await importLeads(workspaceSlug, form);
             if (isPreview) setPreview(data);
-            else onImported(`Imported: ${formatNumber(data.created)}. Already here: ${formatNumber(data.duplicates)}. Could not be read: ${formatNumber(data.invalid)}.${data.prepared ? ' Their proposal pages are being built.' : ''}`);
+            else {
+                setDone(data);
+                onImported();
+            }
         } catch (sendError) {
             setError(sendError.message);
         } finally {
@@ -74,6 +96,17 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
         setFile(chosen);
         setPreview(null);
         if (chosen) send(true, chosen, null);
+    }
+
+    if (done) {
+        return (
+            <Modal title="Import finished" wide onClose={onClose} footer={<Button onClick={onClose}>Done</Button>}>
+                <div className="form-stack">
+                    <p className="notice notice-success" role="status">{`Imported: ${formatNumber(done.created)}. Already here: ${formatNumber(done.duplicates)}. Refused: ${formatNumber(done.invalid)}.${done.prepared ? ' Their proposal pages are being built.' : ''}`}</p>
+                    <RefusedRows rows={done.refused} />
+                </div>
+            </Modal>
+        );
     }
 
     const withAddresses = preview && preview.mapping.email !== null;
@@ -112,8 +145,9 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
                             { label: 'Rows in the file', value: formatNumber(preview.total) },
                             { label: 'New', value: formatNumber(preview.new) },
                             { label: 'Already in the list', value: formatNumber(preview.duplicates) },
-                            { label: 'Cannot be read', value: formatNumber(preview.invalid_total) },
+                            { label: 'Refused', value: formatNumber(preview.invalid_total) },
                         ]} />
+                        <RefusedRows rows={preview.refused} />
                         <h3 className="card-title">Columns</h3>
                         {preview.profiles.length ? (
                             <div className="form-row">
@@ -139,7 +173,6 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
                         </div>
                         <Input icon={FileSpreadsheet} label="Remember these columns as (optional)" placeholder="For example: Agency list" maxLength={120} value={remember} onChange={(event) => setRemember(event.target.value)} />
                         {preview.sample.length ? <Table rows={preview.sample} rowKey={(row) => `${row.company}-${row.website}`} columns={['company', 'website', 'country', 'email'].map((key) => ({ key, label: labelize(key), cellClassName: key === 'company' ? undefined : 'cell-break', render: (row) => row[key] || '—' }))} /> : null}
-                        {preview.invalid.length ? <details><summary>Rows that cannot be read</summary><ul className="plain-list">{preview.invalid.map((row) => <li key={row.row}>Row {row.row}: {row.reason}</li>)}</ul></details> : null}
                     </>
                 ) : null}
             </div>

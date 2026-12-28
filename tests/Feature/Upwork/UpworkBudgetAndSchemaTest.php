@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Tests\Concerns\FakesUpworkSchema;
 use Tests\Concerns\UpworkFixtures;
 use Tests\TestCase;
 
@@ -26,6 +27,7 @@ use Tests\TestCase;
  */
 class UpworkBudgetAndSchemaTest extends TestCase
 {
+    use FakesUpworkSchema;
     use RefreshDatabase;
     use UpworkFixtures;
 
@@ -37,7 +39,7 @@ class UpworkBudgetAndSchemaTest extends TestCase
     {
         parent::setUp();
 
-        config(['upwork.driver' => 'graphql']);
+        config(['upwork.driver' => 'graphql', 'upwork.schema_check.pause_ms' => 0]);
         Http::preventStrayRequests();
     }
 
@@ -101,38 +103,6 @@ class UpworkBudgetAndSchemaTest extends TestCase
         }]);
     }
 
-    /**
-     * An introspection answer for every expected field, minus $drop ("Type.field").
-     *
-     * @return array<string, mixed>
-     */
-    private function introspection(array $drop = []): array
-    {
-        $groups = UpworkSchemaCheck::groups();
-        $merged = [];
-        foreach ($groups as $fields) {
-            foreach ($fields as $type => $names) {
-                $merged[$type] = array_values(array_unique([...($merged[$type] ?? []), ...$names]));
-            }
-        }
-
-        $keep = fn (string $type) => array_map(
-            fn (string $name) => ['name' => $name],
-            array_values(array_filter($merged[$type] ?? [], fn (string $name) => ! in_array($type.'.'.$name, $drop, true))),
-        );
-
-        $data = ['__schema' => ['queryType' => ['fields' => $keep('Query')], 'mutationType' => ['fields' => $keep('Mutation')]]];
-        $types = collect($groups)->flatMap(fn (array $fields) => array_keys($fields))
-            ->reject(fn (string $type) => in_array($type, ['Query', 'Mutation'], true))
-            ->unique()->values();
-
-        foreach ($types as $index => $type) {
-            $data["t{$index}"] = ['name' => $type, 'fields' => $keep($type), 'inputFields' => null];
-        }
-
-        return ['data' => $data];
-    }
-
     // --- Budget: every call is counted ----------------------------------------
 
     public function test_every_kind_of_upwork_call_is_counted(): void
@@ -146,8 +116,8 @@ class UpworkBudgetAndSchemaTest extends TestCase
         Http::fake([
             self::TOKEN_URL => Http::response(['access_token' => 'new-SECRET-access', 'refresh_token' => 'new-SECRET-refresh', 'expires_in' => 86400]),
             self::GRAPHQL_URL => function (Request $request) {
-                if (str_contains($request['query'], '__schema')) {
-                    return Http::response($this->introspection());
+                if (str_contains($request['query'], '__type')) {
+                    return $this->schemaAnswer($request);
                 }
 
                 return Http::response(['data' => ['user' => ['id' => 'u1', 'name' => 'Robert Test']]]);
@@ -165,10 +135,10 @@ class UpworkBudgetAndSchemaTest extends TestCase
         $usage = $this->budget()->usage();
         $byKind = $usage['by_kind'];
         ksort($byKind);
-        $this->assertSame(['account' => 1, 'connection_test' => 1, 'schema_check' => 1, 'token' => 2], $byKind);
-        $this->assertSame(5, $usage['calls']);
+        $this->assertSame(['account' => 1, 'connection_test' => 1, 'schema_check' => 28, 'token' => 2], $byKind);
+        $this->assertSame(32, $usage['calls']);
         $this->assertSame(0, $usage['discovery_calls']);
-        Http::assertSentCount(5);
+        Http::assertSentCount(32);
     }
 
     public function test_searches_and_details_count_as_discovery(): void
@@ -273,20 +243,21 @@ class UpworkBudgetAndSchemaTest extends TestCase
         $integration->save();
         $this->keywords('seo writer');
 
-        Http::fake([self::GRAPHQL_URL => Http::response($this->introspection(['MarketplaceJobPostingSearchResult.applied']))]);
+        $this->droppedFields = ['MarketplaceJobPostingSearchResult.applied'];
+        $this->fakeUpworkSchema();
 
         $run = app(UpworkJobDiscoveryService::class)->run('test')['run'];
 
         $this->assertSame(UpworkRunStatus::Failed, $run->status);
         $this->assertSame('schema_locked', $run->errors[0]['type']);
         $this->assertStringContainsString('MarketplaceJobPostingSearchResult.applied', $run->errors[0]['message']);
-        Http::assertSentCount(1);
-        Http::assertSent(fn (Request $request) => str_contains($request['query'], '__schema'));
-        $this->assertSame(['schema_check' => 1], $this->budget()->usage()['by_kind']);
+        Http::assertNotSent(fn (Request $request) => ! str_contains($request['query'], '__type'));
+        $this->assertSame(['schema_check' => 20], $this->budget()->usage()['by_kind'], 'A search checks only what a search needs.');
 
         $check = $this->upwork()->setting('schema_check');
         $this->assertFalse($check['groups']['discovery']['ok']);
-        $this->assertTrue($check['groups']['apply']['ok']);
+        $this->assertSame('missing', $check['groups']['discovery']['state']);
+        $this->assertArrayNotHasKey('apply', $check['groups']);
     }
 
     public function test_a_refused_introspection_keeps_everything_locked(): void
@@ -300,7 +271,10 @@ class UpworkBudgetAndSchemaTest extends TestCase
 
         $result = app(UpworkSchemaCheck::class)->check();
 
-        $this->assertNotNull($result['error']);
+        $this->assertSame('unchecked', $result['groups']['discovery']['state']);
+        $this->assertStringContainsString('Introspection is disabled', $result['groups']['discovery']['problem']);
+        // Each group stops at its first refused type.
+        Http::assertSentCount(2);
         $this->assertFalse($result['groups']['discovery']['ok']);
         $this->assertFalse($result['groups']['apply']['ok']);
         $this->assertNotNull(app(UpworkSchemaCheck::class)->storedLockReason('apply'));

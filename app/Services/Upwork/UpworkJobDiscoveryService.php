@@ -181,7 +181,7 @@ class UpworkJobDiscoveryService
         }
 
         try {
-            if ($locked = $this->schema->lockReason('discovery')) {
+            if ($locked = $this->schema->lockReason('discovery', UpworkSchemaCheck::JOB_SECONDS)) {
                 $run->addError('schema_locked', $locked);
                 $this->integrations->recordProblem(PlatformIntegrationProvider::Upwork, $locked);
                 $this->finish($run, UpworkRunStatus::Failed, $stats, []);

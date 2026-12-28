@@ -24,14 +24,17 @@ class UpworkConnects
 
     public function __construct(private GraphqlUpworkClient $client, private UpworkSchemaCheck $schema, private UpworkPermissions $permissions, private PlatformIntegrationService $integrations, private UpworkSettingsService $settings) {}
 
-    /** One counted call at most. Without an answer the typed balance is used, so this never stops anybody. */
+    /** One counted call, and one more when these fields were not checked yet. Without an answer the typed balance is used, so this never stops anybody. */
     public function refresh(): void
     {
         $this->forget();
-        if (UpworkDriver::usesFixtures() || ! $this->integrations->get(PlatformIntegrationProvider::Upwork)->isConnected() || $this->schema->storedLockReason('connects') !== null || $this->permissions->isMissing('connects')) {
+        if (UpworkDriver::usesFixtures() || ! $this->integrations->get(PlatformIntegrationProvider::Upwork)->isConnected() || $this->permissions->isMissing('connects')) {
             return;
         }
         try {
+            if ($this->schema->lockReason('connects') !== null) {
+                return;
+            }
             $balance = data_get($this->client->post(self::QUERY, [], 'connects'), 'connectsSummary.connectsBalance');
             $this->client->pullWarnings();
         } catch (UpworkApiException) {

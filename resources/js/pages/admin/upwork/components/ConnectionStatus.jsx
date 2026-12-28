@@ -29,7 +29,7 @@ export default function ConnectionStatus({ data, onChanged }) {
                     <DisplayField label="Upwork">{data.test_data ? 'Test data' : data.connected ? 'Connected' : 'Not connected'}</DisplayField>
                     <DisplayField label="Access token renews before">{formatDateTime(data.access_expires_at, 'Not connected')}</DisplayField>
                     <DisplayField label="Connect again before">{formatDateTime(data.refresh_expires_at, 'Not connected')}</DisplayField>
-                    <DisplayField label="Schema check">{data.schema.checked_at ? `${data.schema.ok ? 'Passed' : 'Something is missing'}, ${formatDateTime(data.schema.checked_at)}` : 'Not done in the last 24 hours'}</DisplayField>
+                    <DisplayField label="Schema check">{data.schema.checked_at ? `${{ passed: 'Passed', missing: 'A field is missing', unchecked: 'Not fully checked' }[data.schema.state]}, ${formatDateTime(data.schema.checked_at)}` : 'Not done in the last 24 hours'}</DisplayField>
                     <DisplayField label="Calls today">{`${data.calls.used} used, ${data.calls.left} left of ${data.calls.limit}`}</DisplayField>
                     <DisplayField label="Kept for people">{`${data.calls.reserved} calls a day`}</DisplayField>
                 </div>

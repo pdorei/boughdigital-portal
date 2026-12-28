@@ -274,8 +274,8 @@ GRAPHQL;
                 ->acceptJson()
                 ->timeout((int) config('upwork.timeout', 30))
                 ->post(config('upwork.graphql_url'), ['query' => $query, 'variables' => $variables === [] ? new \stdClass : $variables]);
-        } catch (ConnectionException) {
-            throw new UpworkApiException('Could not reach the Upwork API. The connection is kept. Check the internet connection and try again in a few minutes.');
+        } catch (ConnectionException $exception) {
+            throw new UpworkApiException('Could not reach the Upwork API. The connection is kept. Check the internet connection and try again in a few minutes.', previous: $exception);
         }
 
         $errors = array_values(array_filter((array) ($response->json('errors') ?? []), 'is_array'));

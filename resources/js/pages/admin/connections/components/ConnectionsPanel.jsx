@@ -97,6 +97,26 @@ function UpworkAppForm({ connection, onSaved, onError }) {
     );
 }
 
+// "Could not check" says nothing about the fields; "missing" means that Upwork answered without them.
+function SchemaGroupState({ group }) {
+    if (group.state === 'passed') {
+        return 'Fields confirmed';
+    }
+
+    return (
+        <>
+            {group.state === 'unchecked' ? (
+                <div>
+                    <strong>Locked: could not check{group.failed_type ? ` ${group.failed_type}` : ''}.</strong> {group.problem}
+                    {group.total ? <div className="muted text-sm">{group.checked} of {group.total} types answered.</div> : null}
+                </div>
+            ) : null}
+            {group.missing.length > 0 ? <div><strong>{group.state === 'missing' ? 'Locked: field missing.' : 'Field missing so far:'}</strong> {group.missing.join(', ')}</div> : null}
+            {group.next_step ? <div className="muted text-sm">Next step: {group.next_step}</div> : null}
+        </>
+    );
+}
+
 function SchemaCheckStatus({ check }) {
     const { formatDateTime } = useDateFormatter();
 
@@ -111,7 +131,7 @@ function SchemaCheckStatus({ check }) {
                 <DisplayField label="Schema checked">{formatDateTime(check.checked_at, 'Never')}</DisplayField>
                 {Object.entries(check.groups || {}).map(([name, group]) => (
                     <DisplayField key={name} label={SCHEMA_GROUP_LABELS[name] || name}>
-                        {group.ok ? 'Fields confirmed' : `Locked: missing ${group.missing.join(', ')}`}
+                        <SchemaGroupState group={group} />
                     </DisplayField>
                 ))}
             </div>

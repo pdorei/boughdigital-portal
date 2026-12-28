@@ -12,7 +12,9 @@ use App\Services\Connectors\ConnectionHealth;
 use App\Services\Connectors\ServiceConnections;
 use App\Services\Upwork\UpworkDriver;
 use App\Services\Upwork\UpworkPermissions;
+use App\Services\Upwork\UpworkSchemaCheck;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Stores platform-level connections (Upwork, Claude) and their encrypted
@@ -343,6 +345,20 @@ class PlatformIntegrationService
     }
 
     /**
+     * Removes a shown problem that starts with one of $starts, once the work that reported it succeeds. Others stay.
+     *
+     * @param  list<string>  $starts
+     */
+    public function clearProblem(PlatformIntegrationProvider $provider, array $starts): void
+    {
+        $integration = $this->get($provider);
+
+        if ($integration->exists && Str::startsWith((string) $integration->last_error, $starts)) {
+            $integration->forceFill(['last_error' => null])->save();
+        }
+    }
+
+    /**
      * What a service answered, during its work or to a test somebody started.
      * The history gets every test, and otherwise only the moment something
      * broke or worked again. The message never holds a key or an address.
@@ -461,7 +477,13 @@ class PlatformIntegrationService
             'error' => $check['error'] ?? null,
             'groups' => collect($check['groups'] ?? [])->map(fn (array $group) => [
                 'ok' => (bool) ($group['ok'] ?? false),
+                'state' => UpworkSchemaCheck::state($group),
                 'missing' => array_values($group['missing'] ?? []),
+                'failed_type' => $group['failed_type'] ?? null,
+                'problem' => $group['problem'] ?? null,
+                'next_step' => $group['next_step'] ?? null,
+                'checked' => $group['checked'] ?? null,
+                'total' => $group['total'] ?? null,
             ])->all(),
         ];
     }

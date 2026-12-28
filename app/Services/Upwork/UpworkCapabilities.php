@@ -56,7 +56,7 @@ class UpworkCapabilities
             return 'Upwork is not connected. Open Connections and connect it.';
         }
         $check = $this->schema->fresh();
-        if ($check === null || (! isset($check['groups'][$name]) && blank($check['error'] ?? null))) {
+        if ($check === null || ! isset($check['groups'][$name])) {
             return 'Open Connections and run the schema check first.';
         }
         if ($reason = $this->schema->storedLockReason($name)) {
@@ -78,12 +78,16 @@ class UpworkCapabilities
     public function renewCheck(): void
     {
         $integration = $this->integrations->get(PlatformIntegrationProvider::Upwork);
-        if (self::allowed() === [] || UpworkDriver::usesFixtures() || ! $integration->isConnected() || $this->schema->fresh() !== null || $this->budget->coolingDownUntil()) {
+        if (self::allowed() === [] || UpworkDriver::usesFixtures() || ! $integration->isConnected() || $this->budget->coolingDownUntil()) {
+            return;
+        }
+        $open = array_values(array_filter(self::allowed(), $this->schema->needsCheck(...)));
+        if ($open === []) {
             return;
         }
         if (Cache::add('upwork:renew-schema-check', true, now()->addHour())) {
             try {
-                $this->schema->check();
+                $this->schema->check($open, UpworkSchemaCheck::JOB_SECONDS);
             } catch (UpworkApiException) {
                 // The reads stay locked and say that the check is missing.
             }
@@ -109,9 +113,11 @@ class UpworkCapabilities
         $check = $this->schema->fresh();
         $base = UpworkDriver::usesFixtures() ? null : (! $connected ? 'Upwork is not connected. Open Connections and connect it.' : ProviderRetention::blocked(ProviderRetention::UPWORK));
         $settings = $this->settings->settings();
+        // Searching and sending count when they were not checked at all; the others only with a result.
+        $states = collect(['discovery' => [], 'apply' => [], ...($check['groups'] ?? [])])->map(UpworkSchemaCheck::state(...));
         $fixed = [
             ['name' => 'search', 'label' => 'Search for jobs', // A search makes a missing check itself, so only a failed one closes it.
-                'reason' => $base ?? ($check === null ? null : $this->schema->storedLockReason('discovery'))],
+                'reason' => $base ?? (isset($check['groups']['discovery']) ? $this->schema->storedLockReason('discovery') : null)],
             ['name' => 'apply', 'label' => 'Send a proposal a person confirmed', 'reason' => ($settings['apply']['enabled'] ?? false) ? ($connected || UpworkDriver::usesFixtures() ? null : $base) ?? $this->schema->storedLockReason('apply') : 'Switched off in Search settings.'],
             ['name' => 'automatic', 'label' => 'Check for jobs automatically', 'reason' => match (true) {
                 ! config('upwork.automatic_checking', false) => 'Switched off on the server. Set UPWORK_AUTOMATIC_CHECKING=true after Upwork approves regular checks.',
@@ -126,7 +132,8 @@ class UpworkCapabilities
             'last_error' => $integration->last_error,
             'access_expires_at' => $connected && ($expires = $integration->credentials['expires_at'] ?? null) ? CarbonImmutable::createFromTimestamp((int) $expires)->toISOString() : null,
             'refresh_expires_at' => $connected ? $integration->setting('refresh_token_expires_at') : null,
-            'schema' => ['checked_at' => $check['checked_at'] ?? null, 'ok' => $check !== null && collect($check['groups'] ?? [])->every(fn ($group) => $group['ok'] ?? false)],
+            'schema' => ['checked_at' => $check['checked_at'] ?? null, 'ok' => $states->every(fn (string $state) => $state === 'passed'),
+                'state' => $states->contains('missing') ? 'missing' : ($states->contains('unchecked') ? 'unchecked' : 'passed')],
             'calls' => ['used' => $usage['calls'], 'left' => max(0, $this->budget->dailyLimit() - $usage['calls']), 'limit' => $this->budget->dailyLimit(), 'reserved' => $this->budget->dailyLimit() - $this->budget->discoveryLimit()],
             'cooling_down_until' => $this->budget->coolingDownUntil()?->toISOString(),
             'capabilities' => [

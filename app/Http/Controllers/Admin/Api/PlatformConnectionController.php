@@ -76,8 +76,8 @@ class PlatformConnectionController extends Controller
     }
 
     /**
-     * Runs the schema-check lock now (one counted call) and reports which
-     * features are open. A failed check is a normal answer, not an HTTP error.
+     * Runs the schema-check lock now (one counted call for every type not
+     * confirmed today) and reports which features are open. A failed check is a normal answer, not an HTTP error.
      */
     public function checkUpworkSchema(UpworkSchemaCheck $schema): JsonResponse
     {
@@ -94,17 +94,20 @@ class PlatformConnectionController extends Controller
         try {
             $result = $schema->check();
         } catch (UpworkRateLimitedException|UpworkAuthenticationException|UpworkApiException $exception) {
-            return response()->json(['data' => $this->connections(), 'ok' => false, 'message' => 'The schema check could not run: '.$exception->getMessage()]);
+            return response()->json(['data' => $this->connections(), 'ok' => false, 'message' => 'The schema check stopped: '.$exception->getMessage().' Confirmed types are kept.']);
         }
 
-        $locked = collect($result['groups'])->reject(fn (array $group) => $group['ok'])->keys();
+        $states = collect($result['groups'])->map(UpworkSchemaCheck::state(...));
+        $missing = $states->filter(fn (string $state) => $state === 'missing')->keys()->implode(', ');
+        $unchecked = $states->filter(fn (string $state) => $state === 'unchecked')->keys()->implode(', ');
+        $passed = $missing === '' && $unchecked === '';
 
         return response()->json([
             'data' => $this->connections(),
-            'ok' => $locked->isEmpty(),
-            'message' => $locked->isEmpty()
+            'ok' => $passed,
+            'message' => $passed
                 ? 'Upwork schema check passed: searching, sending and the reads switched on here can be used.'
-                : 'Upwork schema check: '.$locked->implode(' and ').' locked. See the details on the Upwork card.',
+                : 'Upwork schema check: '.($missing ? "fields are missing for $missing. " : '').($unchecked ? "Could not check $unchecked. " : '').'These stay locked. See the Upwork card for the next step.',
         ]);
     }
 

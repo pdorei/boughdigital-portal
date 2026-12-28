@@ -84,6 +84,10 @@ return [
     // this long; Upwork's terms do not allow caching API data for longer.
     'schema_check_ttl_hours' => 24,
 
+    // The schema check asks one type per request. The pause keeps it below
+    // Upwork's 300 requests a minute (docs: upwork-graphql-docs.html:1538).
+    'schema_check' => ['pause_ms' => 300],
+
     // Contact details are stripped from proposal text before it is saved or
     // sent. Links to allowed domains stay; our own domains are always removed.
     'contact_sanitizer' => [

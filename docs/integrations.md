@@ -90,9 +90,23 @@ A client message moves the lead to Replied, Hired to Won, Declined or Withdrawn 
 
 ### Schema-check lock
 
-`UpworkSchemaCheck` sends one introspection query and compares it with every field the portal uses (`discovery` group: search, details, connection test; `apply` group: `createJobProposal` and identity lookups). If a field is missing, that group locks: searches or sending stop and the reason is shown on Connections and in runs. A result is reused for 24 hours; run it again from Connections → **Check schema**.
+`UpworkSchemaCheck` compares the live schema with every field the portal uses. Upwork refuses a request that repeats `fields` or `inputFields` ("not asking for introspection in good faith"), so each type is one small request with one of the two lists. Every request counts in the daily budget as `schema_check`, with a 0.3 second pause in between.
 
-UNVERIFIED: the Upwork docs do not mention introspection. If Upwork disables it, the check fails and both groups stay locked until it can run.
+| Group | Requests | Locks |
+| --- | --- | --- |
+| `discovery`: search, details, connection test | 20 | Searching |
+| `apply`: `createJobProposal` and identity lookups | 9 (7 after `discovery`) | Sending |
+| `connects`: the Connects balance | 2 (1 after another group) | Only the balance |
+
+A full check is 28 requests. A search checks only `discovery` and sending only `apply` (and the balance). The reads that are switched on add their own types.
+
+- **Passed**: kept for 24 hours. **Check schema** does not ask again in that time.
+- **Field missing**: Upwork answered and a field is not there. The group is locked for 24 hours, or until **Check schema** finds the field.
+- **Could not check**: Upwork did not answer for a type. The card names the type, the reason and the next step. The group stays locked, and the next check tries again.
+
+Each answer is saved at once, so a check that stopped (rate limit, timeout, budget, or 20 seconds on the page) goes on where it was. The first type without an answer ends its own group only. A rate limit, a lost connection, a refused sign-in and a used-up budget end the whole check.
+
+UNVERIFIED: the Upwork docs do not mention introspection. If Upwork disables it, the groups stay locked. The root types are asked by their usual names, `Query` and `Mutation`.
 
 ### Proposal drafting
 

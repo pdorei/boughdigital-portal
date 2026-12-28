@@ -74,7 +74,7 @@ class UpworkPermissions
     }
 
     /**
-     * Asks Upwork now: three small calls, and one more when the schema was not checked today.
+     * Asks Upwork now: three small calls, and first the schema check of these groups when it was not made today.
      *
      * @return array{ok: bool, message: string}
      */
@@ -85,7 +85,8 @@ class UpworkPermissions
         }
         $answers = [];
         try {
-            $schema = $this->schema->fresh() ?? $this->schema->check();
+            $open = array_values(array_filter(array_unique(array_column(self::QUESTIONS, 0)), $this->schema->needsCheck(...)));
+            $schema = $open === [] ? $this->schema->fresh() : $this->schema->check($open);
             foreach (self::QUESTIONS as $name => [$group, $query, $field]) {
                 $answers[$name] = ($schema['groups'][$group]['ok'] ?? false)
                     ? $this->ask($query, $field, $name === 'common')

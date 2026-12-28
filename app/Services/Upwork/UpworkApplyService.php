@@ -165,8 +165,8 @@ class UpworkApplyService
     }
 
     /**
-     * Step 1: checks every gate (the schema lock and identity may each make
-     * one counted call) and issues a single-use token for this proposal.
+     * Step 1: checks every gate (the schema lock and identity may make
+     * counted calls) and issues a single-use token for this proposal.
      *
      * @return array{token: string, expires_at: string, summary: array<string, mixed>}
      */

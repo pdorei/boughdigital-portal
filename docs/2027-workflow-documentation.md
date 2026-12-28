@@ -155,7 +155,8 @@ Lead statuses: Queued, Proposal ready, Sent, Opened, Replied, Meeting, Won, Lost
    Add, edit, import, search, Upwork and former clients use the same checks (`LeadChecks`). Someone who unsubscribed, bounced or is blocked is always refused. The same email address shows the existing lead, and an Admin may go on with a reason. A company that looks like a current client needs an Admin with a reason; Sales is told only that. Archived clients are allowed. An import lists every refused row with its reason and adds the others.
 2. Prepare the proposal page. It is private until someone shares it. The first time it is opened, its owner is told.
    Email addresses on websites are not saved (`PORTAL_COLLECT_WEBSITE_EMAILS`, off). A person enters or imports them. Contact pages are kept.
-3. Outreach is planned within the limits: 45 a day, between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. One-off email to a lead counts too.
+3. Outreach is planned within the limits: 45 a day (40 to 50 can be chosen, a warm-up may start lower), between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. A first email sent by hand follows the same hours and limit. An answer to someone who wrote to us goes at once.
+   **Pause sending** holds every planned email. **Resume sending** gives them new times from that moment, so they never leave all at once.
 4. Up to four follow-ups can run, by default on days 0, 3, 7 and 14, and stay in the same conversation. They run only if the workspace switched them on, and stop at a reply, an unsubscribe, a bounce, or when the lead is won or lost.
 5. An unsubscribe or a bounce stops all outreach to that address. Addresses and domains of clients are refused, because client email must go through the outbox.
 6. Live outreach is refused until the postal address of the sender is set.

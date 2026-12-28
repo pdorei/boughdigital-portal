@@ -20,6 +20,7 @@ export const saveSalesType = (slug, data, id = null) => workspaceRequest(slug, `
 export const getPipeline = (slug, params) => workspaceRequest(slug, `/sales/pipeline${queryString(params)}`);
 export const getSchedule = (slug) => workspaceRequest(slug, '/sales/schedule');
 export const updateSchedule = (slug, data) => workspaceRequest(slug, '/sales/schedule', jsonBody('PATCH', data));
+export const pauseSending = (slug, paused) => workspaceRequest(slug, '/sales/schedule/pause', jsonBody('POST', { paused }));
 export const cancelSend = (slug, id) => workspaceRequest(slug, `/sales/sends/${id}`, { method: 'DELETE' });
 export const runLeadFinder = (slug, data) => workspaceRequest(slug, '/sales/finder', jsonBody('POST', data));
 export const getEmailTemplates = (slug) => workspaceRequest(slug, '/sales/templates');

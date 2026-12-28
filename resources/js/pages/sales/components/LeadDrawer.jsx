@@ -254,7 +254,7 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
             {modal === 'schedule' ? (
                 <FormModal
                     title="Schedule an email"
-                    description="It joins today's schedule, inside sending hours and the daily limit. Our postal address and an unsubscribe link are added."
+                    description="It joins the schedule, inside sending hours and the daily limit. During a pause it waits. Our postal address and an unsubscribe link are added."
                     fields={[{ name: 'subject', label: 'Subject', value: draft.subject, required: true }, { name: 'body', label: 'Email', type: 'textarea', rows: 9, value: draft.body }]}
                     submitLabel="Add to schedule"
                     onClose={() => setModal(null)}

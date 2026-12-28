@@ -169,11 +169,18 @@ class SalesController extends FeatureController
     public function updateSchedule(Request $request): JsonResponse
     {
         $this->outreach->updateSettings($this->workspace(), $request->user(), $request->validate([
-            'daily_limit' => ['required', 'integer', 'between:0,200'], 'weekends' => ['required', 'boolean'], 'automatic' => ['sometimes', 'boolean'], 'booking_url' => ['sometimes', 'nullable', 'url:http,https', 'max:500'],
+            'daily_limit' => ['required', 'integer', 'between:'.implode(',', config('portal.sales.daily_limits'))], 'weekends' => ['required', 'boolean'], 'automatic' => ['sometimes', 'boolean'], 'booking_url' => ['sometimes', 'nullable', 'url:http,https', 'max:500'],
             'steps' => ['sometimes', 'array', 'between:1,4'], 'steps.*' => ['array:days,subject,body'], 'steps.0.days' => ['sometimes', 'integer', 'in:0'], 'steps.*.days' => ['required', 'integer', 'between:0,60', $this->laterThanBefore(...)],
             'steps.*.subject' => ['required', 'string', 'max:200'], 'steps.*.body' => ['required', 'string', 'max:5000'],
             'warmup' => ['sometimes', 'array:enabled,start,days'], 'warmup.enabled' => ['required_with:warmup', 'boolean'], 'warmup.start' => ['required_with:warmup', 'integer', 'between:1,100'], 'warmup.days' => ['required_with:warmup', 'integer', 'between:1,90'],
         ]));
+
+        return $this->schedule($request);
+    }
+
+    public function pause(Request $request): JsonResponse
+    {
+        $this->outreach->pause($this->workspace(), $request->user(), $request->validate(['paused' => ['required', 'boolean']])['paused']);
 
         return $this->schedule($request);
     }

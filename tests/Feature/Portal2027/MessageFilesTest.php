@@ -23,6 +23,8 @@ class MessageFilesTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->setUpPortal();
+        // Inside the sending hours, whenever the tests run.
+        $this->travelTo(today('Australia/Sydney')->setTime(10, 0));
     }
 
     private function text(string $name = 'notes.txt'): UploadedFile

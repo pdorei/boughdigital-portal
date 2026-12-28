@@ -23,6 +23,8 @@ class SalesTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        // Inside the sending hours, whenever the tests run.
+        $this->travelTo(today('Australia/Sydney')->setTime(10, 0));
     }
 
     public function test_leads_are_created_once_and_converted_once_without_commercial_terms(): void
@@ -73,7 +75,7 @@ class SalesTest extends TestCase
     {
         Mail::fake();
         $outreach = app(OutreachService::class);
-        $this->as('sales')->patchJson($this->url('sales/schedule'), ['daily_limit' => 3, 'weekends' => false])->assertOk();
+        $this->as('sales')->patchJson($this->url('sales/schedule'), ['daily_limit' => 45, 'weekends' => false, 'warmup' => ['enabled' => true, 'start' => 3, 'days' => 90]])->assertOk();
         $this->travelTo(CarbonImmutable::parse('2026-03-07 09:00', 'Australia/Sydney'));
         foreach (range(1, 5) as $n) {
             $lead = $this->lead(['company' => "Lead $n", 'website' => "https://lead$n.example", 'email' => "a@lead$n.example"]);

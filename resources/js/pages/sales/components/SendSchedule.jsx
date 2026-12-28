@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { CalendarClock, CircleX, Hourglass, Link2, Pencil, Save, Send, Zap } from 'lucide-react';
-import { cancelSend, getSchedule, updateSchedule } from '@/api/sales';
+import { CalendarClock, CircleX, Hourglass, Link2, Pause, Pencil, Play, Save, Send, Zap } from 'lucide-react';
+import { cancelSend, getSchedule, pauseSending, updateSchedule } from '@/api/sales';
 import Checkbox from '@/components/forms/Checkbox';
 import FormModal from '@/components/forms/FormModal';
 import Input from '@/components/forms/Input';
@@ -14,6 +14,7 @@ import StatsGrid from '@/components/ui/StatsGrid';
 import Table from '@/components/ui/Table';
 import Toast from '@/components/ui/Toast';
 import { useAction } from '@/hooks/useAction';
+import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useResource } from '@/hooks/useResource';
 import { useWorkspace } from '@/hooks/useWorkspace';
@@ -22,6 +23,7 @@ import LeadDrawer from '@/pages/sales/components/LeadDrawer';
 export default function SendSchedule({ choices, onChanged }) {
     const { can } = usePermissions();
     const { workspaceSlug } = useWorkspace();
+    const { formatDateTime } = useDateFormatter();
     const { busy, feedback, notify, run } = useAction();
     const resource = useResource(() => getSchedule(workspaceSlug));
     const editable = can('sales.schedule.update');
@@ -59,20 +61,29 @@ export default function SendSchedule({ choices, onChanged }) {
             {(schedule) => (
                 <div className="form-stack">
                     <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
+                    <section className={`between-row${schedule.settings.paused ? ' notice notice-warning' : ''}`} aria-label="Sending">
+                        <div>
+                            <h3 className="card-title">Sending <Badge status={schedule.settings.paused ? 'paused' : 'active'}>{schedule.settings.paused ? 'Paused' : 'On'}</Badge></h3>
+                            <p className="text-sm">{schedule.settings.paused ? `No first email or follow-up leaves.${schedule.settings.paused.by ? ` Paused by ${schedule.settings.paused.by} on ${formatDateTime(schedule.settings.paused.at)}.` : ''} Answers to people who wrote to us still go out.` : 'Pause holds every planned email. Nothing is lost.'}</p>
+                        </div>
+                        {editable ? (schedule.settings.paused
+                            ? <Button icon={Play} variant="accent" onClick={() => change(() => pauseSending(workspaceSlug, false), 'Sending goes on. The waiting emails got new times.')} loading={busy}>Resume sending</Button>
+                            : <Button icon={Pause} variant="secondary" onClick={() => change(() => pauseSending(workspaceSlug, true), 'Sending is paused.')} loading={busy}>Pause sending</Button>) : null}
+                    </section>
                     <StatsGrid stats={[
                         { label: 'Sent today', value: schedule.sent, trend: schedule.limit_today < schedule.settings.daily_limit ? `Limit ${schedule.limit_today} today, growing to ${schedule.settings.daily_limit}` : `Limit ${schedule.settings.daily_limit}${schedule.simulated ? `. ${schedule.simulated} simulated` : ''}`, icon: Send, variant: 'blue' },
                         { label: 'Planned today', value: schedule.sends.filter((send) => send.status === 'scheduled').length, trend: schedule.timezone, icon: CalendarClock, variant: 'violet' },
-                        { label: 'Waiting for a time', value: schedule.waiting, trend: 'Planned on the next sending day', icon: Hourglass, variant: 'orange' },
+                        { label: 'Waiting for a time', value: schedule.waiting, trend: schedule.settings.paused ? 'Held until you resume' : 'Planned on the next sending day', icon: Hourglass, variant: 'orange' },
                     ]} />
                     {editable ? (
                         <form className="filter-bar" onSubmit={save} key={`${schedule.settings.daily_limit}-${schedule.settings.weekends}-${schedule.settings.booking_url}`}>
-                            <Input icon={CalendarClock} name="daily_limit" type="number" min="0" max="200" label="Emails per day" defaultValue={schedule.settings.daily_limit} required />
+                            <Input icon={CalendarClock} name="daily_limit" type="number" min={schedule.limits[0]} max={schedule.limits[1]} label={`Emails per day (${schedule.limits[0]} to ${schedule.limits[1]})`} defaultValue={schedule.settings.daily_limit} required />
                             <Input icon={Link2} name="booking_url" type="url" label="Link to book a call" placeholder="https://" defaultValue={schedule.settings.booking_url || ''} />
                             <Checkbox name="weekends" defaultChecked={schedule.settings.weekends}>Send at weekends</Checkbox>
                             <Button type="submit" icon={Save} loading={busy}>Save</Button>
                         </form>
                     ) : null}
-                    <p className="muted text-sm">Emails go out between 7:30 am and 9:00 pm with 3 to 30 minutes between them.</p>
+                    <p className="muted text-sm">Emails go out between 7:30 am and 9:00 pm with 3 to 30 minutes between them. A first email you send by hand follows the same hours and limit.</p>
                     <section className="between-row" aria-label="Warm-up">
                         <div>
                             <h3 className="card-title">Warm-up <Badge status={schedule.settings.warmup.enabled ? 'active' : 'default'}>{schedule.settings.warmup.enabled ? 'On' : 'Off'}</Badge></h3>
@@ -96,10 +107,10 @@ export default function SendSchedule({ choices, onChanged }) {
                             { key: 'status', label: 'Status', render: (send) => <><Badge status={send.status}>{send.status}</Badge>{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.status === 'simulated' ? <span className="cell-sub">Not sent</span> : null}</> },
                             { key: 'actions', label: 'Actions', render: (send) => (editable && send.status === 'scheduled' ? <RowActions label={`Open actions for ${send.company}`} actions={[{ label: 'Cancel email', icon: CircleX, variant: 'danger', confirm: { title: 'Cancel this email?', description: `The email to ${send.company} will not be sent.`, confirmLabel: 'Cancel email', cancelLabel: 'Keep it' }, onClick: () => change(() => cancelSend(workspaceSlug, send.id), 'Email cancelled.') }]} /> : null) },
                         ]} />
-                    ) : <EmptyState icon={CalendarClock} title="Nothing planned today" copy="Schedule an email from a lead." />}
+                    ) : <EmptyState icon={CalendarClock} title={schedule.settings.paused ? 'Sending is paused' : 'Nothing planned today'} copy={schedule.settings.paused ? 'Emails get a time when you resume.' : 'Schedule an email from a lead.'} />}
                     {schedule.queue.length ? (
                         <>
-                            <h3 className="card-title">Waiting for the next sending day</h3>
+                            <h3 className="card-title">{schedule.settings.paused ? 'Held during the pause' : 'Waiting for the next sending day'}</h3>
                             <ul className="list">{schedule.queue.map((send) => <li className="list-row" key={send.id}><span><button className="client-link link-button" type="button" onClick={() => setOpenId(send.lead_id)}>{send.company}</button><span className="cell-sub">{send.subject}</span></span>{editable ? <Button variant="secondary" disabled={busy} onClick={() => change(() => cancelSend(workspaceSlug, send.id), 'Email cancelled.')}>Cancel</Button> : null}</li>)}</ul>
                         </>
                     ) : null}

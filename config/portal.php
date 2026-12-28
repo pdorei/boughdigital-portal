@@ -86,7 +86,7 @@ return [
 
     'satisfaction_weights' => ['nps' => 35, 'tone' => 25, 'on_time' => 25, 'performance' => 15],
 
-    'sales' => ['daily_limit' => 45, 'weekends' => true, 'window' => ['07:30', '21:00'], 'gap_minutes' => [3, 30]],
+    'sales' => ['daily_limit' => 45, 'daily_limits' => [40, 50], 'weekends' => true, 'window' => ['07:30', '21:00'], 'gap_minutes' => [3, 30]],
 
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),

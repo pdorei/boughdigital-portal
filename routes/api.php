@@ -128,6 +128,7 @@ Route::prefix('{workspace}/api')
                 Route::get('pipeline', 'pipeline')->name('pipeline');
                 Route::get('schedule', 'schedule')->name('schedule');
                 Route::patch('schedule', 'updateSchedule')->name('schedule.update');
+                Route::post('schedule/pause', 'pause')->name('schedule.pause');
                 Route::delete('sends/{send}', 'cancelSend')->name('sends.destroy');
                 Route::post('finder', 'finder')->middleware('throttle:10,1,finder:')->name('finder');
                 Route::get('leads/{lead}', 'show')->name('leads.show');

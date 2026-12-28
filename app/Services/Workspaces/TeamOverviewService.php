@@ -89,6 +89,7 @@ class TeamOverviewService
             'sent_today' => (clone $sends)->whereDate('send_date', $today->toDateString())->reallySent()->count(),
             'simulated_today' => (clone $sends)->whereDate('send_date', $today->toDateString())->where('delivery', 'simulated')->count(),
             'daily_limit' => $this->outreach->limit($workspace, $today),
+            'paused' => $this->outreach->settings($workspace)['paused'] !== null,
             'queued' => (clone $sends)->whereIn('status', ['queued', 'scheduled'])->count(),
             'replies' => LeadMessage::query()->whereBelongsTo($workspace)->where('direction', 'in')->where('created_at', '>=', $week)->distinct()->count('lead_id'),
             'meetings' => (int) ($counts[LeadStatus::Meeting->value] ?? 0),

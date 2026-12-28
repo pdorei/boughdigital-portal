@@ -44,11 +44,17 @@ class OutreachService
 
     public function __construct(private OutboundMail $mail, private ActivityLogger $activity, private DateTimePreferenceService $dates, private AiService $ai) {}
 
-    /** @return array{daily_limit: int, weekends: bool, automatic: bool, automatic_since: ?string, booking_url: ?string, steps: list<array{days: int, subject: string, body: string}>} */
+    /** @return array{daily_limit: int, paused: ?array{at: ?string, by: ?string}, weekends: bool, automatic: bool, automatic_since: ?string, booking_url: ?string, steps: list<array{days: int, subject: string, body: string}>} */
     public function settings(Workspace $workspace): array
     {
+        $stored = data_get($workspace->settings, 'sales.daily_limit');
+        [$least, $most] = config('portal.sales.daily_limits');
+
         return [
-            'daily_limit' => (int) data_get($workspace->settings, 'sales.daily_limit', config('portal.sales.daily_limit')),
+            // Set before the limits existed: brought inside them.
+            'daily_limit' => max($least, min($most, (int) ($stored ?: config('portal.sales.daily_limit')))),
+            // A limit of 0 was the only way to stop sending. It stays stopped until a person resumes.
+            'paused' => data_get($workspace->settings, 'sales.paused', $stored !== null && (int) $stored === 0 ? ['at' => null, 'by' => null] : null) ?: null,
             'weekends' => (bool) data_get($workspace->settings, 'sales.weekends', config('portal.sales.weekends')),
             // Off until someone switches it on: then the portal writes and plans emails to leads by itself.
             'automatic' => (bool) data_get($workspace->settings, 'sales.automatic', false),
@@ -85,7 +91,7 @@ class OutreachService
             $fresh = Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
             $settings = $fresh->settings ?? [];
             $before = $settings['sales'] ?? [];
-            $settings['sales'] = [...$before, ...Arr::only($data, ['booking_url', 'steps']), 'daily_limit' => (int) $data['daily_limit'], 'weekends' => (bool) $data['weekends']];
+            $settings['sales'] = [...$before, 'paused' => $this->settings($fresh)['paused'], ...Arr::only($data, ['booking_url', 'steps']), 'daily_limit' => (int) $data['daily_limit'], 'weekends' => (bool) $data['weekends']];
             if (isset($data['warmup'])) {
                 $old = $before['warmup'] ?? [];
                 $on = (bool) $data['warmup']['enabled'];
@@ -109,6 +115,49 @@ class OutreachService
         $this->plan($workspace);
 
         return $this->settings($workspace);
+    }
+
+    /**
+     * Holds every planned email, or lets them go on. What had a time goes back in the queue, so after a pause the
+     * emails get new times from now on, with the usual gaps and within the limit.
+     */
+    public function pause(Workspace $workspace, User $user, bool $paused): void
+    {
+        abort_unless($user->hasPermission('sales.schedule.update', $workspace), 403);
+        $changed = DatabaseContext::forWorkspace($workspace, fn () => DB::transaction(function () use ($workspace, $user, $paused) {
+            // The lock of the sender: an email is claimed before the pause or not at all.
+            DB::select('select pg_advisory_xact_lock(48174, ?)', [$workspace->id]);
+            $fresh = Workspace::query()->lockForUpdate()->findOrFail($workspace->id);
+            $now = $this->settings($fresh);
+            if ((bool) $now['paused'] === $paused) {
+                return false;
+            }
+            $settings = $fresh->settings ?? [];
+            $settings['sales'] = [...$settings['sales'] ?? [], 'daily_limit' => $now['daily_limit'], 'paused' => $paused ? ['at' => now()->toISOString(), 'by' => $user->name] : null];
+            $fresh->update(['settings' => $settings]);
+            OutreachSend::query()->where('workspace_id', $fresh->id)->where('status', 'scheduled')->update(['status' => 'queued', 'scheduled_at' => null, 'send_date' => null]);
+
+            return true;
+        }));
+        $workspace->refresh();
+        if ($changed) {
+            $this->activity->log($paused ? ActivityEvent::SchedulePaused : ActivityEvent::ScheduleResumed, $workspace, $user);
+        }
+        $this->plan($workspace);
+    }
+
+    /** Read again each time: a worker may hold a workspace from before the pause. */
+    private function isPaused(Workspace $workspace): bool
+    {
+        return (bool) $this->settings(Workspace::query()->findOrFail($workspace->id, ['id', 'settings']))['paused'];
+    }
+
+    /** First emails leave inside these hours of the workspace, on the days it sends. */
+    private function isOpen(Workspace $workspace, CarbonImmutable $local): bool
+    {
+        [$open, $close] = config('portal.sales.window');
+
+        return $local->format('H:i') >= $open && $local->format('H:i') <= $close && ($this->settings($workspace)['weekends'] || ! $local->isWeekend());
     }
 
     public function enqueue(Lead $lead, User $user, string $subject, string $body, bool $automatic = false): OutreachSend
@@ -161,7 +210,7 @@ class OutreachService
     public function queueFollowUps(Workspace $workspace, ?CarbonImmutable $now = null): int
     {
         $settings = $this->settings($workspace);
-        if (! $settings['automatic'] || ! $settings['automatic_since']) {
+        if (! $settings['automatic'] || ! $settings['automatic_since'] || $this->isPaused($workspace)) {
             return 0;
         }
         $now ??= CarbonImmutable::now();
@@ -331,6 +380,9 @@ class OutreachService
 
         return DB::transaction(function () use ($workspace, $now) {
             DB::select('select pg_advisory_xact_lock(48174, ?)', [$workspace->id]);
+            if ($this->isPaused($workspace)) {
+                return 0;
+            }
             $today = $now->toDateString();
             // Yesterday's unsent times go back in the queue instead of all leaving at once.
             OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'scheduled')->whereDate('send_date', '<', $today)->update(['status' => 'queued', 'scheduled_at' => null, 'send_date' => null]);
@@ -365,8 +417,7 @@ class OutreachService
     {
         $now ??= CarbonImmutable::now();
         $local = $now->setTimezone($this->dates->workspaceBusinessPreferences($workspace)['timezone']);
-        [$open, $close] = config('portal.sales.window');
-        if ($local->format('H:i') < $open || $local->format('H:i') > $close || ($local->isWeekend() && ! $this->settings($workspace)['weekends'])) {
+        if (! $this->isOpen($workspace, $local)) {
             return null;
         }
 
@@ -374,6 +425,9 @@ class OutreachService
             DB::select('select pg_advisory_xact_lock(48174, ?)', [$workspace->id]);
             // Stopped halfway: it may or may not have left, so it is never sent again by itself.
             OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'sending')->where('updated_at', '<', $now->subMinutes(15)->utc())->update(['status' => 'failed', 'failure' => 'Stopped while sending. Check whether it arrived before writing again.']);
+            if ($this->isPaused($workspace)) {
+                return null;
+            }
             $gap = (int) config('portal.sales.gap_minutes.0');
             if (OutreachSend::query()->whereBelongsTo($workspace)->where(OutboundMail::isLive() ? 'sent_at' : 'simulated_at', '>', $now->subMinutes($gap)->utc())->exists()) {
                 return null;
@@ -428,7 +482,7 @@ class OutreachService
         $next = OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'queued')->with('lead:id,company')->oldest('id')->limit(100)->get();
 
         return [
-            'settings' => $this->settings($workspace), 'limit_today' => $this->limit($workspace, CarbonImmutable::now($timezone)), 'timezone' => $timezone, 'live' => OutboundMail::isLive(),
+            'settings' => $this->settings($workspace), 'limits' => config('portal.sales.daily_limits'), 'limit_today' => $this->limit($workspace, CarbonImmutable::now($timezone)), 'timezone' => $timezone, 'live' => OutboundMail::isLive(),
             'sent' => $sends->filter(fn (OutreachSend $send) => $send->result() === 'sent')->count(), 'simulated' => $sends->filter(fn (OutreachSend $send) => $send->result() === 'simulated')->count(), 'waiting' => OutreachSend::query()->whereBelongsTo($workspace)->where('status', 'queued')->count(),
             'sends' => $sends->map(fn (OutreachSend $send) => [
                 'id' => $send->id, 'company' => $send->lead->company, 'subject' => $send->subject, 'step' => $send->step, 'status' => $send->result(),
@@ -470,11 +524,19 @@ class OutreachService
         ]);
     }
 
+    /** A first email by hand follows the pause, the hours and the limit of the planned ones. */
     public function ensureRoomToday(Workspace $workspace): void
     {
         $now = CarbonImmutable::now($this->dates->workspaceBusinessPreferences($workspace)['timezone']);
         $today = $now->toDateString();
         DB::select('select pg_advisory_xact_lock(48174, ?)', [$workspace->id]);
+        if ($this->isPaused($workspace)) {
+            throw ValidationException::withMessages(['body' => 'Sending is paused. Schedule this email, so it leaves after somebody resumes.']);
+        }
+        if (! $this->isOpen($workspace, $now)) {
+            [$open, $close] = config('portal.sales.window');
+            throw ValidationException::withMessages(['body' => "First emails leave between $open and $close ({$now->getTimezone()->getName()})".($this->settings($workspace)['weekends'] ? '' : ', Monday to Friday').'. Schedule this email instead.']);
+        }
         if (OutreachSend::query()->whereBelongsTo($workspace)->whereDate('send_date', $today)->takesPlace()->count() >= $this->limit($workspace, $now)) {
             throw ValidationException::withMessages(['body' => 'Today\'s limit for new contacts is reached. Schedule this email instead.']);
         }

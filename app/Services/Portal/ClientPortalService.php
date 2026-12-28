@@ -119,12 +119,19 @@ class ClientPortalService
             // Messages from other channels show once they are known to be about the work. Billing and complaints stay between the people involved.
             $messages = InboxMessage::query()->whereBelongsTo($client)->where(fn ($query) => $query->where('channel', MessageChannel::Portal)
                 ->orWhere(fn ($query) => $query->where('needs_review', false)->whereIn('category', self::REQUESTS)))->latest('id')->limit(50)->get();
-            $answers = OutboxMessage::query()->whereBelongsTo($client)->whereIn('inbox_message_id', $messages->modelKeys())->where('source', 'reply')->where('status', OutboxStatus::Sent)->oldest('id')->get()->keyBy('inbox_message_id');
+            $portal = $messages->where('channel', MessageChannel::Portal)->modelKeys();
+            $replies = OutboxMessage::query()->whereBelongsTo($client)->whereIn('inbox_message_id', $messages->modelKeys())->where('source', 'reply')->oldest('id')->get()->keyBy('inbox_message_id');
+            // What really reached them: published here, or really sent. Before portal_at existed, a sent answer to a portal request was published too.
+            $answers = $replies->filter(fn (OutboxMessage $reply) => $reply->portal_at || ($reply->status === OutboxStatus::Sent && (! $reply->isSimulated() || in_array($reply->inbox_message_id, $portal, true))));
 
             // Internal routing, categories and drafts are left out.
             return $messages->map(fn (InboxMessage $message) => [
-                'id' => $message->id, 'body' => $message->body, 'channel' => $message->channel->label(), 'from' => $message->from_name, 'at' => $message->received_at->toISOString(), 'status' => $message->status === 'open' || $message->status === 'pending' ? 'Received' : 'Answered',
-                'answer' => ($answer = $answers[$message->id] ?? null) ? ['body' => $answer->body, 'at' => $answer->sent_at?->toISOString()] : null,
+                'id' => $message->id, 'body' => $message->body, 'channel' => $message->channel->label(), 'from' => $message->from_name, 'at' => $message->received_at->toISOString(), 'status' => match (true) {
+                    isset($answers[$message->id]), $message->status === 'replied' && ! isset($replies[$message->id]) => 'Answered',
+                    $message->status === 'closed' => 'Closed',
+                    default => 'Received',
+                },
+                'answer' => ($answer = $answers[$message->id] ?? null) ? ['body' => $answer->body, 'at' => ($answer->portal_at ?? $answer->sent_at)?->toISOString()] : null,
             ])->all();
         });
     }

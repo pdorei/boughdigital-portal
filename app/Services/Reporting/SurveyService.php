@@ -15,6 +15,7 @@ use App\Models\Workspace;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Clients\ClientReleaseService;
 use App\Services\Messaging\MessageSettings;
+use App\Services\Messaging\OutboundMail;
 use App\Services\Messaging\OutboxService;
 use App\Services\Notifications\PortalNotifier;
 use App\Services\Platform\PortalDefaults;
@@ -116,7 +117,9 @@ class SurveyService
             ?? throw ValidationException::withMessages(['client' => 'The Google review link of this workspace is not set yet. An Admin can add it under Settings, Messages.']);
         DB::transaction(function () use ($client, $user, $link) {
             Client::query()->lockForUpdate()->findOrFail($client->id);
-            if (OutboxMessage::query()->whereBelongsTo($client)->where('source', 'review_request')->where('created_at', '>', now()->subMonths(PortalDefaults::get('survey_months')))->exists()) {
+            if (OutboxMessage::query()->whereBelongsTo($client)->where('source', 'review_request')
+                // Nobody received a request of test mode, so it does not use up the real one.
+                ->when(OutboundMail::isLive(), fn ($query) => $query->whereNot(fn ($query) => $query->simulated()))->where('created_at', '>', now()->subMonths(PortalDefaults::get('survey_months')))->exists()) {
                 throw ValidationException::withMessages(['client' => 'This client was asked in the last six months.']);
             }
             $this->email($client, $user, null, 'review_request', 'Would you leave us a review?', "If you have a moment, we would appreciate an honest Google review of our work. You can write it here:\n$link")

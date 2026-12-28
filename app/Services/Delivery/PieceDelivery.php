@@ -6,6 +6,7 @@ use App\Enums\DocumentFolder;
 use App\Enums\IntegrationProvider;
 use App\Jobs\Connectors\SyncTrackerSheets;
 use App\Models\Article;
+use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Services\Connectors\GoogleDocsService;
 use App\Services\Connectors\ServiceConnections;
@@ -19,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 /** Hands an approved piece over the way the client wants it. An email about it still waits for the Team Leader. */
 class PieceDelivery
 {
+    private const LATER = 'The piece becomes Delivered when that email has really been sent.';
+
     public function __construct(private DeliveryWorkflowService $workflow, private OutboxService $outbox, private GoogleDocsService $documents, private DocumentService $files, private ServiceConnections $connections) {}
 
     /** @return string what happened, for the person who clicked */
@@ -29,6 +32,10 @@ class PieceDelivery
             throw ValidationException::withMessages(['method' => 'A piece is delivered once the client has approved it, and only once.']);
         }
         $this->workflow->allowMethod($article, $method);
+        if (in_array($method, ['Google Doc', 'Word document', 'Email'], true)) {
+            $this->ensureNoEmail($article);
+            $this->to($article);
+        }
 
         return match ($method) {
             'Google Doc' => $this->googleDoc($user, $article),
@@ -50,16 +57,14 @@ class PieceDelivery
             $this->documents->create($article, $user, 'draft');
             $article->refresh();
         }
-        $this->to($article);
-        $this->workflow->act($user, $article, 'deliver', ['delivery_method' => 'Google Doc']);
+        $this->workflow->chooseDelivery($user, $article, 'Google Doc');
         $this->mail($user, $article, "The finished text is in this Google Doc:\n$article->draft_doc_url");
 
-        return 'Delivered. The email with the link waits in the outbox.';
+        return 'The email with the link waits in the outbox. '.self::LATER;
     }
 
     private function word(User $user, Article $article): string
     {
-        $this->to($article);
         $name = Str::limit(Str::slug($article->title), 100, '').'.docx';
         $path = tempnam(sys_get_temp_dir(), 'piece');
         file_put_contents($path, (new WordDocument)->heading($article->title)->piece((string) $article->content_body)->contents());
@@ -68,21 +73,20 @@ class PieceDelivery
         } finally {
             @unlink($path);
         }
-        $this->workflow->act($user, $article, 'deliver', ['delivery_method' => 'Word document']);
+        $this->workflow->chooseDelivery($user, $article, 'Word document');
         $this->mail($user, $article, 'The finished text is attached as a Word document.', [$document->id]);
 
-        return 'Delivered. The email with the Word file waits in the outbox.';
+        return 'The email with the Word file waits in the outbox. '.self::LATER;
     }
 
     private function email(User $user, Article $article): string
     {
-        $this->to($article);
-        $this->workflow->act($user, $article, 'deliver', ['delivery_method' => 'Email']);
+        $this->workflow->chooseDelivery($user, $article, 'Email');
         // Marks for headings and bold mean nothing in a plain email.
         $text = preg_replace(['/^#{1,3} /m', '/\*\*(.+?)\*\*/', '/\[([^\]]+)\]\(([^)]+)\)/'], ['', '$1', '$1 ($2)'], (string) $article->content_body);
         $this->mail($user, $article, "Here is the finished text.\n\n$article->title\n\n$text");
 
-        return 'Delivered. The email with the text waits in the outbox.';
+        return 'The email with the text waits in the outbox. '.self::LATER;
     }
 
     private function sheet(User $user, Article $article): string
@@ -111,7 +115,18 @@ class PieceDelivery
         return $message;
     }
 
-    /** @return array{0: string, 1: string} checked first, so nothing is marked as delivered without somebody to write to */
+    /** The email hands the piece over once. Until it leaves, the piece stays approved. */
+    private function ensureNoEmail(Article $article): void
+    {
+        $email = OutboxMessage::query()->where('workspace_id', $article->workspace_id)->where('source_key', DeliveryWorkflowService::deliveryKey($article))->first();
+        if ($email) {
+            throw ValidationException::withMessages(['method' => $email->isSimulated()
+                ? 'The email with this piece was simulated, not sent. The Team Leader can approve it again in the outbox.'
+                : 'The email with this piece already waits in the outbox.']);
+        }
+    }
+
+    /** @return array{0: string, 1: string} checked first, so nothing is prepared without somebody to write to */
     private function to(Article $article): array
     {
         $contact = $article->client->contacts()->whereNotNull('email')->orderBy('id')->first();
@@ -127,7 +142,7 @@ class PieceDelivery
         [$name, $email] = $this->to($article);
         $this->outbox->draft($article->client, $user, [
             'to' => $email, 'subject' => "$article->title: finished", 'body' => "Hi $name,\n\n$text\n\nThank you", 'document_ids' => $documents,
-            'source' => 'delivery', 'source_key' => "deliver:$article->id:".$article->transitions()->count(), 'article_id' => $article->id,
+            'source' => 'delivery', 'source_key' => DeliveryWorkflowService::deliveryKey($article), 'article_id' => $article->id,
         ]);
     }
 }

@@ -12,6 +12,7 @@ enum OutboxStatus: string
     case Approved = 'approved';
     case Held = 'held';
     case Sent = 'sent';
+    case Simulated = 'simulated';
 
     public function label(): string
     {
@@ -20,6 +21,7 @@ enum OutboxStatus: string
             self::Approved => 'Approved',
             self::Held => 'Held',
             self::Sent => 'Sent',
+            self::Simulated => 'Simulated, not sent',
         };
     }
 }

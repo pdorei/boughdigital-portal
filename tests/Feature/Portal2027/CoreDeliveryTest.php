@@ -14,6 +14,7 @@ use App\Services\Ai\AiService;
 use App\Services\Ai\DefaultPrompts;
 use App\Services\Delivery\ContentGenerator;
 use App\Services\Delivery\PiecePerformance;
+use App\Services\Messaging\OutboxService;
 use App\Support\Tenancy\DatabaseContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -365,10 +366,16 @@ class CoreDeliveryTest extends TestCase
         $deliver($word, 'Pigeon')->assertUnprocessable();
         $deliver($word, 'Google Doc')->assertUnprocessable()->assertJsonValidationErrors('method');
         $this->assertSame('approved', $word->refresh()->stage->value);
-        $deliver($word, 'Word document')->assertOk()->assertJsonPath('data.stage', 'delivered');
+        // The piece is delivered when its email has left, not when it is written.
+        $deliver($word, 'Word document')->assertOk()->assertJsonPath('data.stage', 'approved')->assertJsonPath('data.delivery_method', 'Word document');
         $email = OutboxMessage::query()->sole();
         $this->assertSame(['waiting', 1], [$email->status->value, count($email->document_ids)]);
         $this->assertFalse($this->account->documents()->sole()->visible_to_client);
+        $deliver($word, 'Email')->assertUnprocessable()->assertJsonValidationErrors('method');
+        config(['portal.outbound_mail' => 'mail', 'mail.default' => 'array']);
+        $this->postJson($this->url("outbox/$email->id/approve"), ['send' => true, 'content_hash' => app(OutboxService::class)->hash($email)])->assertOk()->assertJsonPath('data.status', 'sent');
+        $this->assertSame('delivered', $word->refresh()->stage->value);
+        $this->assertNotNull($word->delivered_at);
         $deliver($word, 'Email')->assertUnprocessable();
 
         $deliver($approved('Email piece'), 'Email')->assertOk();

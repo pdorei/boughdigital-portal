@@ -25,9 +25,12 @@ enum ActivityEvent: string
     case McpTokenIssued = 'mcp_token.issued';
     case McpTokenRevoked = 'mcp_token.revoked';
     case OutboxSent = 'outbox.sent';
+    case OutboxSimulated = 'outbox.simulated';
+    case OutboxAnswered = 'outbox.answered_in_portal';
     case InboxReceived = 'inbox.received';
     case InboxReassigned = 'inbox.reassigned';
     case InboxReplied = 'inbox.replied';
+    case InboxReplyDrafted = 'inbox.reply_drafted';
     case InboxDecided = 'inbox.decided';
     case LeadCreated = 'lead.created';
     case LeadUpdated = 'lead.updated';

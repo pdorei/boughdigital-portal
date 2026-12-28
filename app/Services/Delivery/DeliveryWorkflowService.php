@@ -13,6 +13,7 @@ use App\Models\Article;
 use App\Models\ArticleScore;
 use App\Models\Client;
 use App\Models\ContentCalendarEntry;
+use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Models\WriterProfile;
 use App\Services\Audit\ActivityLogger;
@@ -301,6 +302,24 @@ class DeliveryWorkflowService
             'body' => "Hi {$contact->name},\n\nWe are preparing \"{$article->title}\". What only you know makes it stand out. Can you help us with this?\n\n$questions\n\nRough notes are fine. Please leave out names and other personal details of your customers.\n\nThank you",
             'source' => 'delivery', 'article_id' => $article->id,
         ]);
+    }
+
+    /** The key of the email that hands this version over. Any step in between makes it another one. */
+    public static function deliveryKey(Article $article): string
+    {
+        return "deliver:$article->id:".$article->transitions()->count();
+    }
+
+    /** The email with the finished piece really left, after the Team Leader's approval. Only now is it delivered. */
+    public function emailLeft(OutboxMessage $email, ?User $actor): void
+    {
+        DatabaseContext::forWorkspace($email->workspace_id, fn () => DB::transaction(function () use ($email, $actor): void {
+            $article = $this->lock($email->article);
+            if ($article->stage === Stage::Approved && $email->source_key === self::deliveryKey($article)) {
+                $article->delivered_at ??= now();
+                $this->move($article, Stage::Delivered, $actor, 'The email left the outbox.');
+            }
+        }));
     }
 
     public function mayManage(User $user, Article $article): bool

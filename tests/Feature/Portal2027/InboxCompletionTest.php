@@ -116,8 +116,10 @@ class InboxCompletionTest extends TestCase
         $this->assertSame(['waiting', 0], [$email->refresh()->status->value, $email->approvals()->count()]);
 
         $now = $this->getJson($this->url('outbox'))->json('data.0.content_hash');
-        $this->postJson($url, ['send' => true, 'content_hash' => $now])->assertOk()->assertJsonPath('data.status', 'sent')->assertJsonPath('data.delivery', 'simulated');
+        $this->postJson($url, ['send' => true, 'content_hash' => $now])->assertOk()->assertJsonPath('data.status', 'simulated')->assertJsonPath('data.sent_at', null);
         $this->assertSame([$this->people['team_leader']->id, $now], [$email->approvals()->sole()->approved_by, $email->approvals()->sole()->content_hash]);
+        config(['portal.outbound_mail' => 'mail', 'mail.default' => 'array']);
+        $this->postJson($url, ['send' => true, 'content_hash' => $now])->assertOk()->assertJsonPath('data.status', 'sent');
         $this->postJson($url, ['send' => true, 'content_hash' => $now])->assertUnprocessable();
     }
 

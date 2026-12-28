@@ -10,7 +10,9 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 
 const isWhatsApp = (email) => email?.channel === 'whatsapp';
 
-export const DELIVERY = { simulated: 'Simulated, not sent', whatsapp_partly: 'The text was sent, but not every file. Check WhatsApp.' };
+export const TEST_MODE = 'Test mode: no emails or WhatsApp messages are being sent to clients. They are recorded as "Simulated, not sent".';
+
+export const DELIVERY = { whatsapp_partly: 'The text was sent, but not every file. Check WhatsApp.' };
 
 /** The fields of an email to a client. The attachments it already has can be unticked. */
 export const emailFields = (email = {}) => [
@@ -25,6 +27,13 @@ export default function EmailDialog({ modal, setModal, busy, run, notify, onSave
     const { workspaceSlug } = useWorkspace();
     const { email, type } = modal;
     const close = () => setModal(null);
+
+    // What test mode did, in one sentence for the person who clicked.
+    const outcome = (sent) => ({ data }) => {
+        if (data.status !== 'simulated') return sent;
+
+        return data.portal_at ? 'Simulated, not sent. The client can read this answer in their portal.' : 'Simulated, not sent. The client did not receive anything.';
+    };
 
     async function act(action, message, data = {}) {
         const response = await run(() => actOnEmail(workspaceSlug, email.id, action, data), message);
@@ -69,18 +78,21 @@ export default function EmailDialog({ modal, setModal, busy, run, notify, onSave
             onClose={close}
             footer={(
                 <>
-                    {email.can.approve ? <Button icon={Check} variant={email.can.approve_send ? 'secondary' : 'accent'} disabled={busy} onClick={() => act('approve', 'Approved. It can now be sent.', seen)}>Approve only</Button> : null}
-                    {email.can.approve_send ? <Button icon={Send} variant="accent" loading={busy} onClick={() => act('approve', (response) => (response.data.delivery === 'simulated' ? 'Approved. Sending is simulated here, so nothing left the portal.' : 'Approved and sent.'), { ...seen, send: true })}>Approve and send</Button> : null}
-                    {email.can.send ? <Button icon={Send} loading={busy} onClick={() => act('send', (response) => (response.data.delivery === 'simulated' ? 'Sending is simulated here, so nothing left the portal.' : 'Sent.'))}>Send now</Button> : null}
+                    {email.can.approve ? <Button icon={Check} variant={email.can.approve_send ? 'secondary' : 'accent'} disabled={busy} onClick={() => act('approve', email.live ? 'Approved. It can now be sent.' : 'Approved for test mode. It needs a new approval before it can really be sent.', seen)}>Approve only</Button> : null}
+                    {email.can.approve_send ? <Button icon={Send} variant="accent" loading={busy} onClick={() => act('approve', outcome('Approved and sent.'), { ...seen, send: true })}>{email.live ? 'Approve and send' : 'Approve and simulate'}</Button> : null}
+                    {email.can.send ? <Button icon={Send} loading={busy} onClick={() => act('send', outcome('Sent.'))}>{email.live ? 'Send now' : 'Simulate sending'}</Button> : null}
                 </>
             )}
         >
             <div className="form-stack">
                 <div className="inline-actions"><Badge status={email.status}>{email.status_label}</Badge></div>
-                {email.status === 'sent' && DELIVERY[email.delivery] ? <p className="notice notice-warning">{DELIVERY[email.delivery]}</p> : null}
+                {DELIVERY[email.delivery] ? <p className="notice notice-warning">{DELIVERY[email.delivery]}</p> : null}
+                {email.status === 'simulated' ? <p className="notice notice-warning">{email.portal_at ? 'The email was simulated, not sent. The client can read this answer in their portal.' : 'Simulated, not sent. The client did not receive this.'} It only leaves once real sending is on and the client's Team Leader approves it again.</p> : null}
+                {!email.live && !['simulated', 'sent'].includes(email.status) ? <p className="notice notice-warning">{TEST_MODE}</p> : null}
+                {email.held_reason ? <p className="notice notice-info">{email.held_reason}</p> : null}
                 <p className="notice preserve-lines">{email.body}</p>
                 <FileLinks files={email.attachments} />
-                {!email.approval && email.status !== 'sent' && !email.can.approve ? <p className="muted text-sm">{email.team_leader ? `Only ${email.team_leader} can approve this email.` : `${email.team_leader_problem} An Admin has to choose one on the client. Only they can approve its emails.`}</p> : null}
+                {!email.approval && !['sent', 'simulated'].includes(email.status) && !email.can.approve ? <p className="muted text-sm">{email.team_leader ? `Only ${email.team_leader} can approve this email.` : `${email.team_leader_problem} An Admin has to choose one on the client. Only they can approve its emails.`}</p> : null}
             </div>
         </Modal>
     );

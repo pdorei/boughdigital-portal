@@ -3,7 +3,6 @@
 namespace App\Services\Workspaces;
 
 use App\Enums\ArticleStage;
-use App\Enums\OutboxStatus;
 use App\Enums\TaskStatus;
 use App\Enums\WriterInvoiceStatus;
 use App\Models\Article;
@@ -65,7 +64,7 @@ class WaitingWorkService
             $rows[] = ['Active clients without a Team Leader', $this->leaders->missingCount($workspace), 'clients?team_leader=missing'];
         }
         if ($can('inbox.outbox.approve')) {
-            $rows[] = ['Client emails to approve', OutboxMessage::query()->whereBelongsTo($workspace)->where('status', OutboxStatus::Waiting)->whereHas('client', fn ($q) => $q->where('team_leader_id', $user->id))->count(), 'inbox?tab=outbox'];
+            $rows[] = ['Client emails to approve', OutboxMessage::query()->whereBelongsTo($workspace)->toApprove()->whereHas('client', fn ($q) => $q->where('team_leader_id', $user->id))->count(), 'inbox?tab=outbox'];
         }
         if ($can('delivery.workflow.manage')) {
             $rows[] = ['Pieces to edit and score', $pieces()->where('stage', ArticleStage::TlEdit)->count(), 'action-plans?tab=all'];

@@ -26,6 +26,7 @@ class OutboxApproval extends Model
     {
         return [
             'revoked_at' => 'datetime',
+            'live' => 'boolean',
         ];
     }
 }

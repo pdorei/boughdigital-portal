@@ -137,6 +137,8 @@ class ClientsCompletionTest extends TestCase
         $reply = $outbox->draft($this->account, $this->people['team_leader'], ['to' => 'kim@acorn.example', 'subject' => 'Re', 'body' => 'DRAFT-ANSWER', 'source' => 'reply', 'inbox_message_id' => $asked->id]);
         $this->as('client')->getJson($this->url('portal/requests'))->assertOk()->assertDontSee('DRAFT-ANSWER');
 
+        // Only an answer that really left. Test mode is in SimulatedClientMessagesTest.
+        config(['portal.outbound_mail' => 'mail', 'mail.default' => 'array']);
         $this->as('team_leader')->postJson($this->url("outbox/$reply->id/approve"), ['send' => true, 'content_hash' => $outbox->hash($reply->refresh())])->assertOk();
         $rows = $this->as('client')->getJson($this->url('portal/requests'))->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('data.1.answer.body', 'DRAFT-ANSWER')->assertJsonPath('data.1.channel', 'Email')->assertJsonPath('data.1.status', 'Answered')->assertJsonPath('data.0.answer', null);
         foreach (['BILLING', 'COMPLAINT', 'UNSORTED', 'SIBLING', 'ROUTING', 'QA '] as $hidden) {

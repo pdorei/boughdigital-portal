@@ -62,7 +62,24 @@ No email reaches a client without an approval record from the Team Leader respon
 | The Team Leader wrote the email | It still needs their approval |
 | Code tries to mark an unapproved email as sent | A PostgreSQL trigger refuses it |
 
-Sending is simulated until `PORTAL_OUTBOUND_MAIL=mail`. A simulated email is labelled as simulated.
+Sending is simulated until `PORTAL_OUTBOUND_MAIL=mail`.
+
+### Messages to clients in test mode
+
+This covers emails and WhatsApp replies. The Team Leader still approves each one.
+
+| | Test mode | Real sending |
+|---|---|---|
+| Result in the outbox | **Simulated, not sent**, with no sent time | Sent |
+| The client's message in the inbox | Open again, with "Answer simulated, not sent" | Replied |
+| Answer to an email or WhatsApp message, on the client's Requests page | Not shown | Shown |
+| Answer to a request the client wrote **in the portal** | Shown there, with a notice: this part is real. Only the email about it is simulated | Shown, and the email leaves |
+| A piece handed over by email, Word file or Google Doc | Stays Approved | Becomes Delivered when the email leaves |
+| The approval | Used up | Kept with the message |
+
+An answer in the portal is recorded in `outbox_messages.portal_at`, apart from the email. It needs a client account that can open the page. Its text can no longer be edited.
+
+When real sending is switched on, nothing written, approved or simulated in test mode leaves by itself. The client's own Team Leader has to approve the exact text again. `outbox_approvals.live` marks approvals given while real sending was on, and a second trigger (`outbox_requires_current_approval`) refuses a message without one.
 
 ### Emails to leads in test mode
 

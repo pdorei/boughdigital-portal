@@ -51,7 +51,7 @@ export default function StageBar({ piece, busy, act, workspaceSlug }) {
             {asking ? (
                 <FormModal
                     title={ACTIONS[asking].label}
-                    description={ACTIONS[asking].delivery ? 'An email about it waits for the Team Leader in the outbox.' : null}
+                    description={ACTIONS[asking].delivery ? 'An email about it waits for the Team Leader in the outbox. The piece becomes Delivered when that email has really been sent.' : null}
                     fields={[ACTIONS[asking].delivery ? { name: 'method', label: 'How does the client get it?', type: 'select', value: piece.delivery_method || piece.usual_delivery || piece.delivery_methods[0], options: piece.delivery_methods.map((method) => ({ value: method, label: method })) } : ACTIONS[asking].url ? { name: 'published_url', label: 'Live address', type: 'url', icon: Link2, placeholder: 'https://', required: true } : { name: 'note', label: ACTIONS[asking].note, type: 'textarea', rows: 5 }]}
                     submitLabel={ACTIONS[asking].label}
                     onClose={() => setAsking(null)}

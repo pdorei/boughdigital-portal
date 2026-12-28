@@ -8,6 +8,7 @@ use App\Models\Concerns\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class InboxMessage extends Model
 {
@@ -18,6 +19,12 @@ class InboxMessage extends Model
     public function files(): HasMany
     {
         return $this->hasMany(MessageFile::class);
+    }
+
+    /** Our answer to a client, wherever it is on its way. There is one per message. */
+    public function answer(): HasOne
+    {
+        return $this->hasOne(OutboxMessage::class)->where('source', 'reply');
     }
 
     public function decisions(): HasMany

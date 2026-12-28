@@ -165,7 +165,7 @@ class InboxService
     public function list(Workspace $workspace, User $user, array $filters = []): LengthAwarePaginator
     {
         $query = $this->visible($workspace, $user)
-            ->with(['client:id,workspace_id,name,slug,team_leader_id', 'lead:id,company', 'assignee:id,name', 'article:id,title'])
+            ->with(['client:id,workspace_id,name,slug,team_leader_id', 'lead:id,company', 'assignee:id,name', 'article:id,title', 'answer'])
             ->when(($filters['status'] ?? '') !== '', fn ($query) => $query->where('status', $filters['status']))
             ->when(InboxCategory::tryFrom((string) ($filters['category'] ?? '')), fn ($query, $category) => $query->where('category', $category))
             ->when($filters['assigned_to'] ?? null, fn ($query, $id) => $query->where('assigned_to', (int) $id))
@@ -240,7 +240,7 @@ class InboxService
                     'channel' => $message->channel === MessageChannel::Whatsapp && $message->external_id ? MessageChannel::Whatsapp->value : MessageChannel::Email->value,
                     'to' => $message->from_address ?: $message->client->contacts()->whereNotNull('email')->value('email')
                         ?: throw ValidationException::withMessages(['body' => 'There is no address to reply to. Add a contact email to the client first.']),
-                    'subject' => $message->subject ? mb_substr('Re: '.preg_replace('/^(re:\s*)+/i', '', $message->subject), 0, 200) : 'Re: your message', 'body' => $body, 'source' => 'reply', 'source_key' => "inbox:$message->id",
+                    'subject' => $message->subject ? mb_substr('Re: '.preg_replace('/^(re:\s*)+/i', '', $message->subject), 0, 200) : 'Re: your message', 'body' => $body, 'source' => 'reply', 'source_key' => "inbox:$message->id", 'replace' => true,
                     'document_ids' => [...$documentIds, ...$uploaded], 'inbox_message_id' => $message->id,
                 ]));
                 $message->update(['status' => 'pending', 'draft_reply' => $body]);
@@ -255,7 +255,8 @@ class InboxService
             } else {
                 throw ValidationException::withMessages(['body' => 'Link this message to a client or lead before replying.']);
             }
-            $this->activity->log(ActivityEvent::InboxReplied, $message->workspace, $user, $message, ['status' => $message->status]);
+            // A reply to a client is a text for the Team Leader until it has really left.
+            $this->activity->log($message->client ? ActivityEvent::InboxReplyDrafted : ActivityEvent::InboxReplied, $message->workspace, $user, $message, ['status' => $message->status]);
 
             return $message;
         });

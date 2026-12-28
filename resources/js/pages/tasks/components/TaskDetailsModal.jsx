@@ -10,13 +10,15 @@ import TaskTime from '@/pages/tasks/components/TaskTime';
 import { optionLabel } from '@/utils/options';
 
 // Mirrors the TaskFormModal layout so viewing and editing a task share the same geometry.
-export default function TaskDetailsModal({ task, onClose, onEdit }) {
+export default function TaskDetailsModal({ task, base = null, onClose, onEdit }) {
     const { formatDate, formatDateTime } = useDateFormatter();
     const { options } = useWorkspace();
 
     return (
         <Modal title="View task" onClose={onClose} wide>
             <div className="detail-stack">
+                {task.needs_date ? <p className="notice notice-warning">This task came from a client message and has no due date yet.{task.can?.update ? ' Choose Edit task to set one.' : ''}</p> : null}
+                {task.message_id && base ? <p><a className="link" href={`${base}/inbox?message=${task.message_id}`}>Open the client message this task came from</a></p> : null}
                 <DisplayField label="Title">{task.title}</DisplayField>
                 <div className="form-row">
                     <DisplayField label="Client">{task.client?.name || 'No client (workspace task)'}</DisplayField>

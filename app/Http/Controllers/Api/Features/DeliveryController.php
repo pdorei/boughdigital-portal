@@ -7,6 +7,7 @@ use App\Enums\SearchIntent;
 use App\Enums\SocialPlatform;
 use App\Models\Article;
 use App\Models\ContentGeneration;
+use App\Models\Task;
 use App\Models\User;
 use App\Services\Clients\ClientService;
 use App\Services\Connectors\GoogleDocsService;
@@ -22,6 +23,7 @@ use App\Services\Delivery\DeliveryWorkflowService;
 use App\Services\Delivery\EditorService;
 use App\Services\Delivery\PieceDelivery;
 use App\Services\People\WriterService;
+use App\Services\Tasks\TaskService;
 use App\Services\Workspaces\TeamOverviewService;
 use App\Support\Routing\WorkspaceFeatures;
 use App\Support\WordDocument;
@@ -34,9 +36,12 @@ class DeliveryController extends FeatureController
 {
     public function __construct(private DeliveryWorkflowService $workflow, private EditorService $editor) {}
 
-    public function plan(Request $request, ActionPlanService $plans): JsonResponse
+    public function plan(Request $request, ActionPlanService $plans, TaskService $tasks): JsonResponse
     {
-        return $this->data($plans->forStaff($this->workspace(), $request->user(), (string) $request->query('tab', 'this_week'), $request->integer('client_id') ?: null));
+        return $this->data([
+            ...$plans->forStaff($this->workspace(), $request->user(), (string) $request->query('tab', 'this_week'), $request->integer('client_id') ?: null),
+            'can_add_task' => $request->user()->can('create', [Task::class, $this->workspace()]), 'assignees' => $tasks->assignees($this->workspace(), $request->user()),
+        ]);
     }
 
     public function show(Request $request, string $workspace, int $article): JsonResponse

@@ -62,7 +62,38 @@ No email reaches a client without an approval record from the Team Leader respon
 | The Team Leader wrote the email | It still needs their approval |
 | Code tries to mark an unapproved email as sent | A PostgreSQL trigger refuses it |
 
-Sending is simulated until `PORTAL_OUTBOUND_MAIL=mail`. A simulated email is labelled as simulated.
+Sending is simulated until `PORTAL_OUTBOUND_MAIL=mail`.
+
+### Messages to clients in test mode
+
+This covers emails and WhatsApp replies. The Team Leader still approves each one.
+
+| | Test mode | Real sending |
+|---|---|---|
+| Result in the outbox | **Simulated, not sent**, with no sent time | Sent |
+| The client's message in the inbox | Open again, with "Answer simulated, not sent" | Replied |
+| Answer to an email or WhatsApp message, on the client's Requests page | Not shown | Shown |
+| Answer to a request the client wrote **in the portal** | Shown there, with a notice: this part is real. Only the email about it is simulated | Shown, and the email leaves |
+| A piece handed over by email, Word file or Google Doc | Stays Approved | Becomes Delivered when the email leaves |
+| The approval | Used up | Kept with the message |
+
+An answer in the portal is recorded in `outbox_messages.portal_at`, apart from the email. It needs a client account that can open the page. Its text can no longer be edited.
+
+When real sending is switched on, nothing written, approved or simulated in test mode leaves by itself. The client's own Team Leader has to approve the exact text again. `outbox_approvals.live` marks approvals given while real sending was on, and a second trigger (`outbox_requires_current_approval`) refuses a message without one.
+
+### Reminders about an overdue invoice
+
+1. The portal drafts one at 7, 14 and 21 days overdue. It never names the amount, because the Team Leader reads it.
+2. A Super Admin approves it first.
+3. The client's Team Leader approves the exact same text, and it can leave.
+
+| What happens | Result |
+|---|---|
+| Somebody changes or holds it | Both approvals are needed again |
+| The invoice is paid or voided, here or in Xero | Cancelled, with the reason in the outbox |
+| The invoice is paid while the reminder is being sent | The invoice is checked and locked first, so the reminder is cancelled |
+| The next step arrives before this one left | The older one is cancelled |
+| Somebody writes one by hand on a day a step is due | It counts as that step |
 
 ### Emails to leads in test mode
 
@@ -82,13 +113,20 @@ Messages come from the client portal, Gmail, WhatsApp, or are added by hand. Gma
 
 | Label | What happens |
 |---|---|
-| New request | A task is created for the client’s Team Leader |
+| New request | A task is created for the client’s Team Leader, who is asked to set a due date |
 | Billing | Goes to an Admin |
 | Complaint | Goes to the Team Leader, and managers are told |
 | Reply from a lead | The lead becomes Replied and its planned emails are cancelled |
 | Approval or revision | The Team Leader gets a suggestion and decides |
 
 Claude applies the label when it is connected; otherwise fixed rules do. An uncertain label is marked for review.
+
+### From a message to the action plan
+
+- The task links to its message, and the message to its task. The link appears only for a person who may read that message.
+- Without a date the task is under **Action plans → No due date**, together with open pieces and planned entries that have none.
+- **Add task** makes a task for a client. The row menu assigns an owner and sets the due date.
+- An active client with nothing planned for next month gets a warning. Content counts by its due date, or by its publish date when it has no due date.
 
 ### Approvals and revisions in a message
 

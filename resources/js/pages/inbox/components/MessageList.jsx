@@ -23,7 +23,7 @@ import { useResource } from '@/hooks/useResource';
 import { useLive } from '@/hooks/useLive';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { waitingTime } from '@/utils/date';
-import MessageDrawer from '@/pages/inbox/components/MessageDrawer';
+import MessageDrawer, { ANSWER } from '@/pages/inbox/components/MessageDrawer';
 
 /** The home page links straight to the messages that wait for a decision. */
 const fromUrl = () => (new URLSearchParams(window.location.search).get('to_decide') === '1' ? { status: '', to_decide: '1' } : {});
@@ -36,13 +36,21 @@ export default function MessageList({ base }) {
     const { formatDateTime } = useDateFormatter();
     const { feedback, notify } = useAction();
     const clients = useClientChoices(can('workspace.clients.view'));
-    const [openId, setOpenId] = useState(null);
+    const [openId, setOpenId] = useState(() => Number(new URLSearchParams(window.location.search).get('message')) || null);
     const [adding, setAdding] = useState(false);
     const list = usePaginatedList((params) => getMessages(workspaceSlug, params), { initialFilters: { status: 'open', category: '', needs_review: '', to_decide: '', assigned_to: '', ...fromUrl() }, perPage: 25 });
     // Only for people who see every message; others get an empty list.
     const owners = useResource(() => getMessageOwners(workspaceSlug));
     const reload = () => { list.reload(); owners.reload(); refreshNavBadges(); };
     useLive('inbox', reload);
+
+    function close() {
+        setOpenId(null);
+        // A link to one message (?message=5) is done, so a reload does not open it again.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('message');
+        window.history.replaceState(null, '', url);
+    }
 
     return (
         <div className="form-stack">
@@ -61,7 +69,7 @@ export default function MessageList({ base }) {
                     <Table wide rows={list.rows} rowKey={(row) => row.id} columns={[
                         { key: 'from', label: 'From', render: (row) => <><button className="client-link link-button" type="button" onClick={() => setOpenId(row.id)}>{row.from}</button>{row.from_address ? <span className="cell-sub break-all">{row.from_address}</span> : null}<span className="cell-sub">{row.excerpt}</span></> },
                         { key: 'client', label: 'Client or lead', render: (row) => row.client?.name || row.lead?.company || <span className="table-muted">Not linked</span> },
-                        { key: 'category', label: 'Category', render: (row) => <>{(row.needs_review ? <Badge status="needs_review">Check category</Badge> : <Badge status={row.category}>{row.category_label || 'Not sorted'}</Badge>)}{row.to_decide ? <span className="cell-sub">Waiting for a decision</span> : null}</> },
+                        { key: 'category', label: 'Category', render: (row) => <>{(row.needs_review ? <Badge status="needs_review">Check category</Badge> : <Badge status={row.category}>{row.category_label || 'Not sorted'}</Badge>)}{row.to_decide ? <span className="cell-sub">Waiting for a decision</span> : null}{row.answer ? <span className="cell-sub">{ANSWER[row.answer]}</span> : null}</> },
                         { key: 'assignee', label: 'Owner', render: (row) => <>{row.assignee?.name || <span className="table-muted">Nobody</span>}{row.routing_note ? <span className="cell-sub">{row.routing_note}</span> : null}</> },
                         { key: 'channel', label: 'Channel' },
                         { key: 'received_at', label: 'Received', cellClassName: 'cell-nowrap', render: (row) => <>{formatDateTime(row.received_at)}{['open', 'pending'].includes(row.status) ? <span className="cell-sub">Waiting {waitingTime(row.received_at)}</span> : null}</> },
@@ -69,7 +77,7 @@ export default function MessageList({ base }) {
                     <Pagination meta={list.meta} onPageChange={list.setPage} />
                 </>
             ) : <EmptyState icon={Inbox} title="No messages here" copy="Portal requests arrive by themselves. Add messages from other channels by hand." />}
-            {openId ? <MessageDrawer id={openId} base={base} clients={clients} onClose={() => setOpenId(null)} onChanged={reload} /> : null}
+            {openId ? <MessageDrawer id={openId} base={base} clients={clients} onClose={close} onChanged={reload} /> : null}
             {adding ? (
                 <FormModal
                     title="Add message"

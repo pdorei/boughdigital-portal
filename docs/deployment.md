@@ -72,7 +72,7 @@ Follow the [controlled cutover and rollback plan](global-permissions.md) after t
 1. Back up PostgreSQL. Upload the code together with the matching `public_html/build`, then run the `2026_12_26` migrations from **/admin/database**. They cannot be rolled back.
 2. Check that the cron entry above runs. The same entry also runs planned outreach (every minute), invoice reminders (hourly at :10), keyword reports (hourly at :20), daily news from accepted sources and, with a Semrush key, keyword positions.
 3. Set a Team Leader on every client, or email to that client is held.
-4. Leave `PORTAL_OUTBOUND_MAIL` unset until live email has been approved. Unset means simulated. When it is switched on later, emails planned in test mode do not leave: they wait as drafts for a new check. Restart the queue workers and clear the configuration cache, so every process knows the new mode.
+4. Leave `PORTAL_OUTBOUND_MAIL` unset until live email has been approved. Unset means simulated. Messages to clients from test mode need a new approval from the Team Leader afterwards. When it is switched on later, emails planned in test mode do not leave: they wait as drafts for a new check. Restart the queue workers and clear the configuration cache, so every process knows the new mode.
 
 | Key | Default | Why |
 | --- | --- | --- |

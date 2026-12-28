@@ -80,6 +80,8 @@ Migrations `2026_12_26_000100` to `000900`. They only add. `down()` throws, so r
 | `000900` | `content_types`: a workspace's own types, and changes to the standard ones |
 
 - The trigger `outbox_requires_approval` refuses to mark a client email as sent without a valid approval.
+- The trigger `outbox_requires_current_approval` also refuses it when the approval was given in test mode, and refuses to show an answer in the client portal without an approval.
+- The trigger `outbox_reminder_needs_both` refuses to send an invoice reminder without a Super Admin and the Team Leader for the same text, or when the invoice is not open. `outbox_messages_reminder_once` allows one reminder per invoice and step.
 - `client_access_details` logins are encrypted with the application key. Losing `APP_KEY` loses them.
 - `client_metrics` exists but nothing fills it until GA4 and Search Console are connected.
 - Row-level security is on in development and off in production. Every new table needs a rule. See [postgresql-rls.md](postgresql-rls.md).

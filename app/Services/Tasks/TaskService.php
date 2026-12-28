@@ -45,7 +45,20 @@ class TaskService
             ->orderByRaw('due_date is null, due_date asc')
             ->orderByDesc('created_at');
 
-        return Pagination::paginate($query, $filters);
+        $page = Pagination::paginate($query, $filters);
+        Task::linkMessages($page->items(), $user, $workspace);
+
+        return $page;
+    }
+
+    /** Active members a task can go to. Only who hands out tasks needs the names of everyone. */
+    public function assignees(Workspace $workspace, User $user): array
+    {
+        if (! array_any(['operations.tasks.create', 'operations.tasks.update'], fn (string $permission) => $user->hasPermission($permission, $workspace))) {
+            return [];
+        }
+
+        return User::query()->activeIn($workspace)->orderBy('name')->get(['id', 'name'])->map(fn (User $member) => ['value' => $member->id, 'label' => $member->name])->all();
     }
 
     public function findInWorkspace(Workspace $workspace, int $id): Task
@@ -118,6 +131,7 @@ class TaskService
             $this->releases->request($task->load('client')->client, $user, 'task', $task->title, $task->id);
             $task->refresh();
         }
+        Task::linkMessages([$task], $user, $task->workspace);
 
         return $task->load(['client:id,name,slug', 'assignee:id,name', 'category:id,name,colour']);
     }
@@ -125,7 +139,7 @@ class TaskService
     private function tellAssignee(Task $task, User $user): void
     {
         if ($task->assigned_to && $task->assigned_to !== $user->id) {
-            $this->notifier->send($task->workspace_id, [$task->assigned_to], 'task.assigned', "New task: \"{$task->title}\".", 'tasks', "$task->id:$task->assigned_to:{$task->updated_at->timestamp}");
+            $this->notifier->send($task->workspace_id, [$task->assigned_to], 'task.assigned', "New task: \"{$task->title}\".".($task->needsDate() ? ' It has no due date yet. Set one.' : ''), $task->needsDate() ? "tasks?task=$task->id" : 'tasks', "$task->id:$task->assigned_to:{$task->updated_at->timestamp}");
         }
     }
 

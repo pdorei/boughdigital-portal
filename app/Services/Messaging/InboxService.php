@@ -165,7 +165,7 @@ class InboxService
     public function list(Workspace $workspace, User $user, array $filters = []): LengthAwarePaginator
     {
         $query = $this->visible($workspace, $user)
-            ->with(['client:id,workspace_id,name,slug,team_leader_id', 'lead:id,company', 'assignee:id,name', 'article:id,title'])
+            ->with(['client:id,workspace_id,name,slug,team_leader_id', 'lead:id,company', 'assignee:id,name', 'article:id,title', 'answer'])
             ->when(($filters['status'] ?? '') !== '', fn ($query) => $query->where('status', $filters['status']))
             ->when(InboxCategory::tryFrom((string) ($filters['category'] ?? '')), fn ($query, $category) => $query->where('category', $category))
             ->when($filters['assigned_to'] ?? null, fn ($query, $id) => $query->where('assigned_to', (int) $id))
@@ -189,6 +189,12 @@ class InboxService
         $open = $this->visible($workspace, $user)->whereNotNull('assigned_to')->toBase()->selectRaw("assigned_to, count(*) filter (where status in ('open', 'pending')) as open")->groupBy('assigned_to')->pluck('open', 'assigned_to');
 
         return User::query()->whereIn('id', $open->keys())->orderBy('name')->get(['id', 'name'])->map(fn (User $person) => ['value' => $person->id, 'label' => $person->name, 'open' => (int) $open[$person->id]])->all();
+    }
+
+    /** The task made from this message, for a person who may see that task. */
+    public function taskFor(InboxMessage $message, User $user): ?Task
+    {
+        return Task::query()->visibleTo($user, $message->workspace)->where('metadata->inbox_message_id', $message->id)->with('assignee:id,name')->first();
     }
 
     public function find(Workspace $workspace, User $user, int $id): InboxMessage
@@ -240,7 +246,7 @@ class InboxService
                     'channel' => $message->channel === MessageChannel::Whatsapp && $message->external_id ? MessageChannel::Whatsapp->value : MessageChannel::Email->value,
                     'to' => $message->from_address ?: $message->client->contacts()->whereNotNull('email')->value('email')
                         ?: throw ValidationException::withMessages(['body' => 'There is no address to reply to. Add a contact email to the client first.']),
-                    'subject' => $message->subject ? mb_substr('Re: '.preg_replace('/^(re:\s*)+/i', '', $message->subject), 0, 200) : 'Re: your message', 'body' => $body, 'source' => 'reply', 'source_key' => "inbox:$message->id",
+                    'subject' => $message->subject ? mb_substr('Re: '.preg_replace('/^(re:\s*)+/i', '', $message->subject), 0, 200) : 'Re: your message', 'body' => $body, 'source' => 'reply', 'source_key' => "inbox:$message->id", 'replace' => true,
                     'document_ids' => [...$documentIds, ...$uploaded], 'inbox_message_id' => $message->id,
                 ]));
                 $message->update(['status' => 'pending', 'draft_reply' => $body]);
@@ -255,7 +261,8 @@ class InboxService
             } else {
                 throw ValidationException::withMessages(['body' => 'Link this message to a client or lead before replying.']);
             }
-            $this->activity->log(ActivityEvent::InboxReplied, $message->workspace, $user, $message, ['status' => $message->status]);
+            // A reply to a client is a text for the Team Leader until it has really left.
+            $this->activity->log($message->client ? ActivityEvent::InboxReplyDrafted : ActivityEvent::InboxReplied, $message->workspace, $user, $message, ['status' => $message->status]);
 
             return $message;
         });
@@ -422,7 +429,7 @@ class InboxService
 
             if ($client && $sure) {
                 $note .= match ($message->category) {
-                    InboxCategory::NewRequest => $this->createTask($message, $client) ? '. Task created' : '',
+                    InboxCategory::NewRequest => $this->createTask($message, $client, $keepAssignee && $message->assigned_to ? $message->assigned_to : $owner) ? '. Task created' : '',
                     default => '',
                 };
             }
@@ -436,15 +443,17 @@ class InboxService
         });
     }
 
-    private function createTask(InboxMessage $message, Client $client): bool
+    /** The task has no date yet, so its owner is asked for one. Without a Team Leader that is the person who got the message. */
+    private function createTask(InboxMessage $message, Client $client, ?int $messageOwner): bool
     {
         if (Task::query()->where('workspace_id', $client->workspace_id)->where('metadata->inbox_message_id', $message->id)->exists()) {
             return true;
         }
-        Task::query()->create([
+        $task = Task::query()->create([
             'workspace_id' => $client->workspace_id, 'client_id' => $client->id, 'assigned_to' => $this->leaders->for($client)?->id, 'title' => 'Client request: '.mb_substr($message->body, 0, 120),
             'description' => $message->body, 'status' => 'backlog', 'priority' => 'normal', 'source' => 'inbox', 'task_type' => 'Request', 'metadata' => ['inbox_message_id' => $message->id],
         ]);
+        $this->notifier->send($client->workspace_id, [$task->assigned_to ?? $messageOwner], 'task.needs_date', "A message from {$message->from_name} became a task for {$client->name}. Set a due date.", "tasks?task=$task->id", (string) $task->id);
 
         return true;
     }
@@ -452,14 +461,8 @@ class InboxService
     private function visible(Workspace $workspace, User $user): Builder
     {
         abort_unless($user->hasPermission('inbox.messages.view', $workspace), 403);
-        $query = InboxMessage::query()->whereBelongsTo($workspace);
 
-        return match ($user->roleInWorkspace($workspace)) {
-            UserRole::SuperAdmin, UserRole::Admin => $query,
-            // An old assignment does not outlive access to the client.
-            UserRole::TeamLeader => $query->where('assigned_to', $user->id)->where(fn ($q) => $q->whereNull('client_id')->orWhereIn('client_id', $user->grantedClients($workspace->id)->select('clients.id'))),
-            default => $query->where('assigned_to', $user->id)->whereNull('client_id'),
-        };
+        return InboxMessage::query()->visibleTo($user, $workspace);
     }
 
     private function authorize(User $user, InboxMessage $message, string $permission): void

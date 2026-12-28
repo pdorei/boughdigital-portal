@@ -18,6 +18,8 @@ enum ActivityEvent: string
     case OutboxDrafted = 'outbox.drafted';
     case OutboxEdited = 'outbox.edited';
     case OutboxApproved = 'outbox.approved';
+    case OutboxOwnerApproved = 'outbox.owner_approved';
+    case OutboxCancelled = 'outbox.cancelled';
     case OutboxHeld = 'outbox.held';
     case ClientReleaseRequested = 'client.release_requested';
     case ClientReleaseApproved = 'client.release_approved';
@@ -25,9 +27,12 @@ enum ActivityEvent: string
     case McpTokenIssued = 'mcp_token.issued';
     case McpTokenRevoked = 'mcp_token.revoked';
     case OutboxSent = 'outbox.sent';
+    case OutboxSimulated = 'outbox.simulated';
+    case OutboxAnswered = 'outbox.answered_in_portal';
     case InboxReceived = 'inbox.received';
     case InboxReassigned = 'inbox.reassigned';
     case InboxReplied = 'inbox.replied';
+    case InboxReplyDrafted = 'inbox.reply_drafted';
     case InboxDecided = 'inbox.decided';
     case LeadCreated = 'lead.created';
     case LeadUpdated = 'lead.updated';
@@ -211,6 +216,8 @@ enum ActivityEvent: string
             self::CrawlDeleted => 'Deleted a website crawl',
             self::DocumentReceived => 'Sent a file from the client portal',
             self::CalendarPlanned => 'Planned calendar entries from keywords',
+            self::OutboxOwnerApproved => 'Approved a reminder as Super Admin',
+            self::OutboxCancelled => 'Cancelled an email to a client',
             self::ArticleScored => 'Scored an article',
             self::ClientAiConfigUpdated => 'Updated AI configuration',
             self::ClientReleaseRequested => 'Asked to show something to a client',

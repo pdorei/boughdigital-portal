@@ -4,10 +4,14 @@ namespace App\Models;
 
 use App\Enums\InboxCategory;
 use App\Enums\MessageChannel;
+use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToWorkspace;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class InboxMessage extends Model
 {
@@ -18,6 +22,12 @@ class InboxMessage extends Model
     public function files(): HasMany
     {
         return $this->hasMany(MessageFile::class);
+    }
+
+    /** Our answer to a client, wherever it is on its way. There is one per message. */
+    public function answer(): HasOne
+    {
+        return $this->hasOne(OutboxMessage::class)->where('source', 'reply');
     }
 
     public function decisions(): HasMany
@@ -43,6 +53,24 @@ class InboxMessage extends Model
     public function assignee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /** What this person may read: managers everything, a Team Leader and Sales what is assigned to them. */
+    #[Scope]
+    protected function visibleTo(Builder $query, User $user, Workspace $workspace): void
+    {
+        $query->where('workspace_id', $workspace->id);
+        if (! $user->hasPermission('inbox.messages.view', $workspace)) {
+            $query->whereRaw('1=0');
+
+            return;
+        }
+        match ($user->roleInWorkspace($workspace)) {
+            UserRole::SuperAdmin, UserRole::Admin => null,
+            // An old assignment does not outlive access to the client.
+            UserRole::TeamLeader => $query->where('assigned_to', $user->id)->where(fn ($q) => $q->whereNull('client_id')->orWhereIn('client_id', $user->grantedClients($workspace->id)->select('clients.id'))),
+            default => $query->where('assigned_to', $user->id)->whereNull('client_id'),
+        };
     }
 
     protected function casts(): array

@@ -16,6 +16,7 @@ use App\Services\Clients\ClientService;
 use App\Services\Content\ArticleService;
 use App\Services\Content\ArticleWorkflow;
 use App\Services\Delivery\EditorService;
+use App\Services\Tasks\TaskService;
 use App\Services\Users\StaffDetailsService;
 use App\Services\Workspaces\WaitingWorkService;
 use App\Support\Routing\WorkspaceFeatures;
@@ -276,10 +277,7 @@ class WorkspacePageController extends PortalPageController
         return [
             'clients' => Client::query()->whereBelongsTo($workspace)->visibleTo($user, $workspace)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Client $client) => ['value' => $client->id, 'label' => $client->name]),
-            // Only who hands out tasks needs the names of everyone.
-            'assignees' => ! array_any(['operations.tasks.create', 'operations.tasks.update'], fn (string $permission) => $user->hasPermission($permission, $workspace)) ? [] : User::query()->activeIn($this->tenant->workspace())
-                ->orderBy('name')->get(['id', 'name'])
-                ->map(fn (User $member) => ['value' => $member->id, 'label' => $member->name]),
+            'assignees' => app(TaskService::class)->assignees($workspace, $user),
         ];
     }
 

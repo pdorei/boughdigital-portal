@@ -169,7 +169,7 @@ class DeliveryWorkflowTest extends TestCase
         $this->piece(['due_date' => '2026-03-11', 'title' => 'Today']);
         $this->piece(['due_date' => '2026-03-09', 'title' => 'Done', 'stage' => 'approved']);
         $data = $this->as('team_leader')->getJson($this->url('delivery/plan?tab=overdue'))->assertOk()->json('data');
-        $this->assertSame(['overdue' => 1, 'today' => 1, 'this_week' => 3, 'this_month' => 3, 'next_month' => 1, 'later' => 0, 'all' => 4], array_column($data['tabs'], 'count', 'key'));
+        $this->assertSame(['overdue' => 1, 'today' => 1, 'this_week' => 3, 'this_month' => 3, 'next_month' => 1, 'later' => 0, 'no_date' => 0, 'all' => 4], array_column($data['tabs'], 'count', 'key'));
         $this->assertSame(['Late'], array_column($data['rows'], 'title'));
         $this->assertSame('Task to assign more client content', $this->getJson($this->url('delivery/plan?tab=next_month'))->json('data.rows.0.title'));
         $this->as('writer')->getJson($this->url('delivery/plan'))->assertForbidden();

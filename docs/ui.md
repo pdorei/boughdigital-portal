@@ -37,7 +37,7 @@ The portal has one set of shared components and one stylesheet, `resources/css/a
 
 ## Tables
 
-- The workspace menu is made in `constants/routes.js`: every page has one `home` section, and the menu follows the order of `PAGES`. `ROLE_SECTIONS` holds the few pages a role finds in another place (Writer and VA). A page a role can open is always listed, in its section. The sidebar hides pages the user cannot open and sections without a page. The client portal has its own list, `PORTAL_NAV_ITEMS`. Counts come from `/{workspace}/api/nav-badges`.
+- The workspace menu is made in `constants/routes.js`: every page has one `home` section, and the menu follows the order of `PAGES`. `ROLE_SECTIONS` holds the few pages a role finds in another place (Writer and VA). A page a role can open is always listed, in its section. The sidebar hides pages the user cannot open and sections without a page. The client portal has its own list, `PORTAL_NAV_ITEMS`. Counts come from `/{workspace}/api/nav-badges`. The platform menu is `ADMIN_NAV_ITEMS`. To open a workspace page there, wrap it with `inChosenWorkspace` in the router: the page takes `base` and `action` (the workspace picker) and starts afresh when the workspace changes.
 - `Tabs` wrap onto more lines on a narrow screen. They never scroll sideways.
 - `Table` turns each row into a labelled card when its container is narrower than 620px, or 940px with `wide` (a screen of about 1,240px). `wide` is the default above six columns. This follows the container and not the screen.
 - Column labels must be plain strings, because the card view reuses them.

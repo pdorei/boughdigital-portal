@@ -16,6 +16,7 @@ import Toast from '@/components/ui/Toast';
 import { useAction } from '@/hooks/useAction';
 import { useClientChoices } from '@/hooks/useClientChoices';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
+import { refreshNavBadges } from '@/hooks/useNavBadges';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useResource } from '@/hooks/useResource';
@@ -40,7 +41,7 @@ export default function MessageList({ base }) {
     const list = usePaginatedList((params) => getMessages(workspaceSlug, params), { initialFilters: { status: 'open', category: '', needs_review: '', to_decide: '', assigned_to: '', ...fromUrl() }, perPage: 25 });
     // Only for people who see every message; others get an empty list.
     const owners = useResource(() => getMessageOwners(workspaceSlug));
-    const reload = () => { list.reload(); owners.reload(); };
+    const reload = () => { list.reload(); owners.reload(); refreshNavBadges(); };
     useLive('inbox', reload);
 
     return (

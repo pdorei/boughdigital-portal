@@ -8,8 +8,8 @@ import AdminDocuments from '@/pages/admin/Documents';
 import AdminIntegrations from '@/pages/admin/Integrations';
 import AdminMcp from '@/pages/admin/Mcp';
 import AdminConnections from '@/pages/admin/connections/Index';
-import AdminSales from '@/pages/admin/Sales';
 import AdminSettings from '@/pages/admin/settings/Index';
+import { inChosenWorkspace } from '@/pages/admin/components/ChosenWorkspace';
 import AdminSystem from '@/pages/admin/System';
 import UpworkAutomation from '@/pages/admin/upwork/Automation';
 import UpworkCategories from '@/pages/admin/upwork/Categories';
@@ -92,7 +92,10 @@ function AdminProfile() {
 
 const ADMIN_PAGES = {
     dashboard: AdminDashboard,
-    sales: AdminSales,
+    sales: inChosenWorkspace(Sales),
+    inbox: inChosenWorkspace(InboxPage),
+    'action-plans': inChosenWorkspace(ActionPlans),
+    accounting: inChosenWorkspace(Accounting),
     workspaces: WorkspaceIndex,
     'workspace-create': WorkspaceCreate,
     'workspace-show': WorkspaceShow,

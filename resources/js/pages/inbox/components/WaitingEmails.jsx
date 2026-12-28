@@ -13,9 +13,9 @@ import EmailDialog from '@/pages/inbox/components/EmailDialog';
 
 /**
  * The emails that wait for this person: their own clients for a Team Leader, all of them for an Admin.
- * Shows nothing when there are none. `stamp` reloads it, `hidden` keeps only the count.
+ * Shows nothing when there are none. `stamp` reloads it, `hidden` keeps only the count, `onSeeAll` opens the outbox on the same page.
  */
-export default function WaitingEmails({ base, onCount = null, stamp = null, hidden = false, onSaved = null }) {
+export default function WaitingEmails({ base, onCount = null, stamp = null, hidden = false, onSaved = null, onSeeAll = null }) {
     const { workspaceSlug } = useWorkspace();
     const { formatDateTime } = useDateFormatter();
     const { busy, feedback, notify, run } = useAction();
@@ -29,12 +29,16 @@ export default function WaitingEmails({ base, onCount = null, stamp = null, hidd
 
     if (hidden) return null;
 
+    const seeAll = onSeeAll
+        ? <button type="button" className="link link-button" onClick={onSeeAll}>See all</button>
+        : <a className="link" href={`${base}/inbox?tab=outbox`}>See all</a>;
+
     return (
         <>
             <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
             {resource.error ? <p className="notice notice-warning">Emails that wait for approval could not be loaded. {resource.error}</p> : null}
             {rows.length ? (
-                <Card title={`Waiting for approval (${total})`} action={total > rows.length ? <a className="link" href={`${base}/inbox?tab=outbox`}>See all</a> : null} padded>
+                <Card title={`Waiting for approval (${total})`} action={total > rows.length ? seeAll : null} padded>
                     <ul className="list">
                         {rows.map((email) => (
                             <li className="list-row list-row-center" key={email.id}>

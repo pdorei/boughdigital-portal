@@ -52,7 +52,7 @@ function ClientFigures({ client }) {
     );
 }
 
-export default function ActionPlans({ base }) {
+export default function ActionPlans({ base, action = null }) {
     const { workspaceName, workspaceSlug } = useWorkspace();
     const { formatDate } = useDateFormatter();
     const [tab, setTab] = useState(() => fromUrl('tab') || 'this_week');
@@ -77,7 +77,7 @@ export default function ActionPlans({ base }) {
     return (
         <div className="page-stack">
             <Toast message={feedback.message} tone={feedback.tone} stamp={feedback} />
-            <PageHeader eyebrow={workspaceName} title="Action plans" description="Every piece, planned entry and task by due date." />
+            <PageHeader eyebrow={workspaceName} title="Action plans" description="Every piece, planned entry and task by due date." action={action} />
             <Resource resource={resource} label="Loading action plan">
                 {(plan) => (
                     <>

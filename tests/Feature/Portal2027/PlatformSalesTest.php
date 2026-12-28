@@ -27,9 +27,9 @@ class PlatformSalesTest extends TestCase
         $payload = $this->payload($this->as('owner')->get('/admin/sales')->assertOk());
 
         $this->assertSame(['sales', 'admin'], [$payload['page'], $payload['section']]);
-        $this->assertEqualsCanonicalizing(['bough', 'elsewhere'], array_column($payload['pageData']['sales_workspaces'], 'slug'));
+        $this->assertEqualsCanonicalizing(['bough', 'elsewhere'], array_column($payload['pageData']['workspaces'], 'slug'));
         $this->assertTrue($payload['abilities']['*']);
-        $zones = array_column($payload['pageData']['sales_workspaces'], 'date_preferences', 'slug');
+        $zones = array_column($payload['pageData']['workspaces'], 'date_preferences', 'slug');
         $this->assertSame('Pacific/Auckland', $zones['elsewhere']['timezone']['value']);
         $this->getJson('/closed/api/sales/leads')->assertNotFound();
     }

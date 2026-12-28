@@ -17,6 +17,8 @@ export function useNavBadges(enabled, workspaceSlug = null) {
         if (!enabled) return undefined;
 
         let cancelled = false;
+        // Counts of one workspace never stand beside the name of another.
+        setBadges(null);
         const load = () => (workspaceSlug ? getWorkspaceNavBadges(workspaceSlug) : getNavBadges())
             .then((response) => { if (!cancelled) setBadges(response.data || {}); })
             .catch(() => { if (!cancelled) setBadges({}); });

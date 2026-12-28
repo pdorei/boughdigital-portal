@@ -4,6 +4,7 @@ import IconButton from '@/components/ui/IconButton';
 import { BrandLockup } from '@/components/layout/Brand';
 import { useAuth } from '@/hooks/useAuth';
 import { usePermissions } from '@/hooks/usePermissions';
+import { useChosenWorkspace } from '@/hooks/useChosenWorkspace';
 import { useNavBadges } from '@/hooks/useNavBadges';
 import { useWorkspace } from '@/hooks/useWorkspace';
 import { TAB_CHANGED } from '@/utils/tabs';
@@ -13,9 +14,14 @@ export default function Sidebar({ nav, base, workspace, section, onClose = null 
     const { page } = useWorkspace();
     const { can } = usePermissions();
     const { user } = useAuth();
-    const navBadges = useNavBadges(section === 'admin' ? can('upwork.manage') : section === 'workspace', section === 'workspace' ? workspace?.slug : null);
+    const onPlatform = section === 'admin';
+    const ownBadges = useNavBadges(onPlatform ? can('upwork.manage') : section === 'workspace', section === 'workspace' ? workspace?.slug : null);
+    // On platform pages the inbox count is the one of the chosen workspace, from that workspace itself.
+    const chosen = useChosenWorkspace();
+    const chosenBadges = useNavBadges(onPlatform && Boolean(chosen?.slug), chosen?.slug);
+    const navBadges = onPlatform ? { ...ownBadges, inbox: chosenBadges?.inbox } : ownBadges;
     const tab = useCurrentTab();
-    const bumps = useBadgeBumps(navBadges);
+    const bumps = useBadgeBumps(ownBadges);
 
     // The navigation scrolls on its own; start with the current page in view.
     useLayoutEffect(() => {
@@ -33,21 +39,23 @@ export default function Sidebar({ nav, base, workspace, section, onClose = null 
                 {onClose ? <IconButton icon={X} label="Close navigation" onClick={onClose} /> : null}
             </div>
             <nav ref={navRef} className="nav-list" aria-label="Main">
-                {visibleItems(nav, can, user?.role === 'super_admin').map(({ type, slug, tab: itemTab, first, active, label, icon: Icon, badge }) => {
+                {visibleItems(nav, can, user?.role === 'super_admin').map(({ type, slug, tab: itemTab, first, exceptTabs, active, label, icon: Icon, badge }) => {
                     if (type === 'section') {
                         return <div key={`section-${label}`} className="nav-section-label">{label}</div>;
                     }
 
-                    const isActive = (active || [slug]).includes(page) && (!itemTab || (tab ? itemTab === tab : first));
+                    const isActive = (active || [slug]).includes(page) && (itemTab ? (tab ? itemTab === tab : first) : !exceptTabs?.includes(tab));
                     // Counts come from the server (nav-badges), never computed here.
                     const count = badge ? Number(navBadges?.[badge] || 0) : 0;
+
+                    const place = onPlatform && badge === 'inbox' ? ` in ${chosen?.name}` : '';
 
                     return (
                         <a key={label} className={`nav-link${isActive ? ' is-active' : ''}`} href={`${base}/${slug}${itemTab ? `?tab=${itemTab}` : ''}`} aria-current={isActive ? 'page' : undefined}>
                             <Icon size={18} aria-hidden="true" />
                             <span>{label}</span>
                             {count > 0 ? (
-                                <span key={bumps[badge] || 0} className={`nav-badge${bumps[badge] ? ' is-bumped' : ''}`} aria-label={`${count} waiting`}>{count > 99 ? '99+' : count}</span>
+                                <span key={bumps[badge] || 0} className={`nav-badge${bumps[badge] ? ' is-bumped' : ''}`} aria-label={`${count} waiting${place}`} title={place ? `${count} waiting${place}` : undefined}>{count > 99 ? '99+' : count}</span>
                             ) : null}
                         </a>
                     );

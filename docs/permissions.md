@@ -31,7 +31,9 @@ Clients also reach `workspace.portal.*` pages and `/api/portal/*`. `ClientPortal
 
 Sales reaches the dashboard, its profile, `workspace.features.*` pages and their APIs. Each page and API then needs its own permission, so Sales can open Sales, Inbox, Training and Updates. Client records, delivery, money and writer pages return 403. Converting a lead creates a client without commercial terms.
 
-A Super Admin also opens Sales from the platform menu (`/admin/sales`). A picker chooses one active workspace; the page is the workspace's own Sales page and calls `/{workspace}/api/sales/*`, so every check and the separation of workspaces stay the same. No other role reaches `/admin/sales`.
+A Super Admin also opens Sales, Inbox, Action plans and Accounting from the platform menu (`/admin/sales`, `/admin/inbox`, `/admin/action-plans`, `/admin/accounting`). A picker chooses one active workspace, and all four pages remember that choice in the browser tab. Each is the workspace's own page and calls that workspace's own API (`/{workspace}/api/...`), so every check and the separation of workspaces stay the same. There is no separate platform API for this data, and no other role reaches these addresses. Links to clients, pieces and tasks open the chosen workspace. The Inbox count in the menu is what waits for this person in the chosen workspace.
+
+These pages give no extra rights. A Super Admin reads, reassigns and answers messages, but a reply to a client waits in the outbox until the client's own Team Leader approves it; the email says who that is. Issuing invoices and approving writer payments need `money.payments.approve`, as in the workspace, and are logged there.
 
 ## Internal access
 

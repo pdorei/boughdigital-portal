@@ -30,6 +30,9 @@ class AdminPageController extends PortalPageController
 
     private const FILTERED_PAGES = ['users', 'clients', 'documents', 'tasks', 'activity', 'integrations', 'mcp'];
 
+    /** Pages of a workspace that also open from the platform menu, with a workspace picker. */
+    private const WORKSPACE_PAGES = ['sales', 'inbox', 'action-plans', 'accounting'];
+
     public function page(string $page = 'dashboard'): View
     {
         $pageData = [];
@@ -42,8 +45,8 @@ class AdminPageController extends PortalPageController
             $pageData += $this->filters();
         }
 
-        if ($page === 'sales') {
-            $pageData['sales_workspaces'] = $this->salesWorkspaces();
+        if (in_array($page, self::WORKSPACE_PAGES, true)) {
+            $pageData['workspaces'] = $this->activeWorkspaces();
         }
 
         if ($page === 'settings') {
@@ -141,8 +144,8 @@ class AdminPageController extends PortalPageController
         ];
     }
 
-    /** The workspaces whose Sales section can be opened. Its data comes from that workspace's own API, which authorizes every request. */
-    private function salesWorkspaces(): array
+    /** The workspaces to choose from. The data of the page comes from that workspace's own API, which authorizes every request. */
+    private function activeWorkspaces(): array
     {
         $dates = app(DateTimePreferenceService::class);
 

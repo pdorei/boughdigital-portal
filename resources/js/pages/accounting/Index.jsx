@@ -14,7 +14,7 @@ import WriterInvoices from '@/pages/accounting/components/WriterInvoices';
 
 const PANELS = { Invoices, Writers: WriterInvoices, Revenue, Costs, 'Exchange rates': ExchangeRates, 'AI costs': AiCosts };
 
-export default function Accounting() {
+export default function Accounting({ action = null }) {
     const { can } = usePermissions();
     const { workspaceName } = useWorkspace();
     const tabs = [can('money.invoices.view') && 'Invoices', can('money.writer_invoices.view') && 'Writers', can('money.revenue.view') && 'Revenue', can('money.revenue.view') && 'Costs', can('money.invoices.view') && 'Exchange rates', can('reporting.ai_costs.view') && 'AI costs'].filter(Boolean);
@@ -23,7 +23,7 @@ export default function Accounting() {
 
     return (
         <div className="page-stack">
-            <PageHeader eyebrow={workspaceName} title="Accounting" description="Client invoices, writer invoices and revenue. A draft can be created in Xero once it is connected." />
+            <PageHeader eyebrow={workspaceName} title="Accounting" description="Client invoices, writer invoices and revenue. A draft can be created in Xero once it is connected." action={action} />
             <Card>
                 <Tabs tabs={tabs} activeTab={tab} onChange={setTab} label="Accounting sections" />
                 <TabPanel tab={tab}><div className="card-pad"><Panel /></div></TabPanel>

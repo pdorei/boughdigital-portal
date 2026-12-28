@@ -9,7 +9,7 @@ import MessageList from '@/pages/inbox/components/MessageList';
 import Outbox from '@/pages/inbox/components/Outbox';
 import WaitingEmails from '@/pages/inbox/components/WaitingEmails';
 
-export default function InboxPage({ base }) {
+export default function InboxPage({ base, action = null }) {
     const { can } = usePermissions();
     const { workspaceName } = useWorkspace();
     const tabs = [can('inbox.messages.view') && 'Inbox', can('inbox.outbox.view') && 'Outbox'].filter(Boolean);
@@ -20,8 +20,8 @@ export default function InboxPage({ base }) {
 
     return (
         <div className="page-stack">
-            <PageHeader eyebrow={workspaceName} title="Inbox" description="Messages to answer, and emails waiting for the client's Team Leader to approve." />
-            {can('inbox.outbox.view') ? <WaitingEmails base={base} onCount={setWaiting} stamp={stamp} hidden={tab === 'Outbox'} /> : null}
+            <PageHeader eyebrow={workspaceName} title="Inbox" description="Messages to answer, and emails waiting for the client's Team Leader to approve." action={action} />
+            {can('inbox.outbox.view') ? <WaitingEmails base={base} onCount={setWaiting} stamp={stamp} onSeeAll={() => setTab('Outbox')} hidden={tab === 'Outbox'} /> : null}
             <Card>
                 <Tabs tabs={tabs} activeTab={tab} onChange={setTab} label="Inbox sections" counts={{ Outbox: waiting }} />
                 <TabPanel tab={tab}><div className="card-pad">{tab === 'Outbox' ? <Outbox base={base} onChanged={() => setStamp((current) => current + 1)} /> : <MessageList base={base} />}</div></TabPanel>

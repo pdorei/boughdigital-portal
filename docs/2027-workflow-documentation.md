@@ -151,6 +151,7 @@ Claude applies the label when it is connected; otherwise fixed rules do. An unce
 Lead statuses: Queued, Proposal ready, Sent, Opened, Replied, Meeting, Won, Lost.
 
 1. Add a lead or import a CSV or Excel file. The import shows a preview and skips duplicates by website or email.
+   Every email address needs a source: who adds or changes it says where it came from, and the date and person are kept. An import asks once for the whole file. An address without a source is "unknown" and gets no first email or follow-up until a person confirms it. Their own message can still be answered.
 2. Prepare the proposal page. It is private until someone shares it. The first time it is opened, its owner is told.
    Email addresses on websites are not saved (`PORTAL_COLLECT_WEBSITE_EMAILS`, off). A person enters or imports them. Contact pages are kept.
 3. Outreach is planned within the limits: 45 a day, between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. One-off email to a lead counts too.

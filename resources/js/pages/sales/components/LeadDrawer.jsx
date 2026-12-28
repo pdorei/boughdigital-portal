@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, Copy, ListChecks, Pencil, Send, Sparkles, Trash2, UserCheck } from 'lucide-react';
+import { BadgeCheck, CalendarClock, Copy, FileText, ListChecks, Pencil, Send, Sparkles, Trash2, UserCheck } from 'lucide-react';
 import { chosenFiles } from '@/api/client';
 import { cancelSend, checkLeadEmail, convertLead, deleteLead, draftFromTemplate, draftLeadMessage, getEmailTemplates, getLead, replyToLead, scheduleLeadEmail, updateLead } from '@/api/sales';
 import Checkbox from '@/components/forms/Checkbox';
@@ -124,6 +124,12 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                         ) : <Badge status={lead.status}>{lead.status_label}</Badge>}
                         {lead.client ? <p className="notice notice-info">Converted to {lead.client.slug ? <a className="link" href={`/${workspaceSlug}/clients/${lead.client.slug}`}>{lead.client.name}</a> : lead.client.name}. New emails go through the client outbox.</p> : null}
                         {lead.email_problem ? <p className="notice notice-warning">{lead.email_problem === 'hard' ? `Email to ${lead.email} came back. Find another address and change it under Edit.` : `An email to ${lead.email} came back once. If it happens again, the address is blocked.`}</p> : null}
+                        {lead.email_unconfirmed && !lead.client ? (
+                            <div className="notice notice-warning between-row">
+                                <span>Nobody recorded where {lead.email} came from. No first email or follow-up leaves until a person confirms it.</span>
+                                {editable ? <Button icon={BadgeCheck} variant="secondary" onClick={() => setModal('source')} disabled={busy}>Confirm address</Button> : null}
+                            </div>
+                        ) : null}
                         <Tabs tabs={tabs} activeTab={tab} onChange={setTab} label="Lead sections" />
                         <TabPanel tab={tab}>
                             {tab === 'Messages' ? (
@@ -183,6 +189,7 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                             {tab === 'Details' ? (
                                 <DetailList single items={[
                                     { label: 'Email', value: lead.email || 'Not set' },
+                                    lead.email && { label: 'Source of the address', value: <>{lead.email_source_label || 'Unknown'}{lead.email_source_note ? `: ${lead.email_source_note}` : ''}{lead.email_source_at ? <span className="cell-sub">{formatDateTime(lead.email_source_at)}{lead.email_source_by ? ` · ${lead.email_source_by}` : ''}</span> : null}</> },
                                     { label: 'Contact form', value: lead.contact_form_url ? <a className="link" href={lead.contact_form_url} target="_blank" rel="noopener noreferrer">{lead.contact_form_url}</a> : 'Not set' },
                                     { label: 'Phone', value: lead.phone || 'Not set' },
                                     { label: 'Location', value: [lead.city, lead.country].filter(Boolean).join(', ') || 'Not set' },
@@ -211,6 +218,26 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                     notify('Lead updated.');
                     onChanged();
                 }} />
+            ) : null}
+            {modal === 'source' ? (
+                <FormModal
+                    title="Confirm this address"
+                    description={`Where did we get ${lead.email}? Your name and today's date are kept with the answer.`}
+                    fields={[
+                        { name: 'email_source', label: 'Source', type: 'select', value: '', options: [{ value: '', label: 'Choose a source' }, ...choices.email_sources] },
+                        { name: 'email_source_note', label: 'Details', icon: FileText, value: '', maxLength: 200, placeholder: 'For example: name of the list' },
+                    ]}
+                    submitLabel="Confirm address"
+                    onClose={() => setModal(null)}
+                    onSubmit={async (values) => {
+                        // Sent even when empty, so the portal says that it is missing.
+                        const response = await updateLead(workspaceSlug, id, { ...values, confirm_email: true });
+                        resource.setData(response.data);
+                        setModal(null);
+                        notify('Address confirmed.');
+                        onChanged();
+                    }}
+                />
             ) : null}
             {modal === 'schedule' ? (
                 <FormModal

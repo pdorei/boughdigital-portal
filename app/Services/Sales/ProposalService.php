@@ -3,6 +3,7 @@
 namespace App\Services\Sales;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EmailSource;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalStage;
 use App\Enums\UserRole;
@@ -227,6 +228,9 @@ class ProposalService
             $proposal->update(['stage' => ProposalStage::FindingContact]);
             ['email' => $email, 'form_url' => $form] = $this->websites->contact($site);
             $review['contact_url'] = $form;
+            if ($email) {
+                $lead->sourceOfEmail(EmailSource::Collected, $site['url'], $proposal->created_by);
+            }
             $lead->update(array_filter(['email' => $email, 'contact_form_url' => $lead->contact_form_url ? null : ($form ? mb_substr($form, 0, 500) : null)]));
             if ($email) {
                 $review['email'] = $email;

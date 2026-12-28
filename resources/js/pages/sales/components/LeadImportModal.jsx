@@ -24,6 +24,7 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
     const [preview, setPreview] = useState(null);
     const [proposals, setProposals] = useState(choices.claude);
     const [semrush, setSemrush] = useState(false);
+    const [source, setSource] = useState({ email_source: '', email_source_note: '' });
     const [remember, setRemember] = useState('');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
@@ -35,6 +36,7 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
         form.set('preview', isPreview ? '1' : '0');
         if (!isPreview) {
             form.set('sales_type_id', type);
+            Object.entries(source).forEach(([name, value]) => value && form.set(name, value));
             if (remember.trim()) form.set('remember', remember.trim());
             form.set('semrush', semrush ? '1' : '0');
             form.set('proposals', proposals && can('sales.proposals.create') ? '1' : '0');
@@ -74,6 +76,8 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
         if (chosen) send(true, chosen, null);
     }
 
+    const withAddresses = preview && preview.mapping.email !== null;
+
     return (
         <Modal
             title="Import leads"
@@ -84,7 +88,7 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
             footer={(
                 <>
                     <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
-                    <Button onClick={() => send(false)} loading={busy} disabled={!preview || !type || !preview.new || preview.mapping.company === null}>{preview ? `Import ${formatNumber(preview.new)} leads` : 'Import'}</Button>
+                    <Button onClick={() => send(false)} loading={busy} disabled={!preview || !type || (withAddresses && !source.email_source) || !preview.new || preview.mapping.company === null}>{preview ? `Import ${formatNumber(preview.new)} leads` : 'Import'}</Button>
                 </>
             )}
         >
@@ -94,6 +98,12 @@ export default function LeadImportModal({ choices, onClose, onImported }) {
                     <FormField label="File"><span className="field-shell"><FileSpreadsheet size={17} aria-hidden="true" /><input type="file" accept=".csv,.txt,.xlsx" onChange={choose} disabled={busy} /></span></FormField>
                     <Select label="Sales type for these leads" value={type} onChange={(event) => setType(event.target.value)} options={[{ value: '', label: 'Choose a type' }, ...choices.types.filter((item) => item.active)]} />
                 </div>
+                {withAddresses ? (
+                    <div className="form-row">
+                        <Select label="Where did the email addresses come from?" value={source.email_source} onChange={(event) => setSource({ ...source, email_source: event.target.value })} options={[{ value: '', label: 'Choose a source' }, ...choices.email_sources]} />
+                        <Input icon={FileSpreadsheet} label="Details of the source" placeholder="Empty uses the name of the file" maxLength={200} value={source.email_source_note} onChange={(event) => setSource({ ...source, email_source_note: event.target.value })} />
+                    </div>
+                ) : null}
                 {can('sales.proposals.create') ? <Checkbox checked={proposals} onChange={(event) => setProposals(event.target.checked)}>Build a proposal page for each new lead{choices.automatic ? ', and plan the first email' : ''}</Checkbox> : null}
                 <Checkbox checked={semrush} onChange={(event) => setSemrush(event.target.checked)}>This file is an export of Semrush. Its search figures are removed after a month, and columns without a field are not kept.</Checkbox>
                 {preview ? (

@@ -4,6 +4,7 @@ namespace App\Services\Sales;
 
 use App\Enums\ActivityEvent;
 use App\Enums\ClientStatus;
+use App\Enums\EmailSource;
 use App\Enums\LeadStatus;
 use App\Enums\MessageChannel;
 use App\Enums\UserRole;
@@ -113,16 +114,17 @@ class LeadService
     {
         $this->allow($user, $workspace, 'sales.leads.view');
 
-        return Lead::query()->whereBelongsTo($workspace)->with(['salesType:id,name', 'owner:id,name', 'proposal', 'client:id,name,slug', 'messages' => fn ($q) => $q->with(['creator:id,name', 'files', 'inboxFiles'])->oldest('id'), 'sends' => fn ($q) => $q->orderBy('step')])->findOrFail($id);
+        return Lead::query()->whereBelongsTo($workspace)->with(['salesType:id,name', 'owner:id,name', 'emailSourceUser:id,name', 'proposal', 'client:id,name,slug', 'messages' => fn ($q) => $q->with(['creator:id,name', 'files', 'inboxFiles'])->oldest('id'), 'sends' => fn ($q) => $q->orderBy('step')])->findOrFail($id);
     }
 
     public function create(Workspace $workspace, User $user, array $data): Lead
     {
         $this->allow($user, $workspace, 'sales.leads.create');
         $data = $this->prepare($workspace, $data);
+        $source = blank($data['email'] ?? null) ? [] : ['email_source' => self::source($data), 'email_source_note' => $data['email_source_note'] ?? null, 'email_source_at' => now(), 'email_source_by' => $user->id];
         $lead = Lead::query()->createOrFirst(
             ['workspace_id' => $workspace->id, 'identity' => self::identity($data['company'], $data['website'] ?? null)],
-            [...Arr::only($data, self::FIELDS), 'owner_id' => $data['owner_id'] ?? $this->defaultOwner($user, $workspace), 'status' => LeadStatus::Queued, 'created_by' => $user->id],
+            [...Arr::only($data, self::FIELDS), ...$source, 'owner_id' => $data['owner_id'] ?? $this->defaultOwner($user, $workspace), 'status' => LeadStatus::Queued, 'created_by' => $user->id],
         );
         if (! $lead->wasRecentlyCreated) {
             throw ValidationException::withMessages(['website' => "This lead already exists: {$lead->company}."]);
@@ -153,6 +155,11 @@ class LeadService
         // Another address starts clean. The old one stays blocked when it was final.
         if ($lead->isDirty('email') && mb_strtolower((string) $lead->email) !== mb_strtolower((string) $lead->getOriginal('email'))) {
             $lead->fill(['email_problem' => null, 'email_problem_at' => null]);
+            $changed = filled($lead->email);
+        }
+        // A new address always says where it came from. The same address can be confirmed or corrected.
+        if (filled($lead->email) && (($changed ?? false) || ($data['confirm_email'] ?? false) || filled($data['email_source'] ?? null))) {
+            $lead->sourceOfEmail(self::source($data), $data['email_source_note'] ?? null, $user->id);
         }
         $from = $lead->status;
         if (isset($data['status'])) {
@@ -170,7 +177,7 @@ class LeadService
         }
         $changes = $lead->getDirty();
         $lead->save();
-        $this->activity->log(ActivityEvent::LeadUpdated, $lead->workspace, $user, $lead, ['name' => $lead->company, 'fields' => array_keys($changes), 'status' => $lead->status->value, ...$from !== $lead->status ? ['from' => $from->value, 'to' => $lead->status->value] : []]);
+        $this->activity->log(ActivityEvent::LeadUpdated, $lead->workspace, $user, $lead, ['name' => $lead->company, 'fields' => array_keys($changes), 'status' => $lead->status->value, ...array_key_exists('email_source_at', $changes) ? ['email_source' => $lead->email_source?->value] : [], ...$from !== $lead->status ? ['from' => $from->value, 'to' => $lead->status->value] : []]);
 
         return $lead;
     }
@@ -213,11 +220,13 @@ class LeadService
         if ($lead->client_id) {
             throw ValidationException::withMessages(['body' => 'This lead is now a client. Emails to clients go through the outbox.']);
         }
+        // Their own message may be answered. A first email or a follow-up needs an address we can account for.
+        $cold = ! $lead->messages()->where('direction', 'in')->exists();
         if (! $sentElsewhere) {
             if (! $lead->email || ! filter_var($lead->email, FILTER_VALIDATE_EMAIL)) {
                 throw ValidationException::withMessages(['body' => 'This lead has no email address. Reply elsewhere and mark it as sent.']);
             }
-            if ($problem = CommercialEmail::problem($lead->workspace_id, $lead->email) ?? OutreachService::unreadable($lead, $body)) {
+            if ($problem = CommercialEmail::problem($lead->workspace_id, $lead->email) ?? ($cold ? OutreachService::unconfirmed($lead) : null) ?? OutreachService::unreadable($lead, $body)) {
                 throw ValidationException::withMessages(['body' => $problem]);
             }
             // A lead can share an address with a client. Clients are never emailed around the outbox.
@@ -227,8 +236,7 @@ class LeadService
         }
 
         // Recorded first and sent last: a failed upload sends nothing, and a failed send records nothing.
-        return $this->files->saveWith($files, function () use ($lead, $user, $body, $sentElsewhere) {
-            $cold = ! $lead->messages()->where('direction', 'in')->exists();
+        return $this->files->saveWith($files, function () use ($lead, $user, $body, $sentElsewhere, $cold) {
             $simulated = ! $sentElsewhere && ! OutboundMail::isLive();
             if ($cold && ! $sentElsewhere) {
                 $this->outreach()->ensureRoomToday($lead->workspace);
@@ -259,6 +267,26 @@ class LeadService
         }
 
         return $delivery;
+    }
+
+    /** What a person said about the origin of an address. */
+    private static function source(array $data): EmailSource
+    {
+        $source = EmailSource::tryFrom((string) ($data['email_source'] ?? ''));
+        if (! $source || ! in_array($source, EmailSource::choices(), true)) {
+            throw ValidationException::withMessages(['email_source' => 'Choose where this email address came from.']);
+        }
+        if ($source === EmailSource::Other && blank($data['email_source_note'] ?? null)) {
+            throw ValidationException::withMessages(['email_source_note' => 'Describe the source.']);
+        }
+
+        return $source;
+    }
+
+    /** For a whole file: one source for every address in it. @return array{EmailSource, ?string} */
+    public static function sourceOfFile(array $data, string $file): array
+    {
+        return [self::source($data), mb_substr(filled($data['email_source_note'] ?? null) ? trim($data['email_source_note']) : "File $file", 0, 200)];
     }
 
     /** Creates the client once, however often it is called. */
@@ -398,6 +426,7 @@ class LeadService
                 'form' => $q->whereNull('email')->whereNotNull('contact_form_url'),
                 'none' => $q->whereNull('email')->whereNull('contact_form_url'),
                 'problem' => $q->whereNotNull('email_problem'),
+                'unconfirmed' => $q->where('email_source', EmailSource::Unknown),
                 default => $q,
             });
     }

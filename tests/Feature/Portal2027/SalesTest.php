@@ -27,7 +27,7 @@ class SalesTest extends TestCase
 
     public function test_leads_are_created_once_and_converted_once_without_commercial_terms(): void
     {
-        $id = $this->as('sales')->postJson($this->url('sales/leads'), ['company' => 'Harbour Plumbing', 'website' => 'www.harbour.example', 'email' => 'hello@harbour.example', 'contact_name' => 'Jo'])->assertCreated()->json('data.id');
+        $id = $this->as('sales')->postJson($this->url('sales/leads'), ['company' => 'Harbour Plumbing', 'website' => 'www.harbour.example', 'email' => 'hello@harbour.example', 'email_source' => 'referral', 'contact_name' => 'Jo'])->assertCreated()->json('data.id');
         $this->postJson($this->url('sales/leads'), ['company' => 'Harbour', 'website' => 'https://harbour.example/contact'])->assertUnprocessable();
         $this->postJson($this->url("sales/leads/$id/convert"))->assertUnprocessable();
         $this->patchJson($this->url("sales/leads/$id"), ['status' => 'won'])->assertOk();
@@ -63,7 +63,7 @@ class SalesTest extends TestCase
             ->assertJsonPath('data.new', 1)->assertJsonPath('data.duplicates', 2)->assertJsonPath('data.invalid_total', 2)->assertJsonPath('data.sample.0.organic_traffic', 1200);
         $this->assertSame(1, Lead::query()->count());
         $type = $this->getJson($this->url('sales/options'))->json('data.types.0.value');
-        $import = fn () => $this->post($this->url('sales/import'), ['file' => $file(), 'sales_type_id' => $type], ['Accept' => 'application/json'])->assertOk()->json('data.created');
+        $import = fn () => $this->post($this->url('sales/import'), ['file' => $file(), 'sales_type_id' => $type, 'email_source' => 'list'], ['Accept' => 'application/json'])->assertOk()->json('data.created');
         $this->assertSame([1, 0], [$import(), $import()]);
         $this->assertSame(['Rating' => '4'], Lead::query()->where('company', 'New Co')->sole()->extra);
         $this->post($this->url('sales/import'), ['file' => UploadedFile::fake()->create('x.exe', 5), 'preview' => '1'], ['Accept' => 'application/json'])->assertUnprocessable();
@@ -150,7 +150,7 @@ class SalesTest extends TestCase
         $csv = "priority_score,Company Name,Location,Number of Employees,Services Provided,Website,Phone Number,Hourly Rate\n80,Harbour Studio,\"Hawthorn, Australia\",10 - 49,20% Web Design,http://www.harbour-studio.example/,03 5550 1234,$300+ / hr\n75,Hill Co,\"Level 2, Hill Street\",2 - 9,SEO,https://hill.example,,\n";
         $this->as('sales');
         $type = $this->getJson($this->url('sales/options'))->json('data.types.0.value');
-        $this->post($this->url('sales/import'), ['file' => UploadedFile::fake()->createWithContent('agencies.csv', $csv), 'sales_type_id' => $type], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.created', 2);
+        $this->post($this->url('sales/import'), ['file' => UploadedFile::fake()->createWithContent('agencies.csv', $csv), 'sales_type_id' => $type, 'email_source' => 'list'], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.created', 2);
         $lead = Lead::query()->where('company', 'Harbour Studio')->sole();
         $this->assertSame(['Hawthorn', 'Australia', '03 5550 1234'], [$lead->city, $lead->country, $lead->phone]);
         // The score and the main service have their own columns; every other column stays with the lead.

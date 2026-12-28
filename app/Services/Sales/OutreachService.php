@@ -3,6 +3,7 @@
 namespace App\Services\Sales;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EmailSource;
 use App\Enums\LeadStatus;
 use App\Models\Lead;
 use App\Models\OutreachSend;
@@ -389,7 +390,8 @@ class OutreachService
 
         $lead = $send->lead;
         if ($problem = $this->problem($lead) ?? self::unreadable($lead, "$send->subject\n$send->body")) {
-            $send->update(['status' => 'cancelled', 'failure' => $problem]);
+            // Once a person confirms the address it can still leave, so it waits for them instead of being lost.
+            $send->update($problem === self::unconfirmed($lead) ? ['status' => 'draft', 'failure' => $problem, 'scheduled_at' => null, 'send_date' => null] : ['status' => 'cancelled', 'failure' => $problem]);
 
             return $send;
         }
@@ -486,7 +488,13 @@ class OutreachService
             LeadService::isClientAddress($lead->workspace_id, $lead->email) => 'This address belongs to a client. Emails to clients go through the outbox.',
             $lead->client_id !== null => 'This lead is already a client.',
             in_array($lead->status, [LeadStatus::Replied, LeadStatus::Meeting, LeadStatus::Won, LeadStatus::Lost], true) => "This lead is \"{$lead->status->label()}\", so automatic emails have stopped.",
-            default => CommercialEmail::problem($lead->workspace_id, $lead->email),
+            default => CommercialEmail::problem($lead->workspace_id, $lead->email) ?? self::unconfirmed($lead),
         };
+    }
+
+    /** Nobody knows where the address came from, so nothing is sent until a person confirms it. */
+    public static function unconfirmed(Lead $lead): ?string
+    {
+        return ($lead->email_source ?? EmailSource::Unknown) === EmailSource::Unknown ? 'Nobody recorded where this address came from. Confirm it first.' : null;
     }
 }

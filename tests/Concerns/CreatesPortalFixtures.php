@@ -71,6 +71,7 @@ trait CreatesPortalFixtures
     protected function lead(array $attributes = []): Lead
     {
         $data = ['company' => 'Harbour Plumbing', 'website' => 'https://harbour.example', 'email' => 'hello@harbour.example', ...$attributes];
+        $data += $data['email'] ? ['email_source' => 'referral', 'email_source_at' => now()] : [];
 
         return Lead::query()->create(['workspace_id' => $this->space->id, 'identity' => LeadService::identity($data['company'], $data['website']), 'status' => 'queued', ...$data])->refresh();
     }

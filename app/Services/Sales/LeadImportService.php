@@ -58,13 +58,15 @@ class LeadImportService
         ];
     }
 
-    public function import(Workspace $workspace, User $user, UploadedFile $file, int $salesTypeId, ?array $mapping = null, bool $prepare = false, ?string $remember = null, bool $semrush = false): array
+    public function import(Workspace $workspace, User $user, UploadedFile $file, int $salesTypeId, ?array $mapping = null, bool $prepare = false, ?string $remember = null, bool $semrush = false, array $source = []): array
     {
         abort_unless($user->hasPermission('sales.leads.import', $workspace), 403);
         $type = SalesType::query()->whereBelongsTo($workspace)->find($salesTypeId) ?? throw ValidationException::withMessages(['sales_type_id' => 'Choose a sales type.']);
         $rows = SpreadsheetReader::rows($file->getRealPath(), $file->getClientOriginalExtension());
         $headers = array_shift($rows) ?? [];
         $mapping = $this->mapping($headers, $mapping);
+        // Asked once for the whole file, and only when it has addresses.
+        [$origin, $note] = $mapping['email'] === null ? [null, null] : LeadService::sourceOfFile($source, $file->getClientOriginalName());
 
         if (filled($remember)) {
             LeadImportProfile::query()->updateOrCreate(['workspace_id' => $workspace->id, 'name' => trim($remember)], [
@@ -74,7 +76,7 @@ class LeadImportService
 
         $prepare = $prepare && $user->hasPermission('sales.proposals.create', $workspace);
 
-        return DB::transaction(function () use ($workspace, $user, $type, $rows, $headers, $mapping, $prepare, $semrush) {
+        return DB::transaction(function () use ($workspace, $user, $type, $rows, $headers, $mapping, $prepare, $semrush, $origin, $note) {
             $result = $this->evaluate($workspace, $rows, $headers, $mapping);
             $created = 0;
             $last = (int) Lead::query()->whereBelongsTo($workspace)->max('id');
@@ -82,10 +84,11 @@ class LeadImportService
                 $created += Lead::query()->insertOrIgnore(array_map(fn ($lead) => [
                     // An export of Semrush: its figures are removed in time, and columns without a field are not kept at all.
                     ...$lead, 'extra' => $lead['extra'] && ! $semrush ? json_encode($lead['extra']) : null, 'semrush_at' => $semrush ? now() : null, 'semrush_fields' => $semrush ? json_encode(Lead::SEARCH_FIGURES) : null, 'workspace_id' => $workspace->id, 'sales_type_id' => $type->id,
+                    ...$lead['email'] ? ['email_source' => $origin->value, 'email_source_note' => $note, 'email_source_at' => now(), 'email_source_by' => $user->id] : ['email_source' => null, 'email_source_note' => null, 'email_source_at' => null, 'email_source_by' => null],
                     'owner_id' => $user->isSuperAdmin() ? null : $user->id, 'created_by' => $user->id, 'status' => LeadStatus::Queued->value, 'created_at' => now(), 'updated_at' => now(),
                 ], $chunk));
             }
-            $this->activity->log(ActivityEvent::LeadsImported, $workspace, $user, null, ['created' => $created, 'duplicates' => $result['duplicates'], 'invalid' => count($result['invalid']), 'sales_type' => $type->name]);
+            $this->activity->log(ActivityEvent::LeadsImported, $workspace, $user, null, ['created' => $created, 'duplicates' => $result['duplicates'], 'invalid' => count($result['invalid']), 'sales_type' => $type->name, ...$origin ? ['email_source' => $origin->value] : []]);
 
             if ($prepare && $created) {
                 Lead::query()->whereBelongsTo($workspace)->where('id', '>', $last)->where('created_by', $user->id)->whereIn('identity', array_column($result['new'], 'identity'))->orderBy('id')->pluck('id')

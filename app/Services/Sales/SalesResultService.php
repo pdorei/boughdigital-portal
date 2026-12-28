@@ -50,12 +50,13 @@ class SalesResultService
     public function leadsFile(Workspace $workspace, User $user, array $filters): ExcelFile
     {
         $this->allowExport($workspace, $user);
-        $rows = [['Company', 'Website', 'Sales type', 'Status', 'Priority score', 'Tier', 'Category', 'City', 'Country', 'Contact', 'Email', 'Email problem', 'Phone', 'Emails sent', 'Proposal views', 'Last contact', 'Meeting', 'Won', 'Monthly value']];
+        $rows = [['Company', 'Website', 'Sales type', 'Status', 'Priority score', 'Tier', 'Category', 'City', 'Country', 'Contact', 'Email', 'Email problem', 'Phone', 'Emails sent', 'Proposal views', 'Last contact', 'Meeting', 'Won', 'Monthly value', 'Address source', 'Source note', 'Address added']];
         $query = $this->leads->query($workspace, $user, $filters)->with(['salesType:id,name', 'proposal:id,lead_id,views'])->withCount(['sends as sent_count' => fn ($q) => $q->reallySent()]);
         foreach ($query->limit(20000)->get() as $lead) {
             $rows[] = [
                 $lead->company, $lead->website, $lead->salesType?->name, $lead->status->label(), $lead->priority_score, LeadService::tier($lead->priority_score), $lead->industry, $lead->city, $lead->country, $lead->contact_name, $lead->email, $lead->email_problem,
                 $lead->phone, $lead->sent_count, (int) $lead->proposal?->views, $lead->last_contact_at?->toDateString(), $lead->meeting_at?->toDateString(), $lead->won_at?->toDateString(), $lead->monthly_value === null ? null : (float) $lead->monthly_value,
+                $lead->email_source?->label(), $lead->email_source_note, $lead->email_source_at?->toDateString(),
             ];
         }
 

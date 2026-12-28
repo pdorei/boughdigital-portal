@@ -185,7 +185,7 @@ class SalesCompletionTest extends TestCase
         $this->outside(['https://new.example' => '<body>Roofs</body>'], ['Prospect:' => self::WRITTEN, 'Title:' => ['strengths' => [], 'improvements' => []]]);
         $file = fn () => UploadedFile::fake()->createWithContent('l.csv', "Company,Website,Email,Contact form,Est value\nNew Co,new.example,info@new.example,new.example/contact,\"\$1,500\"\n");
         $type = $this->as('sales')->getJson($this->url('sales/options'))->json('data.types.0.value');
-        $this->post($this->url('sales/import'), ['file' => $file(), 'sales_type_id' => $type, 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.prepared', 1);
+        $this->post($this->url('sales/import'), ['file' => $file(), 'sales_type_id' => $type, 'email_source' => 'list', 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.prepared', 1);
         $lead = Lead::query()->sole();
         $this->assertSame(['https://new.example/contact', '1500.00', 'proposal_ready'], [$lead->contact_form_url, $lead->monthly_value, $lead->status->value]);
         $this->assertFalse($lead->proposal->is_public);
@@ -203,7 +203,7 @@ class SalesCompletionTest extends TestCase
         ]);
         $type = $this->as('sales')->getJson($this->url('sales/options'))->json('data.types.0.value');
         $csv = UploadedFile::fake()->createWithContent('l.csv', "Company,Website,Email\nMail Co,mail.example,hi@mail.example\nForm Co,form.example,\n");
-        $this->post($this->url('sales/import'), ['file' => $csv, 'sales_type_id' => $type, 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk();
+        $this->post($this->url('sales/import'), ['file' => $csv, 'sales_type_id' => $type, 'email_source' => 'list', 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk();
 
         $mail = Lead::query()->where('company', 'Mail Co')->sole();
         $send = OutreachSend::query()->sole();

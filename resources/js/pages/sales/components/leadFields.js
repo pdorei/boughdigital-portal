@@ -1,4 +1,4 @@
-import { AtSign, Building2, CircleDollarSign, Globe2, Link2, MapPin, Phone, Search, User } from 'lucide-react';
+import { AtSign, Building2, CircleDollarSign, FileText, Globe2, Link2, MapPin, Phone, Search, User } from 'lucide-react';
 
 export function leadFields(lead, choices) {
     return [
@@ -6,6 +6,8 @@ export function leadFields(lead, choices) {
         { name: 'website', label: 'Website', icon: Globe2, value: lead.website, half: true },
         { name: 'contact_name', label: 'Contact', icon: User, value: lead.contact_name, half: true },
         { name: 'email', label: 'Email', type: 'email', icon: AtSign, value: lead.email, half: true },
+        { name: 'email_source', label: 'Where did this address come from?', type: 'select', value: '', half: true, options: [{ value: '', label: lead.email ? `Not changed (${lead.email_source_label || 'Unknown'})` : 'Choose when you enter an address' }, ...choices.email_sources] },
+        { name: 'email_source_note', label: 'Details of the source', icon: FileText, value: '', maxLength: 200, half: true, placeholder: 'For example: name of the list' },
         { name: 'phone', label: 'Phone', icon: Phone, value: lead.phone, half: true },
         { name: 'contact_form_url', label: 'Contact form', icon: Link2, value: lead.contact_form_url, half: true },
         { name: 'industry', label: 'Industry', icon: Building2, value: lead.industry, half: true },

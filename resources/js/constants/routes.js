@@ -41,69 +41,76 @@ import {
 // routes are authorized server-side. `personal` pages show the signed-in
 // member's own records, so platform accounts, which have none, do not list them.
 // `tab` opens one section of a page; `first` marks the section shown without one.
+// `home` is the menu section of the page. The menu follows the order of this
+// list, so keep the pages of one section together.
 const PAGES = {
     dashboard: { slug: 'dashboard', label: 'Overview', icon: LayoutDashboard },
-    salesOverview: { slug: 'sales', tab: 'overview', first: true, ability: 'sales.leads.view', label: 'Sales overview', icon: BarChart3 },
-    leads: { slug: 'sales', tab: 'leads', ability: 'sales.leads.view', label: 'Lead database', icon: Handshake },
-    queue: { slug: 'sales', tab: 'proposals', ability: 'sales.proposals.view', label: 'Proposal queue', icon: Send },
-    finder: { slug: 'sales', tab: 'lead-finder', ability: 'sales.finder.view', label: 'Find new leads', icon: Radar },
-    inbox: { slug: 'inbox', ability: ['inbox.messages.view', 'inbox.outbox.view'], label: 'Inbox', icon: Inbox, badge: 'inbox' },
-    actionPlans: { slug: 'action-plans', ability: 'delivery.action_plans.view', label: 'Action plans', icon: CalendarCheck },
-    clients: { slug: 'clients', ability: 'workspace.clients.view', label: 'Clients', icon: BriefcaseBusiness, active: ['clients', 'client-detail', 'client-create', 'client-edit'] },
-    calendar: { slug: 'calendar', ability: 'delivery.calendar.update', label: 'Editorial calendar', icon: CalendarDays },
-    editor: { slug: 'pieces', ability: 'delivery.articles.view', label: 'Article editor', icon: FileText, active: ['pieces', 'editor'] },
-    documents: { slug: 'documents', ability: 'operations.documents.view', label: 'Documents', icon: ClipboardList },
-    contentTypes: { slug: 'content-types', ability: 'delivery.workflow.manage', label: 'Content types', icon: Shapes },
-    performance: { slug: 'performance', ability: 'reporting.performance.view', label: 'Performance', icon: BarChart3 },
-    accounting: { slug: 'accounting', ability: ['money.invoices.view', 'money.writer_invoices.view'], label: 'Accounting', icon: ReceiptText },
-    reviews: { slug: 'reviews', ability: 'reporting.surveys.view', label: 'Reviews and surveys', icon: Star },
-    writers: { slug: 'writers', ability: 'people.writers.view', label: 'Writers', icon: UserRound },
-    training: { slug: 'training', ability: ['people.training.view', 'people.policies.view'], label: 'Training', icon: GraduationCap },
-    links: { slug: 'links', ability: 'operations.competitors.view', label: 'Link prospects', icon: Link2 },
-    updates: { slug: 'updates', ability: 'people.updates.view', label: 'Updates', icon: Newspaper },
-    settings: { slug: 'settings', ability: 'workspace.settings.view', label: 'Settings', icon: Settings },
-    myWork: { slug: 'my-work', tab: 'assignments', first: true, ability: 'people.profile.view', personal: true, label: 'My work', icon: PenLine, badge: 'my-work' },
-    myFeedback: { slug: 'my-work', tab: 'feedback', ability: 'people.profile.view', personal: true, label: 'My feedback', icon: MessageSquare },
-    onboarding: { slug: 'my-work', tab: 'onboarding', ability: 'people.profile.view', personal: true, label: 'Onboarding', icon: ClipboardCheck },
-    myPay: { slug: 'my-pay', ability: 'money.own_pay.view', personal: true, label: 'My pay', icon: ReceiptText },
-    uploads: { slug: 'uploads', ability: 'delivery.uploads.view', label: 'Upload queue', icon: Upload, badge: 'uploads' },
-    tasks: { slug: 'tasks', ability: 'operations.tasks.view', label: 'Tasks', icon: CheckCircle2 },
-    team: { slug: 'team', label: 'Team', icon: Users, ability: 'team.manage', active: ['team', 'team-create', 'team-show', 'team-edit'] },
-    activity: { slug: 'activity', label: 'Activity', icon: Activity, ability: 'activity.view' },
+    myWork: { home: 'My work', slug: 'my-work', tab: 'assignments', first: true, ability: 'people.profile.view', personal: true, label: 'My work', icon: PenLine, badge: 'my-work' },
+    myFeedback: { home: 'My work', slug: 'my-work', tab: 'feedback', ability: 'people.profile.view', personal: true, label: 'My feedback', icon: MessageSquare },
+    myPay: { home: 'My work', slug: 'my-pay', ability: 'money.own_pay.view', personal: true, label: 'My pay', icon: ReceiptText },
+    salesOverview: { home: 'Sales', slug: 'sales', tab: 'overview', first: true, ability: 'sales.leads.view', label: 'Sales overview', icon: BarChart3 },
+    leads: { home: 'Sales', slug: 'sales', tab: 'leads', ability: 'sales.leads.view', label: 'Lead database', icon: Handshake },
+    queue: { home: 'Sales', slug: 'sales', tab: 'proposals', ability: 'sales.proposals.view', label: 'Proposal queue', icon: Send },
+    finder: { home: 'Sales', slug: 'sales', tab: 'lead-finder', ability: 'sales.finder.view', label: 'Find new leads', icon: Radar },
+    inbox: { home: 'Operations', slug: 'inbox', ability: ['inbox.messages.view', 'inbox.outbox.view'], label: 'Inbox', icon: Inbox, badge: 'inbox' },
+    actionPlans: { home: 'Operations', slug: 'action-plans', ability: 'delivery.action_plans.view', label: 'Action plans', icon: CalendarCheck },
+    tasks: { home: 'Operations', slug: 'tasks', ability: 'operations.tasks.view', label: 'Tasks', icon: CheckCircle2 },
+    clients: { home: 'Delivery', slug: 'clients', ability: 'workspace.clients.view', label: 'Clients', icon: BriefcaseBusiness, active: ['clients', 'client-detail', 'client-create', 'client-edit'] },
+    calendar: { home: 'Delivery', slug: 'calendar', ability: 'delivery.calendar.update', label: 'Editorial calendar', icon: CalendarDays },
+    editor: { home: 'Delivery', slug: 'pieces', ability: 'delivery.articles.view', label: 'Article editor', icon: FileText, active: ['pieces', 'editor'] },
+    documents: { home: 'Delivery', slug: 'documents', ability: 'operations.documents.view', label: 'Documents', icon: ClipboardList },
+    contentTypes: { home: 'Delivery', slug: 'content-types', ability: 'delivery.workflow.manage', label: 'Content types', icon: Shapes },
+    links: { home: 'Delivery', slug: 'links', ability: 'operations.competitors.view', label: 'Link prospects', icon: Link2 },
+    uploads: { home: 'Delivery', slug: 'uploads', ability: 'delivery.uploads.view', label: 'Upload queue', icon: Upload, badge: 'uploads' },
+    performance: { home: 'Performance', slug: 'performance', ability: 'reporting.performance.view', label: 'Performance', icon: BarChart3 },
+    accounting: { home: 'Performance', slug: 'accounting', ability: ['money.invoices.view', 'money.writer_invoices.view'], label: 'Accounting', icon: ReceiptText },
+    reviews: { home: 'Performance', slug: 'reviews', ability: 'reporting.surveys.view', label: 'Reviews and surveys', icon: Star },
+    writers: { home: 'Team', slug: 'writers', ability: 'people.writers.view', label: 'Writers', icon: UserRound },
+    team: { home: 'Team', slug: 'team', label: 'Team', icon: Users, ability: 'team.manage', active: ['team', 'team-create', 'team-show', 'team-edit'] },
+    onboarding: { home: 'Team', slug: 'my-work', tab: 'onboarding', ability: 'people.profile.view', personal: true, label: 'Onboarding', icon: ClipboardCheck },
+    training: { home: 'Team', slug: 'training', ability: ['people.training.view', 'people.policies.view'], label: 'Training', icon: GraduationCap },
+    updates: { home: 'Team', slug: 'updates', ability: 'people.updates.view', label: 'Updates', icon: Newspaper },
+    settings: { home: 'Settings', slug: 'settings', ability: 'workspace.settings.view', label: 'Settings', icon: Settings },
+    activity: { home: 'Settings', slug: 'activity', label: 'Activity', icon: Activity, ability: 'activity.view' },
 };
 
-// The menu of each role, in the order of its work. A word in capitals starts a group.
-const MENUS = {
-    admin: ['dashboard', 'SALES', 'salesOverview', 'leads', 'queue', 'finder', 'OPERATIONS', 'inbox', 'actionPlans', 'DELIVERY', 'clients', 'calendar', 'editor', 'documents', 'contentTypes', 'PERFORMANCE', 'performance', 'accounting', 'reviews', 'TEAM', 'writers', 'training', 'updates', 'settings'],
-    sales: ['salesOverview', 'leads', 'queue', 'finder', 'inbox', 'updates'],
-    team_leader: ['dashboard', 'inbox', 'actionPlans', 'clients', 'calendar', 'editor', 'documents', 'contentTypes', 'performance', 'reviews', 'writers', 'training', 'updates'],
-    writer: ['myWork', 'editor', 'myFeedback', 'onboarding', 'training', 'updates', 'myPay'],
-    va: ['uploads', 'training', 'updates'],
+// Pages a role finds in another section or order than their home. The other pages of that section follow them.
+const ROLE_SECTIONS = {
+    writer: { 'My work': ['myWork', 'editor', 'myFeedback', 'myPay'] },
+    va: { Delivery: ['uploads', 'tasks', 'documents'] },
 };
 
-// The home page of these roles is an item of their own menu.
-const HOME = { sales: 'dashboard', writer: 'dashboard', va: 'dashboard' };
+// These roles land on an item of their own menu, so the overview is not listed.
+const WITHOUT_OVERVIEW = ['sales', 'writer', 'va'];
 
-/** The menu of a role, then everything else its permissions open under "More". */
+/** The workspace menu of a role: every page once, under its section. The sidebar hides what the user cannot open, and empty sections. */
 export function workspaceNav(role) {
-    const menu = MENUS[role] || MENUS.admin;
-    const rest = Object.keys(PAGES).filter((key) => !menu.includes(key) && key !== HOME[role]);
-    const item = (key) => (key === 'dashboard' && role === 'team_leader' ? { ...PAGES[key], label: 'My team' } : PAGES[key]);
+    const own = ROLE_SECTIONS[role] || {};
+    const placed = Object.values(own).flat();
+    const keys = Object.keys(PAGES).filter((key) => key !== 'dashboard');
+    const sections = [...new Set(keys.map((key) => PAGES[key].home))];
+    const overview = role === 'team_leader' ? { ...PAGES.dashboard, label: 'My team' } : PAGES.dashboard;
 
     return [
-        ...menu.map((key) => (PAGES[key] ? item(key) : { type: 'section', label: key.charAt(0) + key.slice(1).toLowerCase() })),
-        { type: 'section', label: 'More' },
-        ...rest.map(item),
+        ...(WITHOUT_OVERVIEW.includes(role) ? [] : [overview]),
+        ...sections.flatMap((section) => [
+            { type: 'section', label: section },
+            ...(own[section] || []).map((key) => PAGES[key]),
+            ...keys.filter((key) => PAGES[key].home === section && !placed.includes(key)).map((key) => PAGES[key]),
+        ]),
     ];
 }
 
 /** The client portal. Staff pages are never listed here. */
 export const PORTAL_NAV_ITEMS = [
     { slug: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, active: ['client-home'] },
+    { type: 'section', label: 'Content' },
     { slug: 'content-plan', ability: 'portal.content.view', label: 'Content plan', icon: FileText },
     { slug: 'action-plan', ability: 'portal.action_plan.view', label: 'Action plan', icon: CalendarCheck },
+    { type: 'section', label: 'Support' },
     { slug: 'requests', ability: 'portal.requests.view', label: 'Requests', icon: MessageSquare },
     { slug: 'ask', ability: 'portal.ask.view', label: 'Ask Bough', icon: CircleHelp },
+    { type: 'section', label: 'Results' },
     { slug: 'client-reports', ability: 'portal.reports.view', label: 'Reports', icon: BarChart3 },
     { slug: 'survey', ability: 'portal.surveys.view', label: 'Survey', icon: Star },
 ];

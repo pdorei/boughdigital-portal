@@ -37,7 +37,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | `/{workspace}/dashboard`: agency overview |
-| **Menu** | Overview; Lead database, Proposal queue, Find new leads; Inbox, Action plans; Clients, Editorial calendar, Article editor, Documents, Content types; Dashboards, Accounting, Reviews and surveys; Writers, Training, Updates, Settings. Link prospects, Tasks, Team and Activity are under More. |
+| **Menu** | Overview. **Sales:** Sales overview, Lead database, Proposal queue, Find new leads. **Operations:** Inbox, Action plans, Tasks. **Delivery:** Clients, Editorial calendar, Article editor, Documents, Content types, Link prospects, Upload queue. **Performance:** Performance, Accounting, Reviews and surveys. **Team:** Writers, Team, Training, Updates. **Settings:** Settings, Activity. |
 | **May do** | All workspace, delivery, sales, money, people and reporting actions |
 | **Reaches** | Every client of the workspace, without separate access |
 | **Never reaches** | Other workspaces, `/admin`, Upwork, any approval for a client, and payment approval unless a Super Admin grants it to the role |
@@ -51,7 +51,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | Sales overview |
-| **Menu** | Sales overview, Lead database, Proposal queue, Find new leads, Inbox, Updates |
+| **Menu** | **Sales:** Sales overview, Lead database, Proposal queue, Find new leads. **Operations:** Inbox. **Team:** Training, Updates. |
 | **May do** | Leads, proposals, lead finder, send schedule, own messages |
 | **Reaches** | Leads of the workspace, own messages |
 | **Never reaches** | Client records, delivery, prices, writer pay, accounting, Upwork, MCP |
@@ -65,7 +65,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | `/{workspace}/dashboard`: My team, with the work that waits |
-| **Menu** | My team, Inbox, Action plans, Clients, Editorial calendar, Article editor, Documents, Content types, Dashboards, Reviews and surveys, Writers, Training, Updates. Link prospects are under More |
+| **Menu** | My team. **Operations:** Inbox, Action plans, Tasks. **Delivery:** Clients, Editorial calendar, Article editor, Documents, Content types, Link prospects, Upload queue. **Performance:** Performance, Reviews and surveys. **Team:** Writers, Training, Updates. **Settings:** Settings. (Team and Activity appear only with their permission, which only Admins have.) |
 | **May do** | Runs delivery and scores pieces. **The only role that can release something to a client**, and only for clients they lead. |
 | **Reaches** | Clients they have access to |
 | **Never reaches** | Prices, margin, Xero, other leaders' clients, the sales pipeline unless switched on, accounting |
@@ -79,7 +79,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | My work |
-| **Menu** | My work, Article editor, My feedback, Onboarding, Training, Updates, My pay |
+| **Menu** | **My work:** My work, Article editor, My feedback, My pay. **Operations:** Tasks. **Delivery:** Clients, Documents, Link prospects. **Team:** Onboarding, Training, Updates. **Settings:** Settings. |
 | **May do** | Writes and submits own pieces, comments, own scores and pay |
 | **Reaches** | Own pieces of clients they have access to |
 | **Never reaches** | Prices, client contacts and WhatsApp number, staff lists, other writers' pay, scoring, approval, publishing |
@@ -93,7 +93,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | Upload queue |
-| **Menu** | Upload queue, Training, Updates. Clients, tasks and documents are under More. |
+| **Menu** | **Delivery:** Upload queue, Tasks, Documents, Clients, Article editor, Link prospects. **Team:** Training, Updates. **Settings:** Settings. |
 | **May do** | Upload queue, recording the live address, tasks, documents |
 | **Reaches** | Work of clients they have access to |
 | **Never reaches** | Prices, inbox, accounting, writers, reporting, scoring, approval |
@@ -107,7 +107,7 @@ Permissions are read from the development database: 251 rows. The 250 rows from 
 | | |
 |---|---|
 | **Lands on** | `/{workspace}/dashboard`: client portal home |
-| **Menu** | Dashboard, Content plan, Action plan, Requests, Ask Bough, Reports, Survey |
+| **Menu** | Dashboard. **Content:** Content plan, Action plan. **Support:** Requests, Ask Bough. **Results:** Reports, Survey. |
 | **May do** | Reads own pages, approves or asks for changes, sends requests, answers surveys, follows keywords, fills in the questionnaire, and uploads files where the agency switched that on |
 | **Reaches** | Clients they were given |
 | **Never reaches** | Scores, costs, margins, internal notes, answers that staff wrote in the questionnaire, drafts, anything not released, all staff pages, MCP |

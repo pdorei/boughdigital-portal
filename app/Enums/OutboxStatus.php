@@ -13,6 +13,9 @@ enum OutboxStatus: string
     case Held = 'held';
     case Sent = 'sent';
     case Simulated = 'simulated';
+    case Cancelled = 'cancelled';
+    /** Only shown, never stored: a reminder that waits for its first approval. */
+    case OwnerReview = 'owner_review';
 
     public function label(): string
     {
@@ -22,6 +25,8 @@ enum OutboxStatus: string
             self::Held => 'Held',
             self::Sent => 'Sent',
             self::Simulated => 'Simulated, not sent',
+            self::Cancelled => 'Cancelled',
+            self::OwnerReview => 'Waiting for the Super Admin',
         };
     }
 }

@@ -91,7 +91,8 @@ class MoneyTest extends TestCase
             $counts[$day] = $service->draftReminders($this->space);
         }
         $this->assertSame(['2026-03-15' => 0, '2026-03-16' => 1, '2026-03-17' => 0, '2026-03-23' => 1, '2026-03-30' => 1, '2026-05-01' => 0], $counts);
-        $this->assertSame(3, OutboxMessage::query()->where('status', 'waiting')->count());
+        // A later step replaces one that never left, so the client does not get two at once.
+        $this->assertSame([[7, 'cancelled'], [14, 'cancelled'], [21, 'waiting']], OutboxMessage::query()->orderBy('id')->get()->map(fn ($row) => [$row->reminder_step, $row->status->value])->all());
     }
 
     public function test_writer_pay_is_capped_and_a_difference_is_never_approved_silently(): void

@@ -47,7 +47,7 @@ export default function WaitingEmails({ base, onCount = null, stamp = null, hidd
                                     <span className="cell-sub">{email.client.name}, to {email.to}. Written {formatDateTime(email.created_at)}{email.attachments.length ? `. ${email.attachments.length} ${email.attachments.length === 1 ? 'file' : 'files'}` : ''}</span>
                                 </span>
                                 <RowActions label={`Open actions for ${email.subject}`} actions={[
-                                    { label: email.can.approve ? 'Read and approve' : 'View', icon: Eye, onClick: () => setModal({ type: 'view', email }) },
+                                    { label: email.can.approve || email.can.approve_first ? 'Read and approve' : 'View', icon: Eye, onClick: () => setModal({ type: 'view', email }) },
                                     email.can.edit ? { label: 'Edit', icon: Pencil, onClick: () => setModal({ type: 'edit', email }) } : null,
                                     email.can.hold ? { label: 'Hold', icon: Pause, onClick: () => setModal({ type: 'hold', email }) } : null,
                                 ]} />

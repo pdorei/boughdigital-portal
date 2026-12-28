@@ -259,6 +259,7 @@ class SimulatedClientMessagesTest extends TestCase
         $invoice = Invoice::query()->create(['workspace_id' => $this->space->id, 'client_id' => $this->account->id, 'number' => 'INV-1', 'status' => 'issued', 'currency' => 'AUD', 'subtotal' => 100, 'gst_amount' => 10, 'total' => 110, 'rate_to_aud' => 1, 'issue_date' => now()->subDays(40)->toDateString(), 'due_date' => now()->subDays(8)->toDateString()]);
         $this->assertSame(1, app(InvoiceService::class)->draftReminders($this->space));
         $reminder = OutboxMessage::query()->where('source', 'invoice_reminder')->sole();
+        $this->as('owner')->postJson($this->url("outbox/$reminder->id/approve-first"), ['content_hash' => app(OutboxService::class)->hash($reminder)])->assertOk();
         $this->approve($reminder)->assertOk()->assertJsonPath('data.status', 'simulated');
         $this->assertSame(0, app(InvoiceService::class)->draftReminders($this->space), 'one per step');
         $this->assertSame([OutboxStatus::Simulated, 'issued'], [$reminder->refresh()->status, $invoice->refresh()->status->value]);

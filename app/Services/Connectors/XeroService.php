@@ -12,10 +12,12 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WriterInvoice;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Messaging\OutboxService;
 use App\Services\Notifications\PortalNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -29,7 +31,7 @@ class XeroService
 {
     private const API = 'https://api.xero.com/api.xro/2.0/';
 
-    public function __construct(private ServiceConnections $connections, private ActivityLogger $activity, private PortalNotifier $notifier) {}
+    public function __construct(private ServiceConnections $connections, private ActivityLogger $activity, private PortalNotifier $notifier, private OutboxService $outbox) {}
 
     public function sendInvoice(Invoice $invoice, User $user): Invoice
     {
@@ -101,6 +103,8 @@ class XeroService
                 }
                 if ($status === 'PAID' && Invoice::query()->whereKey($row->id)->where('status', InvoiceStatus::Issued)->update(['status' => InvoiceStatus::Paid, 'paid_at' => $this->date($found[$row->xero_id]['FullyPaidOnDate'] ?? null)])) {
                     $this->activity->log(ActivityEvent::InvoicePaid, $workspace, null, $row, ['number' => $row->number], 'xero');
+                    // Reminders that did not leave yet are stopped at once. Sending checks the invoice again anyway.
+                    DB::transaction(fn () => $this->outbox->cancelReminders(Invoice::query()->lockForUpdate()->findOrFail($row->id)));
                     $paid++;
                 } elseif (in_array($status, ['VOIDED', 'DELETED'], true)) {
                     $this->notifier->send($workspace->id, $this->notifier->managers($workspace->id), 'invoice.xero', "Invoice $row->number was removed in Xero. It still counts in the portal until you void it.", 'accounting', "$row->id:$status");

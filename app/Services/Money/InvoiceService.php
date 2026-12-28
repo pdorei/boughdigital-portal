@@ -8,10 +8,12 @@ use App\Enums\BillingModel;
 use App\Enums\ClientStatus;
 use App\Enums\Currency;
 use App\Enums\InvoiceStatus;
+use App\Enums\OutboxStatus;
 use App\Models\Article;
 use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
+use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\ActivityLogger;
@@ -220,6 +222,7 @@ class InvoiceService
         return DB::transaction(function () use ($invoice, $user, $date) {
             $invoice = $this->lock($invoice, InvoiceStatus::Issued, 'Only an issued invoice can be marked as paid.');
             $invoice->update(['status' => InvoiceStatus::Paid, 'paid_at' => $date]);
+            $this->outbox->cancelReminders($invoice, $user);
             $this->activity->log(ActivityEvent::InvoicePaid, $invoice->workspace, $user, $invoice, ['number' => $invoice->number]);
 
             return $invoice;
@@ -236,6 +239,7 @@ class InvoiceService
                 throw ValidationException::withMessages(['status' => 'This invoice can no longer be voided.']);
             }
             $invoice->update(['status' => InvoiceStatus::Void]);
+            $this->outbox->cancelReminders($invoice, $user);
             $this->activity->log(ActivityEvent::InvoiceVoided, $invoice->workspace, $user, $invoice, ['number' => $invoice->number]);
 
             return $invoice;
@@ -245,42 +249,97 @@ class InvoiceService
     /** Drafts one reminder per invoice and step (7, 14 and 21 days overdue). A missed day is caught up with the latest step only. */
     public function draftReminders(Workspace $workspace): int
     {
-        $today = $this->today($workspace);
         $drafted = 0;
-        Invoice::query()->whereBelongsTo($workspace)->where('status', InvoiceStatus::Issued)->whereDate('due_date', '<=', $today->subDays(min(config('portal.invoice_reminder_days')))->toDateString())->with('client.workspace')->each(function (Invoice $invoice) use ($today, &$drafted) {
-            $days = (int) $invoice->due_date->toImmutable()->startOfDay()->diffInDays($today->toDateString());
-            $step = max(array_filter(config('portal.invoice_reminder_days'), fn ($day) => $day <= $days));
-            $drafted += $this->draftReminder($invoice, null, "invoice:$invoice->id:$step", $step) ? 1 : 0;
+        $this->tidyReminders($workspace);
+        Invoice::query()->whereBelongsTo($workspace)->where('status', InvoiceStatus::Issued)->whereDate('due_date', '<=', $this->today($workspace)->subDays(min(config('portal.invoice_reminder_days')))->toDateString())->with('client.workspace')->each(function (Invoice $invoice) use (&$drafted) {
+            $drafted += $this->draftReminder($invoice, null, $this->step($invoice)) ? 1 : 0;
         });
 
         return $drafted;
     }
 
+    /** By hand. It takes the place of the automatic one that is due, so the client never gets both. */
     public function remind(Invoice $invoice, User $user): bool
     {
         $this->allow($user, $invoice->workspace, 'money.invoices.remind');
         if ($invoice->status !== InvoiceStatus::Issued) {
             throw ValidationException::withMessages(['status' => 'Reminders are for issued, unpaid invoices.']);
         }
+        if ($this->reminders($invoice)->whereIn('status', [OutboxStatus::Waiting, OutboxStatus::Approved, OutboxStatus::Held])->exists()) {
+            throw ValidationException::withMessages(['email' => 'A reminder for this invoice already waits in the outbox.']);
+        }
+        $step = $this->step($invoice);
+        $step = $step && $this->reminders($invoice)->where('reminder_step', $step)->doesntExist() ? $step : null;
 
-        return $this->draftReminder($invoice, $user, "invoice:$invoice->id:manual:".$this->today($invoice->workspace)->toDateString())
+        return $this->draftReminder($invoice, $user, $step)
             ?: throw ValidationException::withMessages(['email' => 'The client has no contact email, or a reminder was already drafted today.']);
     }
 
-    private function draftReminder(Invoice $invoice, ?User $user, string $key, ?int $step = null): bool
+    /** The step an invoice has reached, or null before the first. */
+    private function step(Invoice $invoice): ?int
+    {
+        $days = (int) $invoice->due_date->toImmutable()->startOfDay()->diffInDays($this->today($invoice->workspace)->toDateString());
+
+        return max([0, ...array_filter(config('portal.invoice_reminder_days'), fn ($day) => $day <= $days)]) ?: null;
+    }
+
+    private function reminders(Invoice $invoice): Builder
+    {
+        return OutboxMessage::query()->where('workspace_id', $invoice->workspace_id)->where('source', OutboxMessage::REMINDER)->where('invoice_id', $invoice->id);
+    }
+
+    private function draftReminder(Invoice $invoice, ?User $user, ?int $step): bool
     {
         $contact = $invoice->client->contacts()->whereNotNull('email')->orderBy('id')->first();
-        if ($step) {
-            $this->notifier->send($invoice->workspace_id, $this->notifier->managers($invoice->workspace_id), 'invoice.overdue', "Invoice {$invoice->number} for {$invoice->client->name} is $step days overdue. ".($contact ? 'A reminder is drafted.' : 'The client has no contact email.'), 'accounting', "$invoice->id:$step");
+        if ($step && ! $user) {
+            $this->notifier->send($invoice->workspace_id, $this->notifier->managers($invoice->workspace_id), 'invoice.overdue', "Invoice {$invoice->number} for {$invoice->client->name} is $step days overdue. ".($contact ? 'A reminder waits for a Super Admin.' : 'The client has no contact email.'), 'accounting', "$invoice->id:$step");
         }
         if (! $contact) {
             return false;
         }
 
-        return $this->outbox->draft($invoice->client, $user, [
-            'to' => $contact->email, 'subject' => "Reminder: invoice {$invoice->number}", 'source' => 'invoice_reminder', 'source_key' => $key,
-            'body' => "Hi {$contact->name},\n\nInvoice {$invoice->number} for {$invoice->currency->value} ".number_format((float) $invoice->total, 2)." was due on {$invoice->due_date->format('j F Y')}. If you have already paid it, please ignore this message.\n\nThank you",
-        ])->wasRecentlyCreated;
+        return DB::transaction(function () use ($invoice, $user, $step, $contact) {
+            // Paid while the list was being read.
+            if (Invoice::query()->lockForUpdate()->find($invoice->id)?->status !== InvoiceStatus::Issued) {
+                return false;
+            }
+            $message = $this->outbox->draft($invoice->client, $user, [
+                'to' => $contact->email, 'source' => OutboxMessage::REMINDER, 'source_key' => "invoice:$invoice->id:".($step ?? 'manual:'.$this->today($invoice->workspace)->toDateString()), 'invoice_id' => $invoice->id, 'reminder_step' => $step,
+                ...$this->reminderText($invoice, $contact->name),
+            ]);
+            if ($message->wasRecentlyCreated) {
+                $this->outbox->cancelReminders($invoice, $user, newer: $message);
+            }
+
+            return $message->wasRecentlyCreated;
+        });
+    }
+
+    /** Without the amount: the Team Leader reads it, and they may not see prices. The client has it on the invoice. */
+    private function reminderText(Invoice $invoice, ?string $name): array
+    {
+        return [
+            'subject' => "Reminder: invoice {$invoice->number}",
+            'body' => "Hi $name,\n\nInvoice {$invoice->number} was due on {$invoice->due_date->format('j F Y')} and is still open. If you have already paid it, please ignore this message.\n\nThank you",
+        ];
+    }
+
+    /** Cancels what waits for an invoice that is settled, and takes amounts out of reminders from before that rule. */
+    private function tidyReminders(Workspace $workspace): void
+    {
+        OutboxMessage::query()->whereBelongsTo($workspace)->where('source', OutboxMessage::REMINDER)->whereIn('status', [OutboxStatus::Waiting, OutboxStatus::Approved, OutboxStatus::Held])->whereNotNull('invoice_id')->pluck('invoice_id')->unique()
+            ->each(fn (int $id) => DB::transaction(function () use ($id) {
+                $invoice = Invoice::query()->with('client')->lockForUpdate()->findOrFail($id);
+                if ($invoice->status !== InvoiceStatus::Issued) {
+                    $this->outbox->cancelReminders($invoice);
+
+                    return;
+                }
+                $name = $invoice->client->contacts()->whereNotNull('email')->orderBy('id')->value('name');
+                $this->reminders($invoice)->with(['client', 'workspace'])->whereIn('status', [OutboxStatus::Waiting, OutboxStatus::Approved, OutboxStatus::Held])->lockForUpdate()->get()
+                    ->filter(fn (OutboxMessage $message) => ReminderRules::mentionsAmount("$message->subject\n$message->body", $invoice))
+                    ->each(fn (OutboxMessage $message) => $this->outbox->rewriteReminder($message, ...array_values($this->reminderText($invoice, $name))));
+            }));
     }
 
     /** Issued and paid invoices per month, in AUD without GST. */

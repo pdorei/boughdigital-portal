@@ -66,6 +66,9 @@ class WaitingWorkService
         if ($can('inbox.outbox.approve')) {
             $rows[] = ['Client emails to approve', OutboxMessage::query()->whereBelongsTo($workspace)->toApprove()->whereHas('client', fn ($q) => $q->where('team_leader_id', $user->id))->count(), 'inbox?tab=outbox'];
         }
+        if ($user->isSuperAdmin()) {
+            $rows[] = ['Invoice reminders to approve first', OutboxMessage::query()->whereBelongsTo($workspace)->toApproveFirst()->count(), 'inbox?tab=outbox'];
+        }
         if ($can('delivery.workflow.manage')) {
             $rows[] = ['Pieces to edit and score', $pieces()->where('stage', ArticleStage::TlEdit)->count(), 'action-plans?tab=all'];
         }

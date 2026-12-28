@@ -59,6 +59,12 @@ class PortalNotifier
             ->pluck('id'));
     }
 
+    /** Super Admins only, for what an Admin may not decide. */
+    public function owners(int $workspaceId): Collection
+    {
+        return DatabaseContext::forWorkspace($workspaceId, fn () => User::query()->where('is_active', true)->where('role', UserRole::SuperAdmin)->pluck('id'));
+    }
+
     /** Active members with a role; limited to a client's grants for the roles that need them. */
     public function members(int $workspaceId, UserRole $role, ?Client $client = null): Collection
     {

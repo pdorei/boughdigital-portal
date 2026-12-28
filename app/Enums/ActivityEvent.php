@@ -18,6 +18,8 @@ enum ActivityEvent: string
     case OutboxDrafted = 'outbox.drafted';
     case OutboxEdited = 'outbox.edited';
     case OutboxApproved = 'outbox.approved';
+    case OutboxOwnerApproved = 'outbox.owner_approved';
+    case OutboxCancelled = 'outbox.cancelled';
     case OutboxHeld = 'outbox.held';
     case ClientReleaseRequested = 'client.release_requested';
     case ClientReleaseApproved = 'client.release_approved';
@@ -214,6 +216,8 @@ enum ActivityEvent: string
             self::CrawlDeleted => 'Deleted a website crawl',
             self::DocumentReceived => 'Sent a file from the client portal',
             self::CalendarPlanned => 'Planned calendar entries from keywords',
+            self::OutboxOwnerApproved => 'Approved a reminder as Super Admin',
+            self::OutboxCancelled => 'Cancelled an email to a client',
             self::ArticleScored => 'Scored an article',
             self::ClientAiConfigUpdated => 'Updated AI configuration',
             self::ClientReleaseRequested => 'Asked to show something to a client',

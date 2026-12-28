@@ -158,6 +158,7 @@ Route::prefix('{workspace}/api')
                 Route::patch('outbox/{email}', 'editEmail')->name('outbox.update');
                 Route::get('releases', 'releases')->name('releases');
                 Route::post('releases/{release}/decision', 'decideRelease')->name('releases.decide');
+                Route::post('outbox/{email}/approve-first', 'approveFirst')->name('outbox.approve-first');
                 foreach (['approve', 'hold', 'send'] as $action) {
                     Route::post("outbox/{email}/$action", $action)->name("outbox.$action");
                 }

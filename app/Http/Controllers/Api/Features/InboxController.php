@@ -17,6 +17,7 @@ use App\Services\Messaging\MessageFileService;
 use App\Services\Messaging\MessageSettings;
 use App\Services\Messaging\OutboundMail;
 use App\Services\Messaging\OutboxService;
+use App\Services\Money\ReminderRules;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -172,6 +173,14 @@ class InboxController extends FeatureController
             : $this->outbox->approveAndSend($message, $request->user(), $data['content_hash'])));
     }
 
+    /** The first approval of a reminder, by a Super Admin. */
+    public function approveFirst(Request $request, string $workspace, int $email): JsonResponse
+    {
+        $data = $request->validate(['content_hash' => ['required', 'string', 'size:64']]);
+
+        return $this->data($this->email($this->outbox->approveFirst($this->findEmail($request, $email), $request->user(), $data['content_hash'])));
+    }
+
     public function hold(Request $request, string $workspace, int $email): JsonResponse
     {
         return $this->data($this->email($this->outbox->hold($this->findEmail($request, $email), $request->user(), $request->validate(['reason' => ['nullable', 'string', 'max:300']])['reason'] ?? null)));
@@ -282,20 +291,23 @@ class InboxController extends FeatureController
     private function email(OutboxMessage $email): array
     {
         $user = request()->user();
-        $email->loadMissing(['client.teamLeader:id,name', 'creator:id,name', 'approvals.approver:id,name']);
+        $email->loadMissing(['client.teamLeader:id,name', 'creator:id,name', 'approvals.approver:id,name', 'ownerApprover:id,name']);
         $approval = $email->currentApproval();
         $status = $email->result();
-        $open = $email->status !== OutboxStatus::Sent;
+        $open = ! in_array($email->status, [OutboxStatus::Sent, OutboxStatus::Cancelled], true);
+        // A reminder from before amounts were left out.
+        $text = fn (string $text) => $email->isReminder() && ! $user->hasPermission('money.invoices.view', $email->workspace_id) ? ReminderRules::withoutAmount($text) : $text;
         $simulated = $status === OutboxStatus::Simulated;
         $problem = $open ? $this->leaders->problem($email->client) : null;
         $write = $user->hasPermission('inbox.outbox.create', $email->workspace_id);
 
         return [
-            'id' => $email->id, 'live' => OutboundMail::isLive(), 'channel' => $email->channel, 'client' => $email->client->only(['id', 'name', 'slug']), 'team_leader' => $problem ? null : $email->client->teamLeader?->name, 'team_leader_problem' => $problem, 'to' => $email->to, 'subject' => $email->subject, 'body' => $email->body, 'source' => $email->source,
+            'id' => $email->id, 'live' => OutboundMail::isLive(), 'channel' => $email->channel, 'client' => $email->client->only(['id', 'name', 'slug']), 'team_leader' => $problem ? null : $email->client->teamLeader?->name, 'team_leader_problem' => $problem, 'to' => $email->to, 'subject' => $text($email->subject), 'body' => $text($email->body), 'source' => $email->source, 'is_reminder' => $email->isReminder(),
+            'first_approval' => $email->isReminder() && ! $email->needsOwner() ? ['by' => $email->ownerApprover?->name, 'at' => $email->owner_approved_at->toISOString()] : null,
             'status' => $status->value, 'status_label' => $status->label(), 'simulated_at' => $email->simulated_at?->toISOString(), 'portal_at' => $email->portal_at?->toISOString(),
-            'held_reason' => $email->held_reason ?? ($status !== $email->status && ! $simulated ? 'Approved in test mode. It needs a new approval before it really leaves.' : null), 'delivery' => $email->delivery, 'sent_at' => $simulated ? null : $email->sent_at?->toISOString(), 'created_at' => $email->created_at?->toISOString(), 'created_by' => $email->creator?->name ?? 'Automatic', 'attachments' => $email->document_ids ? ClientDocument::query()->whereKey($email->document_ids)->orderBy('id')->get(['id', 'title', 'original_name'])->map(fn ($document) => ['id' => $document->id, 'name' => $document->original_name ?: $document->title, 'url' => route('workspace.api.documents.download', ['workspace' => $this->workspace()->slug, 'document' => $document->id], false)]) : [],
+            'held_reason' => $email->held_reason ?? ($status === OutboxStatus::Waiting && $email->status === OutboxStatus::Approved ? 'Approved in test mode. It needs a new approval before it really leaves.' : null), 'delivery' => $email->delivery, 'sent_at' => $simulated ? null : $email->sent_at?->toISOString(), 'created_at' => $email->created_at?->toISOString(), 'created_by' => $email->creator?->name ?? 'Automatic', 'attachments' => $email->document_ids ? ClientDocument::query()->whereKey($email->document_ids)->orderBy('id')->get(['id', 'title', 'original_name'])->map(fn ($document) => ['id' => $document->id, 'name' => $document->original_name ?: $document->title, 'url' => route('workspace.api.documents.download', ['workspace' => $this->workspace()->slug, 'document' => $document->id], false)]) : [],
             'content_hash' => $open ? $this->outbox->hash($email) : null, 'approval' => $approval ? ['by' => $approval->approver?->name, 'at' => $approval->created_at?->toISOString()] : null,
-            'can' => ['edit' => $open && $write && ! $email->portal_at, 'approve' => $approve = $this->outbox->canApprove($user, $email) && ! $approval, 'approve_send' => $approve && $write, 'hold' => $open && $write && ! in_array($status, [OutboxStatus::Held, OutboxStatus::Simulated], true), 'send' => $write && $status === OutboxStatus::Approved],
+            'can' => ['edit' => $open && $write && ! $email->portal_at, 'approve' => $approve = $this->outbox->canApprove($user, $email) && ! $approval, 'approve_first' => $this->outbox->canApproveFirst($user, $email), 'approve_send' => $approve && $write, 'hold' => $open && $write && ! in_array($status, [OutboxStatus::Held, OutboxStatus::Simulated], true), 'send' => $write && $status === OutboxStatus::Approved],
         ];
     }
 }

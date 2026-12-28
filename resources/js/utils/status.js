@@ -7,7 +7,7 @@ export function statusTone(status) {
         return 'warning';
     }
 
-    if (['next_up', 'in_progress', 'assigned', 'writing', 'review', 'running', 'submitting', 'queued', 'platform', 'waiting', 'open', 'pending', 'issued', 'opened', 'replied', 'meeting', 'submitted', 'ai_check', 'tl_edit', 'client_review', 'brief_ready', 'planned'].includes(status)) {
+    if (['next_up', 'in_progress', 'assigned', 'writing', 'review', 'running', 'submitting', 'queued', 'platform', 'waiting', 'owner_review', 'open', 'pending', 'issued', 'opened', 'replied', 'meeting', 'submitted', 'ai_check', 'tl_edit', 'client_review', 'brief_ready', 'planned'].includes(status)) {
         return 'info';
     }
 

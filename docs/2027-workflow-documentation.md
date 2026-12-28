@@ -81,6 +81,20 @@ An answer in the portal is recorded in `outbox_messages.portal_at`, apart from t
 
 When real sending is switched on, nothing written, approved or simulated in test mode leaves by itself. The client's own Team Leader has to approve the exact text again. `outbox_approvals.live` marks approvals given while real sending was on, and a second trigger (`outbox_requires_current_approval`) refuses a message without one.
 
+### Reminders about an overdue invoice
+
+1. The portal drafts one at 7, 14 and 21 days overdue. It never names the amount, because the Team Leader reads it.
+2. A Super Admin approves it first.
+3. The client's Team Leader approves the exact same text, and it can leave.
+
+| What happens | Result |
+|---|---|
+| Somebody changes or holds it | Both approvals are needed again |
+| The invoice is paid or voided, here or in Xero | Cancelled, with the reason in the outbox |
+| The invoice is paid while the reminder is being sent | The invoice is checked and locked first, so the reminder is cancelled |
+| The next step arrives before this one left | The older one is cancelled |
+| Somebody writes one by hand on a day a step is due | It counts as that step |
+
 ### Emails to leads in test mode
 
 | | Test mode | Real sending | Sent elsewhere by a person |

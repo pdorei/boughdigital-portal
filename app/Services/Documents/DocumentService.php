@@ -227,7 +227,7 @@ class DocumentService
     public function delete(ClientDocument $document, User $user, string $source = 'portal'): void
     {
         abort_unless($user->can('delete', $document), 403);
-        if (OutboxMessage::query()->where('client_id', $document->client_id)->whereNotIn('status', [OutboxStatus::Sent, OutboxStatus::Simulated])->whereJsonContains('document_ids', $document->id)->exists()) {
+        if (OutboxMessage::query()->where('client_id', $document->client_id)->whereNotIn('status', [OutboxStatus::Sent, OutboxStatus::Simulated, OutboxStatus::Cancelled])->whereJsonContains('document_ids', $document->id)->exists()) {
             throw ValidationException::withMessages(['document' => 'This file is attached to an email in the outbox. Remove it there first.']);
         }
         DB::transaction(function () use ($document, $user, $source): void {

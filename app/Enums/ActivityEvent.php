@@ -45,6 +45,7 @@ enum ActivityEvent: string
     case ProposalPublished = 'proposal.published';
     case ProposalExamplesChanged = 'proposal.examples_changed';
     case ScheduleUpdated = 'sales.schedule_updated';
+    case OutreachApproved = 'sales.email_approved';
     case SchedulePaused = 'sales.schedule_paused';
     case ScheduleResumed = 'sales.schedule_resumed';
     case WriterProfileUpdated = 'writer.profile_updated';

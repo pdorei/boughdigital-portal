@@ -23,6 +23,7 @@ class MessageFilesTest extends TestCase
         parent::setUp();
         Storage::fake('local');
         $this->setUpPortal();
+        $this->withoutReview();
         // Inside the sending hours, whenever the tests run.
         $this->travelTo(today('Australia/Sydney')->setTime(10, 0));
     }

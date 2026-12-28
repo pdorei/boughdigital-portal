@@ -222,33 +222,37 @@ class LeadService
      * Sends from the shared account, or records a reply that was sent elsewhere. In test mode only the simulated
      * message is recorded: the lead was not contacted, so its status and last contact stay as they are.
      */
-    public function reply(Lead $lead, User $user, string $body, bool $sentElsewhere = false, array $files = []): LeadMessage
+    public function reply(Lead $lead, User $user, string $body, bool $sentElsewhere = false, array $files = [], ?string $approved = null): LeadMessage
     {
         abort_unless($user->hasPermission('inbox.messages.reply', $lead->workspace_id) || $user->hasPermission('sales.leads.update', $lead->workspace_id), 403);
         if ($lead->client_id) {
             throw ValidationException::withMessages(['body' => 'This lead is now a client. Emails to clients go through the outbox.']);
         }
         // Their own message may be answered. A first email or a follow-up needs an address we can account for.
-        $cold = ! $lead->messages()->where('direction', 'in')->exists();
+        $cold = $this->isCold($lead);
+        $review = $cold && $this->outreach()->settings($lead->workspace)['review'];
         if (! $sentElsewhere) {
             if (! $lead->email || ! filter_var($lead->email, FILTER_VALIDATE_EMAIL)) {
                 throw ValidationException::withMessages(['body' => 'This lead has no email address. Reply elsewhere and mark it as sent.']);
             }
-            if ($problem = CommercialEmail::problem($lead->workspace_id, $lead->email) ?? ($cold ? OutreachService::unconfirmed($lead) : null) ?? OutreachService::unreadable($lead, $body)) {
+            if ($problem = CommercialEmail::problem($lead->workspace_id, $lead->email) ?? ($cold ? OutreachService::unconfirmed($lead) : null) ?? OutreachService::unreadable($lead, $body, $review)) {
                 throw ValidationException::withMessages(['body' => $problem]);
             }
             // A lead can share an address with a client. Clients are never emailed around the outbox.
             if (self::isClientAddress($lead->workspace_id, $lead->email)) {
                 throw ValidationException::withMessages(['body' => 'This address belongs to a client. Emails to clients go through the outbox.']);
             }
+            if ($review && blank($approved)) {
+                throw ValidationException::withMessages(['approved' => 'Read the email and its page together and approve them first.']);
+            }
         }
 
         // Recorded first and sent last: a failed upload sends nothing, and a failed send records nothing.
-        return $this->files->saveWith($files, function () use ($lead, $user, $body, $sentElsewhere, $cold) {
+        return $this->files->saveWith($files, function () use ($lead, $user, $body, $sentElsewhere, $cold, $approved) {
             $simulated = ! $sentElsewhere && ! OutboundMail::isLive();
             if ($cold && ! $sentElsewhere) {
                 $this->outreach()->ensureRoomToday($lead->workspace);
-                $this->outreach()->recordFirstContact($lead, $user, $body, $simulated ? 'simulated' : 'mail');
+                $this->outreach()->recordFirstContact($lead, $user, $this->subject($lead), $body, $simulated ? 'simulated' : 'mail', $approved);
             }
             if (! $simulated) {
                 $lead->update(['last_contact_at' => now()]);
@@ -266,8 +270,8 @@ class LeadService
     /** In the conversation of the lead's last email, so there is one thread per lead. */
     private function send(Lead $lead, LeadMessage $message, string $body): string
     {
-        $answers = InboxMessage::query()->where('lead_id', $lead->id)->where('channel', MessageChannel::Email)->whereNotNull('mail_id')->latest('id')->first();
-        $subject = 'Re: '.($answers?->subject ? preg_replace('/^(re:\s*)+/i', '', $answers->subject) : $lead->company);
+        $answers = $this->answers($lead);
+        $subject = $this->subject($lead);
         [$signed, $url] = CommercialEmail::sign($lead->workspace_id, $lead->email, $body);
         $delivery = $this->mail->send($lead->email, $subject, $signed, OutboundMail::isLive() ? $this->files->contents($message) : [], unsubscribeUrl: $url, workspaceId: $lead->workspace_id, answers: $answers, threadId: $lead->thread_id);
         if ($this->mail->threadId) {
@@ -275,6 +279,26 @@ class LeadService
         }
 
         return $delivery;
+    }
+
+    /** Nobody of this lead wrote to us yet. */
+    public function isCold(Lead $lead): bool
+    {
+        return ! $lead->messages()->where('direction', 'in')->exists();
+    }
+
+    /** The message an email from the lead's conversation answers. */
+    private function answers(Lead $lead): ?InboxMessage
+    {
+        return InboxMessage::query()->where('lead_id', $lead->id)->where('channel', MessageChannel::Email)->whereNotNull('mail_id')->latest('id')->first();
+    }
+
+    /** The subject of an email written in that conversation. */
+    public function subject(Lead $lead): string
+    {
+        $subject = $this->answers($lead)?->subject;
+
+        return mb_substr('Re: '.($subject ? preg_replace('/^(re:\s*)+/i', '', $subject) : $lead->company), 0, 200);
     }
 
     private static function overrideDetails(?array $override): array

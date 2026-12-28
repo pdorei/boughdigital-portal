@@ -23,6 +23,7 @@ class SendingPauseTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
         $this->at('2026-03-10 09:00');
     }
 
@@ -164,7 +165,7 @@ class SendingPauseTest extends TestCase
     {
         $outreach = app(OutreachService::class);
         $stored = function (int $limit) use ($outreach) {
-            $this->space->update(['settings' => ['sales' => ['daily_limit' => $limit]]]);
+            $this->space->update(['settings' => ['sales' => ['review' => false, 'daily_limit' => $limit]]]);
 
             return $outreach->settings($this->space->refresh());
         };

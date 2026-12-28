@@ -115,7 +115,10 @@ final class RowLevelSecurity
             // Sales.
             'leads' => [$leads],
             // The conversation from before someone was a client is part of that client's record.
-            'lead_messages' => [$space($can('sales.leads.view')." or ($staff and client_id is not null and ({$granted()}))"), $leads], 'lead_proposals' => [$leads], 'outreach_sends' => [$leads], 'email_suppressions' => [$leads], 'email_templates' => [$leads], 'lead_import_profiles' => [$leads],
+            'lead_messages' => [$space($can('sales.leads.view')." or ($staff and client_id is not null and ({$granted()}))"), $leads], 'lead_proposals' => [$leads], 'outreach_sends' => [$leads],
+            // Approvals are added in one's own name and read, never changed.
+            'outreach_approvals' => [$leads, $platform, $space($can('sales.schedule.update')." and approved_by = $me")],
+            'email_suppressions' => [$leads], 'email_templates' => [$leads], 'lead_import_profiles' => [$leads],
 
             // Shared by the staff of a workspace.
             'sales_types' => [$staffRows], 'document_types' => [$staffRows], 'task_categories' => [$staffRows],

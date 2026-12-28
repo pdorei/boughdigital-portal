@@ -29,6 +29,8 @@ class SimulatedSendsTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
+        $this->withoutReview($this->other);
         Http::preventStrayRequests();
         $this->travelTo(CarbonImmutable::parse('2026-03-10 09:00', 'Australia/Sydney'));
     }

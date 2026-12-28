@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BadgeCheck, CalendarClock, Copy, FileText, ListChecks, Pencil, Send, Sparkles, Trash2, UserCheck } from 'lucide-react';
 import { chosenFiles } from '@/api/client';
-import { cancelSend, checkLeadEmail, convertLead, deleteLead, draftFromTemplate, draftLeadMessage, getEmailTemplates, getLead, replyToLead, scheduleLeadEmail, updateLead } from '@/api/sales';
+import { approveSend, cancelSend, checkLeadEmail, convertLead, deleteLead, draftFromTemplate, draftLeadMessage, getEmailTemplates, getLead, getSendReview, replyToLead, reviewLeadText, rewriteSend, scheduleLeadEmail, updateLead } from '@/api/sales';
 import Checkbox from '@/components/forms/Checkbox';
 import FilesInput from '@/components/forms/FilesInput';
 import FormModal from '@/components/forms/FormModal';
@@ -21,6 +21,7 @@ import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useResource } from '@/hooks/useResource';
 import { useWorkspace } from '@/hooks/useWorkspace';
+import EmailReview from '@/pages/sales/components/EmailReview';
 import { leadFields } from '@/pages/sales/components/leadFields';
 import { useLeadChecks } from '@/pages/sales/components/useLeadChecks';
 import LeadProposal from '@/pages/sales/components/LeadProposal';
@@ -37,6 +38,8 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
     const [modal, setModal] = useState(null);
     const [draft, setDraft] = useState({ body: '', subject: '', stamp: 0 });
     const lead = resource.data;
+    // The email somebody is reading before it may leave: a planned one, or the one in the message box.
+    const [review, setReview] = useState(null);
     const checks = useLeadChecks();
     const closeEdit = () => { setModal(null); checks.reset(); };
     const templates = useResource(() => (can('sales.schedule.view') ? getEmailTemplates(workspaceSlug) : Promise.resolve({ data: { templates: [] } })));
@@ -62,11 +65,18 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
         const form = event.currentTarget;
         const values = new FormData(form);
         const elsewhere = values.has('sent_elsewhere');
-        if (await change(() => replyToLead(workspaceSlug, id, { body: values.get('body'), sent_elsewhere: elsewhere, files: chosenFiles(values) }), elsewhere ? 'Message recorded.' : choices.live ? 'Email sent.' : 'Recorded as simulated. Nothing was sent.')) {
+        const message = { body: values.get('body'), sent_elsewhere: elsewhere, files: chosenFiles(values) };
+        const done = () => {
             setDraft({ body: '', subject: '', stamp: Date.now() });
             setCheck(null);
             form.reset();
+        };
+        const sent = choices.live ? 'Email sent.' : 'Recorded as simulated. Nothing was sent.';
+        if (lead.needs_review && !elsewhere) {
+            setReview({ message, sent, done });
+            return;
         }
+        if (await change(() => replyToLead(workspaceSlug, id, message), elsewhere ? 'Message recorded.' : sent)) done();
     }
 
     async function suggest() {
@@ -154,10 +164,11 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                                             <ul className="list">
                                                 {lead.sends.map((send) => (
                                                     <li className="list-row" key={send.id}>
-                                                        <span>{send.step}. {send.subject}{send.automatic ? <span className="cell-sub">Automatic</span> : null}{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.status === 'draft' && !send.failure ? <span className="cell-sub">Written after they opened the page. It waits for you.</span> : null}</span>
+                                                        <span>{send.step}. {send.subject}{send.automatic ? <span className="cell-sub">Automatic</span> : null}{send.failure ? <span className="cell-sub">{send.failure}</span> : null}{send.status === 'draft' && !send.failure ? <span className="cell-sub">{lead.needs_review ? 'Waits for approval.' : 'Written after they opened the page. It waits for you.'}</span> : null}{send.approved_by ? <span className="cell-sub">{send.status === 'draft' ? 'Earlier text approved' : 'Approved'} by {send.approved_by}, {formatDateTime(send.approved_at)}</span> : null}</span>
                                                         <span className="inline-actions">
                                                             <Badge status={send.status}>{send.status}</Badge>
-                                                            {can('sales.schedule.update') && send.status === 'draft' ? <Button icon={CalendarClock} variant="secondary" disabled={busy} onClick={() => { setDraft({ subject: send.subject, body: send.body, stamp: Date.now() }); setModal('schedule'); }}>Check and schedule</Button> : null}
+                                                            {can('sales.schedule.update') && send.status === 'draft' && lead.needs_review ? <Button icon={BadgeCheck} variant="secondary" disabled={busy} onClick={() => setReview({ send: send.id })}>Review</Button> : null}
+                                                            {can('sales.schedule.update') && send.status === 'draft' && !lead.needs_review ? <Button icon={CalendarClock} variant="secondary" disabled={busy} onClick={() => { setDraft({ subject: send.subject, body: send.body, stamp: Date.now() }); setModal('schedule'); }}>Check and schedule</Button> : null}
                                                             {can('sales.schedule.update') && ['draft', 'queued', 'scheduled'].includes(send.status) ? <Button variant="secondary" disabled={busy} onClick={() => cancel(send)}>Cancel</Button> : null}
                                                         </span>
                                                     </li>
@@ -170,6 +181,7 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                                             {!lead.email && lead.contact_form_url ? <p className="notice notice-info">There is no email address. Copy the text into their <a className="link" href={lead.contact_form_url} target="_blank" rel="noopener noreferrer">contact form</a>, then record it here.</p> : null}
                                             {templates.data?.templates.length ? <Select key={`template-${draft.stamp}`} label="Start from a text" defaultValue="" onChange={choose} disabled={busy} options={[{ value: '', label: 'Choose a text' }, ...templates.data.templates.map((item) => ({ value: item.id, label: item.name }))]} /> : null}
                                             {lead.may_name.length ? <p className="field-hint">Clients in this industry you may name: {lead.may_name.join(', ')}.</p> : null}
+                                            {lead.needs_review && lead.proposal && !lead.proposal.is_public && draft.body.includes(lead.proposal.url) ? <p className="field-hint">The page in this text is private until somebody approves the email. Make it visible yourself before you send the text another way.</p> : null}
                                             <Textarea key={draft.stamp} name="body" label="Message" rows={draft.body ? 9 : 4} defaultValue={draft.body} onChange={() => setCheck(null)} />
                                             {check ? (
                                                 <div className={`notice notice-${check.blocking.length ? 'error' : check.advice.length ? 'warning' : 'success'}`} role="status">
@@ -179,7 +191,7 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                                             <FilesInput />
                                             <Checkbox name="sent_elsewhere" key={`elsewhere-${draft.stamp}`} defaultChecked={!lead.email}>I already sent this myself. Only record it.</Checkbox>
                                             <div className="inline-actions">
-                                                <Button type="submit" icon={Send} loading={busy}>Send or record</Button>
+                                                <Button type="submit" icon={Send} loading={busy}>{lead.needs_review ? 'Review and send, or record' : 'Send or record'}</Button>
                                                 <Button icon={Sparkles} variant="secondary" onClick={suggest} disabled={busy}>{choices.claude ? 'Draft with Claude' : 'Use our standard text'}</Button>
                                                 <Button icon={ListChecks} variant="secondary" onClick={checkText} disabled={busy}>Check this email</Button>
                                                 {draft.body && !lead.email ? <Button icon={Copy} variant="secondary" onClick={() => navigator.clipboard?.writeText(draft.body).then(() => notify('Copied.'))}>Copy</Button> : null}
@@ -218,7 +230,8 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                 <FormModal
                     title="Edit lead"
                     wide
-                    fields={[...leadFields(lead, choices), checks.reason]}
+                    fields={[checks.reason, ...leadFields(lead, choices)]}
+                    before={checks.notice}
                     onClose={closeEdit}
                     onSubmit={async (values) => {
                         const response = await checks.guard(() => updateLead(workspaceSlug, id, values));
@@ -227,9 +240,7 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                         notify('Lead updated.');
                         onChanged();
                     }}
-                >
-                    {checks.notice}
-                </FormModal>
+                />
             ) : null}
             {modal === 'source' ? (
                 <FormModal
@@ -256,16 +267,48 @@ export default function LeadDrawer({ id, choices, onClose, onChanged, onDeleted 
                     title="Schedule an email"
                     description="It joins the schedule, inside sending hours and the daily limit. During a pause it waits. Our postal address and an unsubscribe link are added."
                     fields={[{ name: 'subject', label: 'Subject', value: draft.subject, required: true }, { name: 'body', label: 'Email', type: 'textarea', rows: 9, value: draft.body }]}
-                    submitLabel="Add to schedule"
+                    submitLabel={lead.needs_review ? 'Continue to review' : 'Add to schedule'}
                     onClose={() => setModal(null)}
                     onSubmit={async (values) => {
                         const response = await scheduleLeadEmail(workspaceSlug, id, values);
                         resource.setData(response.data);
                         setModal(null);
                         setDraft({ body: '', subject: '', stamp: Date.now() });
-                        notify('Added to the schedule.');
+                        const waiting = response.data.needs_review ? response.data.sends.filter((send) => send.status === 'draft').pop() : null;
+                        notify(waiting ? 'Saved. It leaves after somebody approves it.' : 'Added to the schedule.');
+                        if (waiting) setReview({ send: waiting.id });
                         onChanged();
                     }}
+                />
+            ) : null}
+            {review?.send ? (
+                <EmailReview
+                    load={() => getSendReview(workspaceSlug, review.send)}
+                    rewrite={(values) => rewriteSend(workspaceSlug, review.send, values)}
+                    approve={async (approved) => {
+                        await approveSend(workspaceSlug, review.send, approved);
+                        setReview(null);
+                        notify('Approved. The email is in the schedule.');
+                        resource.reload();
+                        onChanged();
+                    }}
+                    onClose={() => { setReview(null); resource.reload(); }}
+                />
+            ) : null}
+            {review?.message ? (
+                <EmailReview
+                    load={() => reviewLeadText(workspaceSlug, id, review.message.body)}
+                    files={review.message.files.map((file) => file.name)}
+                    approveLabel="Approve and send now"
+                    approve={async (approved) => {
+                        const response = await replyToLead(workspaceSlug, id, { ...review.message, approved });
+                        resource.setData(response.data);
+                        review.done();
+                        setReview(null);
+                        notify(review.sent);
+                        onChanged();
+                    }}
+                    onClose={() => setReview(null)}
                 />
             ) : null}
             {modal === 'convert' ? <ConfirmDialog title={`Make ${lead.company} a client?`} description="This creates a client with these details and tells the Admins. Its messages and files go with it. Prices are added later by an Admin." confirmLabel="Create client" variant="primary" loading={busy} onCancel={() => setModal(null)} onConfirm={convert} /> : null}

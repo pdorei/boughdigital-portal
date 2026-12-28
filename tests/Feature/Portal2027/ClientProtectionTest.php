@@ -35,6 +35,7 @@ class ClientProtectionTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
         // Inside the sending hours, whenever the tests run.
         $this->travelTo(today('Australia/Sydney')->setTime(10, 0));
         Http::preventStrayRequests();
@@ -176,7 +177,7 @@ class ClientProtectionTest extends TestCase
         $this->as('sales')->postJson($this->url("sales/leads/$lead->id/reply"), ['body' => 'Hello'])->assertUnprocessable()->assertJsonValidationErrors('body');
         $this->as('admin')->putJson('/admin/api/portal-sender', ['name' => 'Bough', 'address' => 'x'])->assertForbidden();
         $this->as('owner')->putJson('/admin/api/portal-sender', ['name' => 'Bough Digital', 'address' => 'PO Box 1, Testville'])->assertOk()->assertJsonPath('data.address', 'PO Box 1, Testville');
-        $this->space->update(['settings' => [...$this->space->settings ?? [], 'sales' => ['weekends' => true, 'warmup' => ['enabled' => true, 'start' => 1, 'days' => 90, 'since' => now()->toDateString()]]]]);
+        $this->space->update(['settings' => [...$this->space->settings ?? [], 'sales' => ['review' => false, 'weekends' => true, 'warmup' => ['enabled' => true, 'start' => 1, 'days' => 90, 'since' => now()->toDateString()]]]]);
         $this->as('sales')->postJson($this->url("sales/leads/$lead->id/reply"), ['body' => 'Hello'])->assertSuccessful();
         $next = $this->lead(['company' => 'Second', 'website' => 'https://second.example', 'email' => 'hi@second.example']);
         $this->postJson($this->url("sales/leads/$next->id/reply"), ['body' => 'Hello'])->assertUnprocessable();

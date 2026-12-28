@@ -17,6 +17,7 @@ use App\Services\Sales\LeadChecks;
 use App\Services\Sales\LeadFinderService;
 use App\Services\Sales\LeadImportService;
 use App\Services\Sales\LeadService;
+use App\Services\Sales\OutreachReview;
 use App\Services\Sales\OutreachService;
 use App\Services\Sales\PastClientService;
 use App\Services\Sales\ProposalService;
@@ -81,8 +82,8 @@ class SalesController extends FeatureController
 
     public function reply(Request $request, string $workspace, int $lead): JsonResponse
     {
-        $data = $request->validate(['body' => ['required', 'string', 'max:20000'], 'sent_elsewhere' => ['boolean'], ...MessageFileService::rules()]);
-        $this->leads->reply($this->find($request, $lead), $request->user(), $data['body'], (bool) ($data['sent_elsewhere'] ?? false), $request->file('files', []));
+        $data = $request->validate(['body' => ['required', 'string', 'max:20000'], 'sent_elsewhere' => ['boolean'], 'approved' => ['nullable', 'string', 'max:64'], ...MessageFileService::rules()]);
+        $this->leads->reply($this->find($request, $lead), $request->user(), self::lines($data['body']), (bool) ($data['sent_elsewhere'] ?? false), $request->file('files', []), $data['approved'] ?? null);
 
         return $this->data($this->detail($this->find($request, $lead)));
     }
@@ -169,7 +170,7 @@ class SalesController extends FeatureController
     public function updateSchedule(Request $request): JsonResponse
     {
         $this->outreach->updateSettings($this->workspace(), $request->user(), $request->validate([
-            'daily_limit' => ['required', 'integer', 'between:'.implode(',', config('portal.sales.daily_limits'))], 'weekends' => ['required', 'boolean'], 'automatic' => ['sometimes', 'boolean'], 'booking_url' => ['sometimes', 'nullable', 'url:http,https', 'max:500'],
+            'daily_limit' => ['required', 'integer', 'between:'.implode(',', config('portal.sales.daily_limits'))], 'weekends' => ['required', 'boolean'], 'automatic' => ['sometimes', 'boolean'], 'review' => ['sometimes', 'boolean'], 'booking_url' => ['sometimes', 'nullable', 'url:http,https', 'max:500'],
             'steps' => ['sometimes', 'array', 'between:1,4'], 'steps.*' => ['array:days,subject,body'], 'steps.0.days' => ['sometimes', 'integer', 'in:0'], 'steps.*.days' => ['required', 'integer', 'between:0,60', $this->laterThanBefore(...)],
             'steps.*.subject' => ['required', 'string', 'max:200'], 'steps.*.body' => ['required', 'string', 'max:5000'],
             'warmup' => ['sometimes', 'array:enabled,start,days'], 'warmup.enabled' => ['required_with:warmup', 'boolean'], 'warmup.start' => ['required_with:warmup', 'integer', 'between:1,100'], 'warmup.days' => ['required_with:warmup', 'integer', 'between:1,90'],
@@ -193,6 +194,50 @@ class SalesController extends FeatureController
         return $this->data($this->detail($this->find($request, $lead)));
     }
 
+    /** What a first email written by hand looks like to the reader, before it is approved and sent. */
+    public function reviewText(Request $request, string $workspace, int $lead, OutreachReview $review): JsonResponse
+    {
+        $body = $request->validate(['body' => ['required', 'string', 'max:20000']])['body'];
+        $found = $this->find($request, $lead);
+
+        return $this->data($review->show($found, $request->user(), $this->leads->subject($found), self::lines($body)));
+    }
+
+    public function reviewSend(Request $request, string $workspace, int $send, OutreachReview $review): JsonResponse
+    {
+        return $this->data($this->reviewed($review, $this->send($send), $request));
+    }
+
+    public function approveSend(Request $request, string $workspace, int $send, OutreachReview $review): JsonResponse
+    {
+        $review->approve($this->send($send), $request->user(), $request->validate(['approved' => ['required', 'string', 'max:64']])['approved']);
+
+        return $this->schedule($request);
+    }
+
+    public function rewriteSend(Request $request, string $workspace, int $send, OutreachReview $review): JsonResponse
+    {
+        $data = $request->validate(['subject' => ['required', 'string', 'max:200'], 'body' => ['required', 'string', 'max:20000']]);
+
+        return $this->data($this->reviewed($review, $review->rewrite($this->send($send), $request->user(), $data['subject'], $data['body']), $request));
+    }
+
+    /** A form with files arrives with other line ends than JSON. The approved text and the sent text have to be the same. */
+    private static function lines(string $text): string
+    {
+        return str_replace(["\r\n", "\r"], "\n", $text);
+    }
+
+    private function reviewed(OutreachReview $review, OutreachSend $send, Request $request): array
+    {
+        return $review->show($this->find($request, $send->lead_id), $request->user(), $send->subject, $send->body, $send);
+    }
+
+    private function send(int $id): OutreachSend
+    {
+        return OutreachSend::query()->whereBelongsTo($this->workspace())->findOrFail($id);
+    }
+
     /** Text for the message box. Nothing is saved or sent. */
     public function draft(Request $request, string $workspace, int $lead): JsonResponse
     {
@@ -204,7 +249,7 @@ class SalesController extends FeatureController
 
     public function cancelSend(Request $request, string $workspace, int $send): JsonResponse
     {
-        $this->outreach->cancel(OutreachSend::query()->whereBelongsTo($this->workspace())->findOrFail($send), $request->user());
+        $this->outreach->cancel($this->send($send), $request->user());
 
         return $this->schedule($request);
     }
@@ -256,8 +301,10 @@ class SalesController extends FeatureController
 
         return [
             ...$this->summary($lead), ...$lead->only(['phone', 'notes', 'sales_type_id', 'owner_id', 'follow_ups', 'email_source_note']), 'email_source' => $lead->email_source?->value, 'email_source_label' => $lead->email_source?->label(), 'email_source_at' => $lead->email_source_at?->toISOString(), 'email_source_by' => $lead->emailSourceUser?->name, 'extra' => $lead->extra ?? [], 'admitted' => $lead->check_override ? Arr::only($lead->check_override, ['reason', 'name', 'at']) : null, 'may_name' => app(PastClientService::class)->matches($lead),
+            // The next email is a first one or a follow-up, and a person has to approve it.
+            'needs_review' => $this->leads->isCold($lead) && $this->outreach->settings($lead->workspace)['review'],
             'messages' => $lead->messages->map(fn ($message) => ['id' => $message->id, 'direction' => $message->direction, 'channel' => $message->channel, 'body' => $message->body, 'delivery' => $message->delivery, 'by' => $message->creator?->name, 'at' => $message->created_at?->toISOString(), 'files' => MessageFileService::present($message->files->concat($message->inbox_message_id ? $message->inboxFiles : []), $this->workspace())]),
-            'sends' => $lead->sends->map(fn ($send) => ['id' => $send->id, 'step' => $send->step, 'subject' => $send->subject, 'body' => $send->status === 'draft' ? $send->body : null, 'automatic' => $send->automatic, 'status' => $send->result(), 'failure' => $send->failure, 'scheduled_at' => $send->scheduled_at?->toISOString()]),
+            'sends' => $lead->sends->map(fn ($send) => ['id' => $send->id, 'step' => $send->step, 'subject' => $send->subject, 'body' => $send->status === 'draft' ? $send->body : null, 'automatic' => $send->automatic, 'status' => $send->result(), 'failure' => $send->failure, 'scheduled_at' => $send->scheduled_at?->toISOString(), 'approved_by' => $send->approval?->approver_name, 'approved_at' => $send->approval?->approved_at?->toISOString()]),
             'proposal' => $proposal ? ['stage' => $proposal->stage->value, 'stage_label' => $proposal->stage->label(), 'note' => $proposal->stage_note, 'review' => $proposal->website_review, 'figures' => $proposal->semrush_snapshot, 'content' => $proposal->content, 'is_public' => $proposal->is_public, 'views' => $proposal->views, 'last_viewed_at' => $proposal->last_viewed_at?->toISOString(), 'url' => route('proposal.show', $proposal->slug)] : null,
             'client' => $lead->client ? ['name' => $lead->client->name, 'slug' => $user->can('view', $lead->client) ? $lead->client->slug : null] : null,
         ];

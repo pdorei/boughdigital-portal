@@ -138,6 +138,7 @@ class CorrectionsFinalTest extends TestCase
 
     public function test_waiting_emails_stop_naming_a_client_who_may_no_longer_be_named(): void
     {
+        $this->withoutReview();
         $this->as('admin')->patchJson($this->url("sales/named-clients/{$this->account->id}"), ['may_be_named' => true])->assertOk();
         $send = fn (int $step, string $body, string $status) => OutreachSend::query()->create(['workspace_id' => $this->space->id, 'lead_id' => $this->lead(['website' => "https://l$step.example"])->id, 'step' => $step, 'subject' => 'Hi', 'body' => $body, 'status' => $status]);
         $name = $this->account->name;

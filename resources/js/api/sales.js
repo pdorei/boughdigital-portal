@@ -11,6 +11,10 @@ export const deleteLead = (slug, id) => workspaceRequest(slug, `/sales/leads/${i
 export const replyToLead = (slug, id, data) => workspaceRequest(slug, `/sales/leads/${id}/reply`, formBody('POST', data));
 export const convertLead = (slug, id) => workspaceRequest(slug, `/sales/leads/${id}/convert`, jsonBody('POST', {}));
 export const scheduleLeadEmail = (slug, id, data) => workspaceRequest(slug, `/sales/leads/${id}/sends`, jsonBody('POST', data));
+export const getSendReview = (slug, id) => workspaceRequest(slug, `/sales/sends/${id}/review`);
+export const approveSend = (slug, id, approved) => workspaceRequest(slug, `/sales/sends/${id}/approve`, jsonBody('POST', { approved }));
+export const rewriteSend = (slug, id, data) => workspaceRequest(slug, `/sales/sends/${id}`, jsonBody('PATCH', data));
+export const reviewLeadText = (slug, id, body) => workspaceRequest(slug, `/sales/leads/${id}/review`, jsonBody('POST', { body }));
 export const draftLeadMessage = (slug, id) => workspaceRequest(slug, `/sales/leads/${id}/draft`, jsonBody('POST', {}));
 export const queueProposal = (slug, id, rebuild = false) => workspaceRequest(slug, `/sales/leads/${id}/proposal`, jsonBody('POST', { rebuild }));
 export const saveProposal = (slug, id, data) => workspaceRequest(slug, `/sales/leads/${id}/proposal`, jsonBody('PUT', data));

@@ -41,6 +41,7 @@ class SalesCompletionTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
         $this->travelTo(CarbonImmutable::parse('2026-03-10 09:00', 'Australia/Sydney'));
         $this->app->instance(PublicPage::class, new PublicPage(fn () => ['93.184.216.34']));
         Http::preventStrayRequests();

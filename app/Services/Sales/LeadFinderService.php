@@ -34,7 +34,7 @@ class LeadFinderService
 
         return [
             'dry_run' => true, 'saved' => 0,
-            'steps' => ["Search Google Places for \"$query\"", 'Skip businesses already in the lead database', 'Start with the strongest: most and best reviews, and most traffic when Semrush is connected', config('portal.collect_website_emails') === true ? 'Read each website for its name and an email address or contact form' : 'Read each website for its name and contact form. Email addresses are not saved', "Save up to $count of them as leads", 'Prepare a proposal page for each, if you choose that', app(OutreachService::class)->settings($workspace)['automatic'] ? 'Share each page and plan the first email, because automatic sending is on' : 'Nothing is sent: automatic sending is off'],
+            'steps' => ["Search Google Places for \"$query\"", 'Skip businesses already in the lead database', 'Start with the strongest: most and best reviews, and most traffic when Semrush is connected', config('portal.collect_website_emails') === true ? 'Read each website for its name and an email address or contact form' : 'Read each website for its name and contact form. Email addresses are not saved', "Save up to $count of them as leads", 'Prepare a proposal page for each, if you choose that', ($settings = app(OutreachService::class)->settings($workspace))['automatic'] ? ($settings['review'] ? 'Write the first email. A person approves it with the page before it leaves' : 'Share each page and plan the first email, because automatic sending is on') : 'Nothing is sent: automatic sending is off'],
             'examples' => array_map(fn (int $i) => ['company' => "Example business $i", 'website' => "https://business-$i.example"], range(1, min(3, $count))),
         ];
     }

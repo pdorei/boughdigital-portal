@@ -31,6 +31,7 @@ class OutreachFinalTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
         Http::preventStrayRequests();
     }
 

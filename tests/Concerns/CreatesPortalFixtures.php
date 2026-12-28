@@ -68,6 +68,14 @@ trait CreatesPortalFixtures
         ])->refresh();
     }
 
+    /** For tests of the hours, the limit or the follow-ups. The review itself is in OutreachReviewTest. */
+    protected function withoutReview(?Workspace $workspace = null): void
+    {
+        $workspace ??= $this->space;
+        $settings = $workspace->refresh()->settings ?? [];
+        $workspace->update(['settings' => [...$settings, 'sales' => [...$settings['sales'] ?? [], 'review' => false]]]);
+    }
+
     protected function lead(array $attributes = []): Lead
     {
         $data = ['company' => 'Harbour Plumbing', 'website' => 'https://harbour.example', 'email' => 'hello@harbour.example', ...$attributes];

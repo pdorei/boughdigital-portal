@@ -79,7 +79,7 @@ class EmailTemplateService
             $subject !== '' && mb_strlen($subject) > 5 && mb_strtoupper($subject) === $subject ? 'The subject is in capital letters.' : null,
             preg_match('/!{2,}|\bfree\b|\bguarantee|\bact now\b/i', "$subject $body") ? 'Words like "free" or "guarantee", or several exclamation marks, can look like spam.' : null,
         ]));
-        $result = ['blocking' => array_values(array_filter([$this->outreach->problem($lead), OutreachService::unreadable($lead, "$subject\n$body")])), 'advice' => $advice, 'source' => 'rules'];
+        $result = ['blocking' => array_values(array_filter([$this->outreach->problem($lead), OutreachService::unreadable($lead, "$subject\n$body", $this->outreach->settings($lead->workspace)['review'])])), 'advice' => $advice, 'source' => 'rules'];
         if (! $this->ai->isAvailable()) {
             return $result;
         }

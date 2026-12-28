@@ -14,7 +14,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 
 const TYPES = ['Audit fix', 'Upload', 'Request'];
 
-export default function TaskFormModal({ task = null, formOptions = {}, defaultClientId = null, onClose, onSaved }) {
+export default function TaskFormModal({ task = null, formOptions = {}, defaultClientId = null, clientRequired = false, onClose, onSaved }) {
     const { can: allowed } = usePermissions();
     const { options, workspaceSlug } = useWorkspace();
     const categories = useResource(() => getTaskCategories(workspaceSlug));
@@ -65,7 +65,8 @@ export default function TaskFormModal({ task = null, formOptions = {}, defaultCl
                         name="client_id"
                         label="Client"
                         defaultValue={task?.client_id ?? defaultClientId ?? ''}
-                        options={[{ value: '', label: 'No client (workspace task)' }, ...(formOptions.clients || [])]}
+                        required={clientRequired}
+                        options={[clientRequired ? { value: '', label: 'Choose a client', disabled: true } : { value: '', label: 'No client (workspace task)' }, ...(formOptions.clients || [])]}
                         error={errors.client_id?.[0]}
                     />
                     <Select

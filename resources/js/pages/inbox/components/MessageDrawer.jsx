@@ -24,7 +24,7 @@ export const ANSWER = { simulated: 'Answer simulated, not sent', portal: 'Answer
 
 export default function MessageDrawer({ id, base, clients, onClose, onChanged }) {
     const { options, workspaceSlug } = useWorkspace();
-    const { formatDateTime } = useDateFormatter();
+    const { formatDate, formatDateTime } = useDateFormatter();
     const { busy, feedback, notify, run } = useAction();
     const resource = useResource(() => getMessage(workspaceSlug, id), [id]);
     const [documents, setDocuments] = useState([]);
@@ -72,6 +72,7 @@ export default function MessageDrawer({ id, base, clients, onClose, onChanged })
                         {message.media?.status === 'failed' ? <div className="notice notice-warning"><p>{message.media.error}</p>{message.can.reply ? <Button icon={RefreshCw} variant="secondary" loading={busy} onClick={reread}>Try again</Button> : null}</div> : null}
                         {message.needs_review ? <p className="notice notice-warning">Nobody has confirmed what this is about. Choose the category to send it to the right person.</p> : null}
                         {message.routing_note ? <p className="muted text-sm">{message.routing_note}</p> : null}
+                        {message.task ? <p className={`notice${message.task.needs_date ? ' notice-warning' : ''}`}>Task from this message: <a className="link" href={`${base}/tasks?task=${message.task.id}`}>{message.task.title}</a>. {message.task.needs_date ? `It has no due date yet.${message.task.owner ? ` ${message.task.owner} still has to set one.` : ''}` : message.task.due_date ? `Due ${formatDate(message.task.due_date)}.` : ''}</p> : null}
                         {message.suggestion ? <Suggestion message={message} base={base} busy={busy} onDecide={decide} /> : null}
                         <div className="form-row">
                             {message.can.reassign ? <Select key={`c-${message.category}`} label={message.triage_source === 'ai' && !message.needs_review ? `Category (AI, ${message.confidence}% sure)` : 'Category'} value={message.category || ''} disabled={busy} onChange={(event) => act('confirm', { category: event.target.value }, 'Category saved.')} options={[...(message.category ? [] : [{ value: '', label: 'Choose a category', disabled: true }]), ...options.inbox_categories]} /> : null}

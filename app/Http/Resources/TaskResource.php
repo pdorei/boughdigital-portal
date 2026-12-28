@@ -19,6 +19,8 @@ class TaskResource extends JsonResource
             'status' => $this->status->value,
             'priority' => $this->priority->value,
             'source' => $this->source,
+            'message_id' => $this->resource->messageId,
+            'needs_date' => $this->resource->needsDate(),
             'task_type' => $this->task_type,
             'task_category_id' => $this->task_category_id,
             'category' => $this->whenLoaded('category', fn () => $this->category?->only(['id', 'name', 'colour'])),

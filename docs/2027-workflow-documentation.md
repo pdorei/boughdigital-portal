@@ -113,13 +113,20 @@ Messages come from the client portal, Gmail, WhatsApp, or are added by hand. Gma
 
 | Label | What happens |
 |---|---|
-| New request | A task is created for the client’s Team Leader |
+| New request | A task is created for the client’s Team Leader, who is asked to set a due date |
 | Billing | Goes to an Admin |
 | Complaint | Goes to the Team Leader, and managers are told |
 | Reply from a lead | The lead becomes Replied and its planned emails are cancelled |
 | Approval or revision | The Team Leader gets a suggestion and decides |
 
 Claude applies the label when it is connected; otherwise fixed rules do. An uncertain label is marked for review.
+
+### From a message to the action plan
+
+- The task links to its message, and the message to its task. The link appears only for a person who may read that message.
+- Without a date the task is under **Action plans → No due date**, together with open pieces and planned entries that have none.
+- **Add task** makes a task for a client. The row menu assigns an owner and sets the due date.
+- An active client with nothing planned for next month gets a warning. Content counts by its due date, or by its publish date when it has no due date.
 
 ### Approvals and revisions in a message
 

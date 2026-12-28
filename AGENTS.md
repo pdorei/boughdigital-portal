@@ -1014,6 +1014,7 @@ Content requires the relevant permission and client access. Assigned contributor
 - New staff get a one-time link from `InvitationService`, never a password. Clients are never invited by email there.
 - `writer_profiles` holds the working details (location, Slack, hours, Team Leader) of every staff role, not only writers. Save them through `StaffDetailsService`.
 - An entry without a publish date sits in the calendar on its due date.
+- Rows of the action plan may have no due date (`due` is null). They belong in the `no_date` tab and never count as overdue. Who may open the message behind a task is decided by `InboxMessage::visibleTo` only.
 - Give each `throttle:` its own named counter (`throttle:5,1,training.draft:`). Without a name, all limited routes share one counter per person.
 
 # Database Rules, Jobs and Live Updates

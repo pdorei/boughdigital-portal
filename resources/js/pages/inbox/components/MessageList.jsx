@@ -36,13 +36,21 @@ export default function MessageList({ base }) {
     const { formatDateTime } = useDateFormatter();
     const { feedback, notify } = useAction();
     const clients = useClientChoices(can('workspace.clients.view'));
-    const [openId, setOpenId] = useState(null);
+    const [openId, setOpenId] = useState(() => Number(new URLSearchParams(window.location.search).get('message')) || null);
     const [adding, setAdding] = useState(false);
     const list = usePaginatedList((params) => getMessages(workspaceSlug, params), { initialFilters: { status: 'open', category: '', needs_review: '', to_decide: '', assigned_to: '', ...fromUrl() }, perPage: 25 });
     // Only for people who see every message; others get an empty list.
     const owners = useResource(() => getMessageOwners(workspaceSlug));
     const reload = () => { list.reload(); owners.reload(); refreshNavBadges(); };
     useLive('inbox', reload);
+
+    function close() {
+        setOpenId(null);
+        // A link to one message (?message=5) is done, so a reload does not open it again.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('message');
+        window.history.replaceState(null, '', url);
+    }
 
     return (
         <div className="form-stack">
@@ -69,7 +77,7 @@ export default function MessageList({ base }) {
                     <Pagination meta={list.meta} onPageChange={list.setPage} />
                 </>
             ) : <EmptyState icon={Inbox} title="No messages here" copy="Portal requests arrive by themselves. Add messages from other channels by hand." />}
-            {openId ? <MessageDrawer id={openId} base={base} clients={clients} onClose={() => setOpenId(null)} onChanged={reload} /> : null}
+            {openId ? <MessageDrawer id={openId} base={base} clients={clients} onClose={close} onChanged={reload} /> : null}
             {adding ? (
                 <FormModal
                     title="Add message"

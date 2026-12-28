@@ -247,6 +247,7 @@ class InboxController extends FeatureController
             'assignees' => $user->hasPermission('inbox.messages.reassign', $workspace) ? $this->inbox->assignees($message) : [],
             'documents' => $message->client_id && $user->hasPermission('operations.documents.view', $workspace) ? ClientDocument::query()->where('client_id', $message->client_id)->whereNotNull('storage_path')->latest('id')->limit(100)->get(['id', 'title'])->map(fn ($document) => ['value' => $document->id, 'label' => $document->title]) : [],
             'suggestion' => $this->suggestion($message),
+            'task' => ($task = $this->inbox->taskFor($message, $user)) ? ['id' => $task->id, 'title' => $task->title, 'owner' => $task->assignee?->name, 'due_date' => $task->due_date?->toDateString(), 'needs_date' => $task->needsDate()] : null,
             'live' => OutboundMail::isLive(),
             'can' => ['reply' => $message->status === 'open' && $user->hasPermission('inbox.messages.reply', $workspace), 'reassign' => $user->hasPermission('inbox.messages.reassign', $workspace)],
         ]);

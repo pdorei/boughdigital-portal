@@ -40,6 +40,7 @@ class TaskController extends Controller
     {
         $task = $this->tasks->findInWorkspace($this->tenant->workspace(), $task);
         $this->authorize('view', $task);
+        Task::linkMessages([$task], request()->user(), $this->tenant->workspace());
 
         return new TaskResource($task->load(['client:id,name,slug', 'assignee:id,name', 'category:id,name,colour']));
     }

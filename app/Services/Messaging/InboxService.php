@@ -191,6 +191,12 @@ class InboxService
         return User::query()->whereIn('id', $open->keys())->orderBy('name')->get(['id', 'name'])->map(fn (User $person) => ['value' => $person->id, 'label' => $person->name, 'open' => (int) $open[$person->id]])->all();
     }
 
+    /** The task made from this message, for a person who may see that task. */
+    public function taskFor(InboxMessage $message, User $user): ?Task
+    {
+        return Task::query()->visibleTo($user, $message->workspace)->where('metadata->inbox_message_id', $message->id)->with('assignee:id,name')->first();
+    }
+
     public function find(Workspace $workspace, User $user, int $id): InboxMessage
     {
         return $this->visible($workspace, $user)->findOrFail($id);
@@ -423,7 +429,7 @@ class InboxService
 
             if ($client && $sure) {
                 $note .= match ($message->category) {
-                    InboxCategory::NewRequest => $this->createTask($message, $client) ? '. Task created' : '',
+                    InboxCategory::NewRequest => $this->createTask($message, $client, $keepAssignee && $message->assigned_to ? $message->assigned_to : $owner) ? '. Task created' : '',
                     default => '',
                 };
             }
@@ -437,15 +443,17 @@ class InboxService
         });
     }
 
-    private function createTask(InboxMessage $message, Client $client): bool
+    /** The task has no date yet, so its owner is asked for one. Without a Team Leader that is the person who got the message. */
+    private function createTask(InboxMessage $message, Client $client, ?int $messageOwner): bool
     {
         if (Task::query()->where('workspace_id', $client->workspace_id)->where('metadata->inbox_message_id', $message->id)->exists()) {
             return true;
         }
-        Task::query()->create([
+        $task = Task::query()->create([
             'workspace_id' => $client->workspace_id, 'client_id' => $client->id, 'assigned_to' => $this->leaders->for($client)?->id, 'title' => 'Client request: '.mb_substr($message->body, 0, 120),
             'description' => $message->body, 'status' => 'backlog', 'priority' => 'normal', 'source' => 'inbox', 'task_type' => 'Request', 'metadata' => ['inbox_message_id' => $message->id],
         ]);
+        $this->notifier->send($client->workspace_id, [$task->assigned_to ?? $messageOwner], 'task.needs_date', "A message from {$message->from_name} became a task for {$client->name}. Set a due date.", "tasks?task=$task->id", (string) $task->id);
 
         return true;
     }
@@ -453,14 +461,8 @@ class InboxService
     private function visible(Workspace $workspace, User $user): Builder
     {
         abort_unless($user->hasPermission('inbox.messages.view', $workspace), 403);
-        $query = InboxMessage::query()->whereBelongsTo($workspace);
 
-        return match ($user->roleInWorkspace($workspace)) {
-            UserRole::SuperAdmin, UserRole::Admin => $query,
-            // An old assignment does not outlive access to the client.
-            UserRole::TeamLeader => $query->where('assigned_to', $user->id)->where(fn ($q) => $q->whereNull('client_id')->orWhereIn('client_id', $user->grantedClients($workspace->id)->select('clients.id'))),
-            default => $query->where('assigned_to', $user->id)->whereNull('client_id'),
-        };
+        return InboxMessage::query()->visibleTo($user, $workspace);
     }
 
     private function authorize(User $user, InboxMessage $message, string $permission): void

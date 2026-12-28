@@ -21,6 +21,26 @@ class Task extends Model
     /** Kinds of task beside the ordinary one. */
     public const TYPES = [self::AUDIT_FIX, 'Upload', 'Request'];
 
+    /** The client message this task was made from, for a person who may read it. Filled by linkMessages(). */
+    public ?int $messageId = null;
+
+    /** @param iterable<Task> $tasks */
+    public static function linkMessages(iterable $tasks, User $user, Workspace $workspace): void
+    {
+        $ids = collect($tasks)->mapWithKeys(fn (Task $task) => [$task->id => $task->metadata['inbox_message_id'] ?? null])->filter();
+        $readable = $ids->isEmpty() ? collect() : InboxMessage::query()->visibleTo($user, $workspace)->whereKey($ids->unique()->values())->pluck('id');
+        foreach ($tasks as $task) {
+            $id = $ids[$task->id] ?? null;
+            $task->messageId = $id && $readable->contains($id) ? (int) $id : null;
+        }
+    }
+
+    /** Made from a client's message and still without a date. */
+    public function needsDate(): bool
+    {
+        return $this->source === 'inbox' && ! $this->due_date && $this->status !== TaskStatus::Completed;
+    }
+
     public function workspace(): BelongsTo
     {
         return $this->belongsTo(Workspace::class);

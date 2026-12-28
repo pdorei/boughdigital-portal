@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ErrorState from '@/components/ui/ErrorState';
@@ -8,7 +8,7 @@ import Toast from '@/components/ui/Toast';
 import FilterBar from '@/components/forms/FilterBar';
 import SearchInput from '@/components/forms/SearchInput';
 import Select from '@/components/forms/Select';
-import { deleteTask, getTasks, updateTaskStatus } from '@/api/tasks';
+import { deleteTask, getTask, getTasks, updateTaskStatus } from '@/api/tasks';
 import { usePaginatedList } from '@/hooks/usePaginatedList';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useLive } from '@/hooks/useLive';
@@ -32,6 +32,13 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
         syncUrl,
     });
     useLive('tasks', list.reload);
+
+    // A link such as ?task=5 opens that task. The list rewrites the address, so it is read once.
+    const [linked] = useState(() => (syncUrl ? new URLSearchParams(window.location.search).get('task') : null));
+    useEffect(() => {
+        if (!linked) return;
+        getTask(workspaceSlug, linked).then((response) => setModal({ type: 'details', task: response.data })).catch(() => report('This task no longer exists, or you cannot open it.', 'error'));
+    }, [linked, workspaceSlug]);
 
     function report(message, tone = 'success') {
         setFeedback({ message, tone });
@@ -102,7 +109,7 @@ export default function TaskManager({ base, formOptions = {}, fixedFilters = {},
                 <TaskFormModal task={modal.task} formOptions={formOptions} defaultClientId={fixedFilters.client_id} onClose={() => setModal(null)} onSaved={saved} />
             ) : null}
             {modal?.type === 'details' ? (
-                <TaskDetailsModal task={modal.task} onClose={() => setModal(null)} onEdit={(task) => setModal({ type: 'form', task })} />
+                <TaskDetailsModal task={modal.task} base={base} onClose={() => setModal(null)} onEdit={(task) => setModal({ type: 'form', task })} />
             ) : null}
         </div>
     );

@@ -41,7 +41,9 @@ class DeliveryOverviewTest extends TestCase
         $task = Task::query()->create(['workspace_id' => $this->space->id, 'client_id' => $this->account->id, 'title' => 'Broken links', 'status' => 'backlog', 'priority' => 'normal', 'task_type' => 'Audit fix', 'source' => 'manual']);
         $this->as('va')->postJson($this->url("delivery/articles/$piece->id/actions/publish"), ['published_url' => 'https://acorn.example/fees'])->assertOk();
         $this->as('team_leader');
-        $this->assertNotContains('Broken links', array_column($this->rows(), 'title'));
+        // Open and undated: listed without a date. Once finished it gets the day it was finished.
+        $open = collect($this->rows())->firstWhere('title', 'Broken links');
+        $this->assertSame([null, false, null], [$open['due'], $open['done'], $open['flag']]);
         $this->patchJson($this->url("tasks/$task->id/status"), ['status' => 'completed'])->assertSuccessful();
         $rows = collect($this->rows());
         $this->assertSame(['"lawyer cost" entered the top 10', '"lawyer cost" entered the top 3', '"lawyer cost" fell 10 places'], $rows->where('kind', 'ranking')->pluck('title')->all());

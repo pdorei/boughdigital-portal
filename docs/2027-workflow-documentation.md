@@ -113,7 +113,7 @@ Messages come from the client portal, Gmail, WhatsApp, or are added by hand. Gma
 
 | Label | What happens |
 |---|---|
-| New request | A task is created for the client’s Team Leader, who is asked to set a due date |
+| New request | A task is suggested. **Make a task** asks for the title, owner and due date; nothing is made before that |
 | Billing | Goes to an Admin |
 | Complaint | Goes to the Team Leader, and managers are told |
 | Reply from a lead | The lead becomes Replied and its planned emails are cancelled |

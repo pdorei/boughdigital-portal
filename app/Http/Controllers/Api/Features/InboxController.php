@@ -98,8 +98,9 @@ class InboxController extends FeatureController
     public function decide(Request $request, string $workspace, int $message): JsonResponse
     {
         $data = $request->validate([
-            'action' => ['required', Rule::in(['approve', 'changes', 'clarify', 'dismiss'])], 'article_id' => ['nullable', 'integer'],
+            'action' => ['required', Rule::in(['approve', 'changes', 'clarify', 'dismiss', 'task'])], 'article_id' => ['nullable', 'integer'],
             'stage' => ['nullable', 'string', 'max:30'], 'note' => ['nullable', 'string', 'max:5000'],
+            'title' => ['required_if:action,task', 'nullable', 'string', 'max:255'], 'assigned_to' => ['nullable', 'integer'], 'due_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         return $this->after($request, $this->inbox->decide($this->find($request, $message), $request->user(), $data));
@@ -266,6 +267,7 @@ class InboxController extends FeatureController
 
         return [
             'status' => $message->suggestion_status, 'action' => $message->suggested_action, 'article_id' => $message->suggested_article_id, 'reason' => $message->suggestion_reason,
+            'task' => $this->inbox->taskForm($message, $user),
             'pieces' => $message->suggestion_status === 'dismissed' ? [] : $this->inbox->choices($message, $user),
             'decisions' => $decisions->map(fn (MessageDecision $decision) => [
                 'id' => $decision->id, 'action' => $decision->action, 'outcome' => $decision->outcome, 'suggested_action' => $decision->suggested_action, 'category' => $decision->category?->label(), 'confidence' => $decision->confidence, 'classified_by' => $decision->classified_by,

@@ -25,6 +25,7 @@ use App\Services\Delivery\DeliveryWorkflowService;
 use App\Services\Notifications\PortalNotifier;
 use App\Services\Sales\LeadService;
 use App\Services\Sales\OutreachService;
+use App\Services\Tasks\TaskService;
 use App\Support\Pagination;
 use App\Support\Tenancy\DatabaseContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -37,8 +38,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Incoming messages from every channel. Triage labels and routes a message;
  * when it is not sure, a person confirms the category before anything is
- * created from it. Approvals and revisions are suggested, never applied: a
- * piece changes only when a person decides, through the delivery workflow.
+ * created from it. Approvals, revisions and new requests are suggested, never
+ * applied: a piece changes, or a task is made, only when a person decides.
  */
 class InboxService
 {
@@ -52,7 +53,7 @@ class InboxService
         private ActivityLogger $activity,
         private OutboxService $outbox,
         private LeadService $leads, private TeamLeaderService $leaders, private MessageFileService $files,
-        private MessageAdvisor $advisor, private DeliveryWorkflowService $workflow, private MessageSettings $settings) {}
+        private MessageAdvisor $advisor, private DeliveryWorkflowService $workflow, private MessageSettings $settings, private TaskService $tasks) {}
 
     /** @param array{channel: string, from_name: string, body: string, from_address?: ?string, external_id?: ?string, client_id?: ?int, lead_id?: ?int, article_id?: ?int} $data
      * @param  list<UploadedFile>  $files */
@@ -284,10 +285,10 @@ class InboxService
     }
 
     /**
-     * The only way a client's message changes a piece: a person names the
-     * action and the piece, and the delivery workflow checks both again.
+     * The only way a client's message changes a piece or becomes a task: a person
+     * names the action and the piece, and the delivery workflow checks both again.
      *
-     * @param  array{action: string, article_id?: ?int, stage?: ?string, note?: ?string}  $data
+     * @param  array{action: string, article_id?: ?int, stage?: ?string, note?: ?string, title?: ?string, assigned_to?: ?int, due_date?: ?string}  $data
      */
     public function decide(InboxMessage $message, User $user, array $data): InboxMessage
     {
@@ -314,6 +315,15 @@ class InboxService
                 }
                 $this->reply($message, $user, $note);
                 $this->record($message->refresh(), $user, 'clarify', null, note: $note);
+            } elseif ($data['action'] === 'task') {
+                if ($message->category !== InboxCategory::NewRequest) {
+                    $fail('action', 'Set the category to New request first.');
+                }
+                if ($message->hasTask()) {
+                    $fail('action', 'This message already became a task.');
+                }
+                $this->tasks->create($message->workspace, $user, [...Arr::only($data, ['title', 'assigned_to', 'due_date']), 'client_id' => $message->client_id, 'description' => $message->body, 'task_type' => 'Request'], message: $message);
+                $this->record($message, $user, 'task', null);
             } else {
                 $article = empty($data['article_id']) ? null : $message->client->articles()->whereNotNull('stage')->lockForUpdate()->find($data['article_id']);
                 if (! $article) {
@@ -342,6 +352,16 @@ class InboxService
 
             return $message;
         });
+    }
+
+    /** What the form for a task starts with, or null when this person cannot make one from the message. */
+    public function taskForm(InboxMessage $message, User $user): ?array
+    {
+        if (! $message->client || $message->category !== InboxCategory::NewRequest || $message->suggestion_status === 'dismissed' || ! $user->can('create', [Task::class, $message->workspace]) || $message->hasTask()) {
+            return null;
+        }
+
+        return ['title' => 'Client request: '.mb_substr((string) preg_replace('/\s+/u', ' ', trim($message->body)), 0, 120), 'assigned_to' => $this->leaders->for($message->client)?->id, 'assignees' => $this->tasks->assignees($message->workspace, $user)];
     }
 
     /** Pieces the message could be about, with what this person may do to each. */
@@ -405,7 +425,6 @@ class InboxService
             $workspaceId = $message->workspace_id;
             $managers = $this->notifier->managers($workspaceId);
             $admin = $this->notifier->members($workspaceId, UserRole::Admin)->first() ?? $managers->first();
-            $sure = ! $message->needs_review;
             $client = $message->client;
 
             if ($message->lead) {
@@ -427,12 +446,6 @@ class InboxService
                 [$owner, $note, $event, $text] = [$admin, $client ? $this->leaders->problem($client) : 'Unknown sender', 'inbox.assigned', "A message from {$message->from_name} needs an owner."];
             }
 
-            if ($client && $sure) {
-                $note .= match ($message->category) {
-                    InboxCategory::NewRequest => $this->createTask($message, $client, $keepAssignee && $message->assigned_to ? $message->assigned_to : $owner) ? '. Task created' : '',
-                    default => '',
-                };
-            }
             $note .= $message->suggestion_status === 'open' ? self::UNDECIDED : '';
             $message->update(['assigned_to' => $keepAssignee && $message->assigned_to ? $message->assigned_to : $owner, 'routing_note' => $note]);
             $this->notifier->send($workspaceId, [$message->assigned_to], $event, $text, 'inbox', (string) $message->id);
@@ -441,21 +454,6 @@ class InboxService
             }
 
         });
-    }
-
-    /** The task has no date yet, so its owner is asked for one. Without a Team Leader that is the person who got the message. */
-    private function createTask(InboxMessage $message, Client $client, ?int $messageOwner): bool
-    {
-        if (Task::query()->where('workspace_id', $client->workspace_id)->where('metadata->inbox_message_id', $message->id)->exists()) {
-            return true;
-        }
-        $task = Task::query()->create([
-            'workspace_id' => $client->workspace_id, 'client_id' => $client->id, 'assigned_to' => $this->leaders->for($client)?->id, 'title' => 'Client request: '.mb_substr($message->body, 0, 120),
-            'description' => $message->body, 'status' => 'backlog', 'priority' => 'normal', 'source' => 'inbox', 'task_type' => 'Request', 'metadata' => ['inbox_message_id' => $message->id],
-        ]);
-        $this->notifier->send($client->workspace_id, [$task->assigned_to ?? $messageOwner], 'task.needs_date', "A message from {$message->from_name} became a task for {$client->name}. Set a due date.", "tasks?task=$task->id", (string) $task->id);
-
-        return true;
     }
 
     private function visible(Workspace $workspace, User $user): Builder

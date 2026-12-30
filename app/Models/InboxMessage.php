@@ -6,6 +6,7 @@ use App\Enums\InboxCategory;
 use App\Enums\MessageChannel;
 use App\Enums\UserRole;
 use App\Models\Concerns\BelongsToWorkspace;
+use App\Support\Tenancy\DatabaseContext;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,12 @@ class InboxMessage extends Model
     public function decisions(): HasMany
     {
         return $this->hasMany(MessageDecision::class);
+    }
+
+    /** One message becomes at most one task. Asked for the workspace, because the reader may not see that task. */
+    public function hasTask(): bool
+    {
+        return DatabaseContext::forWorkspace($this->workspace_id, fn () => Task::query()->where('workspace_id', $this->workspace_id)->where('metadata->inbox_message_id', $this->id)->exists());
     }
 
     public function client(): BelongsTo

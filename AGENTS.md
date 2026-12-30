@@ -983,7 +983,7 @@ Content requires the relevant permission and client access. Assigned contributor
 
 # Delivery, Client Email and AI
 
-- A client message never moves a piece by itself. `MessageAdvisor` only suggests; a person decides through `InboxService::decide()`. Approve and Request revisions in the client portal act at once.
+- A client message never moves a piece or makes a task by itself. `MessageAdvisor` only suggests; a person decides through `InboxService::decide()`. Approve and Request revisions in the client portal act at once.
 - Outside accounts (Google, Xero, WhatsApp, Places) go through `App\Services\Connectors\ServiceConnections`, one workspace each. Call `ServiceConnections::ensureLive()` before anything that creates, changes or sends outside. Add the switch of a new service to `staging_overrides`. Xero and WordPress get drafts only.
 - Connector jobs extend `ConnectorStep` and use the queue `connectors`.
 - `User::rememberingAccess()` is only for requests that read. Never use it for writing or MCP.
@@ -1004,6 +1004,7 @@ Content requires the relevant permission and client access. Assigned contributor
 - The Team Leader of a client is set only through `TeamLeaderService`. It must be an active Team Leader of the workspace with access to that client. Never pick one automatically.
 - Content types come from `ContentTypeService` (the enum plus the workspace's own rows), never from the `ContentType` enum alone. Figures a Super Admin may change come from `PortalDefaults::get()`, not from `config('portal…')`.
 - The text of a piece is stored as plain text with simple marks (`resources/js/editor/format.js`). Shared editing saves through `CollaborationService` and `DeliveryWorkflowService::saveDraft`; the Node server has no database access.
+- Upwork messages stay in Upwork. Never bring them into the inbox.
 - Client prices, margin and logins stay in `client_commercials` and `client_access_details`. Load them only behind their permission.
 - Read an outside page only through `PublicPage`, `WebsiteReader` or `FeedReader` (`App\Services\Web`). They refuse internal addresses, also after a redirect. Never call `Http` with an address someone typed.
 - Copies of notifications (`NotificationCopies`) are for staff only and never for clients. Notices about one writer's quality never go to Slack (`PortalNotifier::NOT_IN_SLACK`).

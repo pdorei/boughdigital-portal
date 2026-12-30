@@ -49,7 +49,7 @@ Steps 1 and 2 use up to 5 calls together. The portal allows itself 500 a day.
 **The small search**
 
 1. **Admin → Prompts and services → Data retention → Upwork → Preview.** It shows what would go. On the first day that is nothing.
-2. Press **Change** and choose **Remove it**, 24 hours. From now on the portal removes Upwork data every hour, shortly before it is a day old. Removed data cannot be brought back.
+2. Press **Change** and choose **Remove it**, 1 day. From now on the portal checks every hour and removes Upwork data before it is a day old. A longer time needs the written permission of Upwork, with its date and a note. Removed data cannot be brought back.
 3. **Upwork → Categories:** give one category two keywords.
 4. **Upwork → Overview → Check for new jobs.** Choose that one category. The dialog shows how many calls it needs.
 5. Wait for the result. It starts within a minute.

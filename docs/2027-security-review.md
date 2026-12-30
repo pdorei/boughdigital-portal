@@ -135,7 +135,8 @@ Git excludes all `.env.*` files except the example, database dumps, backups and 
 
 ## Rules of other companies
 
-- **Upwork** allows storing its data for 24 hours, and **Semrush** for one month without written consent.
+- **Upwork** allows storing its data for 24 hours. The portal keeps it no longer, unless a Super Admin records Upwork’s written permission.
+- **Semrush** allows it for one month without written consent.
 - The portal now removes expired data by itself. It collects nothing from either service until a Super Admin switches that removal on.
 - Semrush does not allow its data as input for AI without consent, so Claude does not get it.
 - What is still open with both services is in [data-retention.md](data-retention.md#to-settle-with-the-services).

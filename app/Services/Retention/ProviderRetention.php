@@ -28,15 +28,23 @@ class ProviderRetention
 
     private const KEY = 'data_retention';
 
-    /** @return array{mode: string, hours: int, since: ?string, removed_at: ?string, consent: ?array{reference: string, ai: bool, by: string, at: string}} */
+    /**
+     * "capped" is a longer time that was saved without a permission on record. The normal limit counts until there is one.
+     *
+     * @return array{mode: string, hours: int, capped: ?int, since: ?string, removed_at: ?string, consent: ?array{reference: string, date: ?string, ai: bool, by: string, at: string}}
+     */
     public static function settings(string $provider): array
     {
         $saved = self::saved()[$provider] ?? [];
-        $consent = $provider === self::SEMRUSH ? ($saved['consent'] ?? null) : null;
+        $consent = $saved['consent'] ?? null;
+        if ($provider === self::UPWORK && ! (filled($consent['reference'] ?? null) && filled($consent['date'] ?? null))) {
+            $consent = null;
+        }
         $most = self::limit($provider, $consent !== null);
 
         return [
             'mode' => $saved['mode'] ?? config('retention.default_mode'), 'hours' => max(1, min($most, (int) ($saved['hours'] ?? self::limit($provider)))),
+            'capped' => ($saved['hours'] ?? 0) > $most ? (int) $saved['hours'] : null,
             'since' => $saved['since'] ?? null, 'removed_at' => $saved['removed_at'] ?? null, 'consent' => $consent,
         ];
     }
@@ -76,23 +84,29 @@ class ProviderRetention
         return (bool) (self::settings(self::SEMRUSH)['consent']['ai'] ?? false);
     }
 
-    /** @param  array{mode: string, hours: int, reference?: ?string, ai?: bool}  $data */
+    /** @param  array{mode: string, hours: int, reference?: ?string, granted_on?: ?string, ai?: bool}  $data */
     public function save(User $user, string $provider, array $data): void
     {
         abort_unless($user->isSuperAdmin(), 403);
         $before = self::settings($provider);
-        $reference = $provider === self::SEMRUSH ? trim((string) ($data['reference'] ?? '')) : '';
+        $name = self::PROVIDERS[$provider];
+        $reference = trim((string) ($data['reference'] ?? ''));
+        $date = $provider === self::UPWORK ? ($data['granted_on'] ?? null) : null;
+        if ($provider === self::UPWORK && ($reference === '') !== blank($date)) {
+            throw ValidationException::withMessages($reference === '' ? ['reference' => 'Say who at Upwork gave the permission and where it is kept.'] : ['granted_on' => 'Enter the date of the written permission.']);
+        }
         $most = self::limit($provider, $reference !== '');
         if ($data['hours'] > $most) {
-            throw ValidationException::withMessages(['period' => $provider === self::UPWORK ? "Upwork allows $most hours at most." : ($reference === '' ? 'Without written consent of Semrush the longest period is '.($most / 24).' days.' : 'The longest period is '.($most / 24).' days.')]);
+            throw ValidationException::withMessages(['period' => ($reference === '' ? "Without written permission of $name the" : 'The').' longest period is '.($most === 24 ? '1 day' : $most / 24 .' days').'.']);
         }
         if (($data['ai'] ?? false) && $provider === self::SEMRUSH && $reference === '') {
             throw ValidationException::withMessages(['reference' => 'Say where the written consent of Semrush is kept.']);
         }
-        $same = $reference !== '' && $before['consent'] && $before['consent']['reference'] === $reference && $before['consent']['ai'] === (bool) ($data['ai'] ?? false);
-        $consent = $reference === '' ? null : ($same ? $before['consent'] : ['reference' => $reference, 'ai' => (bool) ($data['ai'] ?? false), 'by' => $user->name, 'at' => now()->toISOString()]);
+        $ai = $provider === self::SEMRUSH && ($data['ai'] ?? false);
+        $same = $reference !== '' && $before['consent'] && $before['consent']['reference'] === $reference && ($before['consent']['date'] ?? null) === $date && $before['consent']['ai'] === $ai;
+        $consent = $reference === '' ? null : ($same ? $before['consent'] : ['reference' => $reference, 'date' => $date, 'ai' => $ai, 'by' => $user->name, 'at' => now()->toISOString()]);
         $this->put($provider, ['mode' => $data['mode'], 'hours' => $data['hours'], 'consent' => $consent, 'since' => $before['mode'] === $data['mode'] && $before['since'] ? $before['since'] : now()->toISOString()]);
-        app(ActivityLogger::class)->log(ActivityEvent::RetentionUpdated, null, $user, null, ['service' => self::PROVIDERS[$provider], 'mode' => $data['mode'], 'hours' => $data['hours'], 'consent' => $consent ? $consent['reference'] : 'none', 'ai' => $consent['ai'] ?? false]);
+        app(ActivityLogger::class)->log(ActivityEvent::RetentionUpdated, null, $user, null, ['service' => self::PROVIDERS[$provider], 'mode' => $data['mode'], 'hours' => $data['hours'], 'consent' => $consent ? $consent['reference'].($date ? " ($date)" : '') : 'none', 'ai' => $consent['ai'] ?? false]);
     }
 
     /** Expired data was removed just now. */

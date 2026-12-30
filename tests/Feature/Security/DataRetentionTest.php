@@ -30,6 +30,8 @@ use App\Services\Upwork\UpworkJobDiscoveryService;
 use App\Support\Tenancy\DatabaseContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\CreatesPortalFixtures;
@@ -51,7 +53,7 @@ class DataRetentionTest extends TestCase
 
     private function removal(string $provider, array $more = [])
     {
-        return $this->as('owner')->putJson("/admin/api/retention/$provider", ['mode' => 'delete', 'period' => $provider === 'upwork' ? 24 : 30, ...$more]);
+        return $this->as('owner')->putJson("/admin/api/retention/$provider", ['mode' => 'delete', 'period' => $provider === 'upwork' ? 1 : 30, ...$more]);
     }
 
     /** The schedule: nobody is signed in. */
@@ -171,7 +173,7 @@ class DataRetentionTest extends TestCase
     public function test_the_schedule_removes_upwork_data_without_a_signed_in_person(): void
     {
         $this->removal('upwork')->assertOk();
-        $this->job(['first_seen_at' => now()->subHours(21)]);
+        $this->job(['first_seen_at' => now()->subHours(19)]);
         $this->hourly();
         $this->assertSame(1, UpworkJob::query()->count());
         $this->travel(2)->hours();
@@ -181,6 +183,62 @@ class DataRetentionTest extends TestCase
         $this->assertSame(['delete', 1, null], [$run->mode, $run->total, $run->user_id]);
         $this->hourly();
         $this->assertSame($run->id, RetentionRun::query()->max('id'), 'An hour without anything to remove adds no line.');
+    }
+
+    public function test_upwork_data_never_gets_older_than_a_day(): void
+    {
+        $this->assertSame([24, null], [ProviderRetention::settings('upwork')['hours'], ProviderRetention::settings('upwork')['capped']]);
+        $this->removal('upwork')->assertOk();
+        // The question was read with the job, long before somebody wrote the proposal.
+        $job = $this->job(['first_seen_at' => now()]);
+        $this->travel(15)->hours();
+        $proposal = $this->proposal($job, ['created_at' => now()]);
+        $this->travel(4)->hours();
+        $this->hourly();
+        $this->assertSame('Why you?', $proposal->refresh()->screening_answers[0]['question']);
+        // Removal runs every hour. Even when three runs are missed, everything goes in time.
+        $this->travel(260)->minutes();
+        $this->hourly();
+        $this->assertSame(['', ProviderDataSweep::REMOVED], [$proposal->refresh()->screening_answers[0]['question'], $job->refresh()->title]);
+    }
+
+    public function test_a_longer_time_for_upwork_needs_the_written_permission_on_record(): void
+    {
+        $this->removal('upwork', ['period' => 30])->assertJsonValidationErrors('period');
+        $this->removal('upwork', ['period' => 30, 'reference' => 'Letter of Upwork'])->assertJsonValidationErrors('granted_on');
+        $this->removal('upwork', ['period' => 30, 'granted_on' => now()->toDateString()])->assertJsonValidationErrors('reference');
+        $this->removal('upwork', ['period' => 30, 'reference' => 'Letter of Upwork', 'granted_on' => now()->addDays(2)->toDateString()])->assertJsonValidationErrors('granted_on');
+        $this->assertSame(24, ProviderRetention::settings('upwork')['hours']);
+
+        $permission = ['reference' => 'Letter of Upwork', 'granted_on' => now()->toDateString()];
+        $this->removal('upwork', ['period' => 31, ...$permission])->assertJsonValidationErrors('period');
+        $this->removal('upwork', ['period' => 30, ...$permission])->assertOk()->assertJsonPath('data.services.0.hours', 720)->assertJsonPath('data.services.0.capped', null)
+            ->assertJsonPath('data.services.0.consent.reference', 'Letter of Upwork')->assertJsonPath('data.services.0.consent.date', now()->toDateString())->assertJsonPath('data.services.0.consent.ai', false);
+        $this->job(['first_seen_at' => now()->subDays(29)]);
+        $this->hourly();
+        $this->assertSame(1, UpworkJob::query()->count());
+        // Without the permission the long time is refused, and a day counts again.
+        $this->removal('upwork', ['period' => 30])->assertJsonValidationErrors('period');
+        $this->removal('upwork')->assertOk()->assertJsonPath('data.services.0.consent', null);
+        $this->hourly();
+        $this->assertSame(0, UpworkJob::query()->count());
+    }
+
+    /** @return array<string, array{0: ?array<string, mixed>}> */
+    public static function incompletePermissions(): array
+    {
+        return ['none' => [null], 'no date' => [['reference' => 'A letter', 'date' => null, 'ai' => false]], 'no note' => [['reference' => '', 'date' => '2026-12-01', 'ai' => false]]];
+    }
+
+    #[DataProvider('incompletePermissions')]
+    public function test_a_longer_time_saved_earlier_counts_as_a_day_until_there_is_a_permission(?array $consent): void
+    {
+        DB::table('application_settings')->insert(['key' => 'data_retention', 'encrypted_value' => json_encode(['upwork' => ['mode' => 'delete', 'hours' => 720, 'consent' => $consent, 'since' => now()->toISOString()]]), 'updated_at' => now()]);
+        Cache::forget('data.retention');
+        $this->as('owner')->getJson('/admin/api/retention')->assertOk()->assertJsonPath('data.services.0.hours', 24)->assertJsonPath('data.services.0.capped', 720)->assertJsonPath('data.services.0.consent', null);
+        $this->job(['first_seen_at' => now()->subHours(23)]);
+        $this->hourly();
+        $this->assertSame(0, UpworkJob::query()->count());
     }
 
     public function test_new_upwork_records_keep_the_job_out_of_the_log(): void
@@ -272,13 +330,13 @@ class DataRetentionTest extends TestCase
     /** @return array<string, array{0: string, 1: int, 2: bool}> */
     public static function periods(): array
     {
-        return ['Upwork, a day' => ['upwork', 24, true], 'Upwork, more' => ['upwork', 25, false], 'Semrush, a month' => ['semrush', 30, true], 'Semrush, more' => ['semrush', 31, false]];
+        return ['Upwork, a day' => ['upwork', 1, true], 'Upwork, more' => ['upwork', 2, false], 'Semrush, a month' => ['semrush', 30, true], 'Semrush, more' => ['semrush', 31, false]];
     }
 
     #[DataProvider('periods')]
-    public function test_nobody_can_keep_data_longer_than_the_terms_allow(string $provider, int $period, bool $allowed): void
+    public function test_nobody_can_keep_data_longer_than_the_limit(string $provider, int $period, bool $allowed): void
     {
-        $answer = $this->removal($provider, ['period' => $period, 'reference' => $provider === 'upwork' ? 'A letter' : null]);
+        $answer = $this->removal($provider, ['period' => $period]);
         $allowed ? $answer->assertOk() : $answer->assertJsonValidationErrors('period');
         $this->assertSame($allowed ? 1 : 0, ActivityLog::query()->where('action', 'platform.retention_updated')->count());
     }
@@ -292,6 +350,6 @@ class DataRetentionTest extends TestCase
             $this->postJson('/admin/api/retention/semrush/remove')->assertForbidden();
         }
         $this->as('owner')->postJson('/admin/api/retention/semrush/remove')->assertForbidden();
-        $this->getJson('/admin/api/retention')->assertOk()->assertJsonPath('data.services.0.mode', 'preview')->assertJsonPath('data.services.0.limit', 24);
+        $this->getJson('/admin/api/retention')->assertOk()->assertJsonPath('data.services.0.mode', 'preview')->assertJsonPath('data.services.0.limit', 24)->assertJsonPath('data.services.0.hours', 24);
     }
 }

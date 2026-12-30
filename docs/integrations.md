@@ -34,7 +34,7 @@ Field references below are line numbers in the Upwork GraphQL reference saved ou
 - `UpworkApiBudget` counts **every** Upwork request in `upwork_api_usage` before it is sent: search, job details, token exchange/refresh, account name lookup, connection test, schema check, identity lookup and proposal submit.
 - At most 500 calls a day (`config/upwork.php` → `budget.daily_calls`); search and job details stop at 450 so calls stay free for sending. The day follows `UPWORK_TIMEZONE`.
 - Upwork allows 300 requests a minute per IP and answers 429 when exceeded (docs 1538). On a 429 or a rate-limit error the portal stops all Upwork calls for 60 minutes (`rate_limit_cooldown_minutes`); runs record why they stopped.
-- Docs 1538 also say API data must not be cached for more than 24 hours. So jobs and everything else read from Upwork are removed after a day, and nothing is collected until a Super Admin has switched that removal on. See [data-retention.md](data-retention.md).
+- Docs 1538 also say API data must not be cached for more than 24 hours. So jobs and everything else read from Upwork are removed within a day, longer only with Upwork’s written permission on record, and nothing is collected until a Super Admin has switched that removal on. See [data-retention.md](data-retention.md).
 - If automatic checking is ever switched on, runs are at least 60 minutes apart (request validation and `UpworkJobDiscoveryService::intervalMinutes()`).
 
 ### Categories

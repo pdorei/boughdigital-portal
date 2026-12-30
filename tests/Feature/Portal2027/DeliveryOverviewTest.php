@@ -65,7 +65,8 @@ class DeliveryOverviewTest extends TestCase
     public function test_the_client_sees_planned_work_with_flags_and_names_only_when_shown(): void
     {
         $this->piece(['title' => 'Late piece', 'stage' => 'writing', 'due_date' => '2027-03-01', 'word_target' => 900]);
-        $this->account->calendarEntries()->create(['workspace_id' => $this->space->id, 'title' => 'Planned piece', 'target_keyword' => 'fees', 'notes' => 'INTERNAL', 'angle' => 'INTERNAL', 'status' => 'planned', 'content_type' => 'landing_page', 'due_date' => '2027-03-12', 'assigned_writer_id' => $this->people['writer']->id]);
+        $this->account->calendarEntries()->create(['workspace_id' => $this->space->id, 'title' => 'Planned piece', 'target_keyword' => 'fees', 'notes' => 'INTERNAL', 'angle' => 'INTERNAL', 'status' => 'planned', 'content_type' => 'landing_page', 'due_date' => '2027-03-12', 'assigned_writer_id' => $this->people['writer']->id])->forceFill(['visible_to_client' => true])->save();
+        $this->account->calendarEntries()->create(['workspace_id' => $this->space->id, 'title' => 'Not released', 'status' => 'planned', 'content_type' => 'article', 'due_date' => '2027-03-12']);
         $plan = $this->as('client')->getJson($this->url('portal/plan'))->assertOk();
         $this->assertSame(['Late piece'], array_column($plan->json('data.overdue'), 'title'));
         $this->assertSame([['Planned piece', 'due_soon']], array_map(fn ($row) => [$row['title'], $row['flag']], $plan->json('data.next')));

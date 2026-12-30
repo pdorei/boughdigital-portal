@@ -39,6 +39,11 @@ export function updateCalendarEntry(workspaceSlug, clientId, entryId, data) {
     return workspaceRequest(workspaceSlug, clientPath(clientId, `/content-calendar/${entryId}`), jsonBody('PATCH', data));
 }
 
+/** Shows the entry to the client, or asks their Team Leader to. */
+export function releaseCalendarEntry(workspaceSlug, clientId, entryId) {
+    return workspaceRequest(workspaceSlug, clientPath(clientId, `/content-calendar/${entryId}/release`), jsonBody('POST', {}));
+}
+
 export function deleteCalendarEntry(workspaceSlug, clientId, entryId) {
     return workspaceRequest(workspaceSlug, clientPath(clientId, `/content-calendar/${entryId}`), { method: 'DELETE' });
 }

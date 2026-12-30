@@ -194,7 +194,7 @@ class InboxController extends FeatureController
         return $this->data($this->email($this->outbox->send($this->findEmail($request, $email), $request->user())));
     }
 
-    /** Surveys, documents and tasks that wait for a Team Leader before the client sees them. */
+    /** Surveys, documents, tasks and content plans that wait for a Team Leader before the client sees them. */
     public function releases(Request $request): JsonResponse
     {
         return $this->data($this->releases->waiting($this->workspace(), $request->user()));
@@ -202,9 +202,9 @@ class InboxController extends FeatureController
 
     public function decideRelease(Request $request, string $workspace, int $release): JsonResponse
     {
-        $data = $request->validate(['approve' => ['required', 'boolean'], 'note' => ['nullable', 'string', 'max:1000']]);
+        $data = $request->validate(['approve' => ['required', 'boolean'], 'note' => ['nullable', 'string', 'max:1000'], 'content_hash' => ['nullable', 'string', 'size:64']]);
 
-        return $this->data($this->releases->decide($this->workspace(), $request->user(), $release, (bool) $data['approve'], $data['note'] ?? null)->only(['id', 'status']));
+        return $this->data($this->releases->decide($this->workspace(), $request->user(), $release, (bool) $data['approve'], $data['note'] ?? null, $data['content_hash'] ?? null)->only(['id', 'status']));
     }
 
     /** A file that came with a message; whoever may read the message may download it. */

@@ -69,15 +69,15 @@ class ClientPortalService
 
         return [
             'client' => ['id' => $client->id, 'name' => $client->name], 'words' => $this->plans->words($client, $this->plans->today($client->workspace)),
-            'waiting' => $client->articles()->where('stage', ArticleStage::ClientReview)->orderBy('due_date')->get(['id', 'title', 'due_date'])->map(fn ($article) => ['id' => $article->id, 'title' => $article->title, 'due' => $article->due_date?->toDateString()]),
-            'published' => $client->articles()->where('stage', ArticleStage::Published)->count(), 'survey_open' => $client->surveys()->whereNull('completed_at')->exists(),
+            'waiting' => $client->articles()->shownToClient()->where('stage', ArticleStage::ClientReview)->orderBy('due_date')->get(['id', 'title', 'due_date'])->map(fn ($article) => ['id' => $article->id, 'title' => $article->title, 'due' => $article->due_date?->toDateString()]),
+            'published' => $client->articles()->shownToClient()->where('stage', ArticleStage::Published)->count(), 'survey_open' => $client->surveys()->whereNull('completed_at')->exists(),
             'performance' => $performance,
         ];
     }
 
     public function content(Client $client): array
     {
-        return $client->articles()->whereNotNull('stage')->with($client->show_writer_names ? ['writer:id,name'] : [])->orderByRaw('due_date nulls last')->get()
+        return $client->articles()->shownToClient()->with($client->show_writer_names ? ['writer:id,name'] : [])->orderByRaw('due_date nulls last')->get()
             ->pipe(function ($articles) use ($client) {
                 $results = $this->results->forPieces($articles);
 
@@ -85,10 +85,10 @@ class ClientPortalService
             })->concat($this->planned($client))->sortBy(fn (array $row) => $row['due'] ?? '9999')->values()->all();
     }
 
-    /** What is planned and not started yet: a title, a type and a date. Notes and angles stay internal. */
+    /** What is planned, released by the Team Leader and not started yet. Notes and angles stay internal. */
     private function planned(Client $client): Collection
     {
-        return $client->calendarEntries()->whereNull('article_id')->whereNotIn('status', ['cancelled', 'published'])->with($client->show_writer_names ? ['writer:id,name'] : [])->get()->map(fn (ContentCalendarEntry $entry) => [
+        return $client->calendarEntries()->where('visible_to_client', true)->whereNull('article_id')->whereNotIn('status', ContentCalendarEntry::NOT_PLANNED)->with($client->show_writer_names ? ['writer:id,name'] : [])->get()->map(fn (ContentCalendarEntry $entry) => [
             'id' => "planned-$entry->id", 'title' => $entry->title, 'type' => $entry->content_type->label(), 'due' => ($entry->publish_date ?? $entry->due_date)?->toDateString(), 'status' => 'Planned', 'url' => null, 'published_at' => null, 'keyword' => $entry->target_keyword, 'volume' => null, 'words' => null,
             ...$client->show_writer_names ? ['writer' => $entry->writer?->name] : [], 'can' => ['decide' => false], 'planned' => true, 'results' => null,
         ])->toBase();
@@ -97,7 +97,7 @@ class ClientPortalService
     /** The text is readable once it has been sent for review, not while it is being written. */
     public function show(Client $client, int $id): array
     {
-        $article = $client->articles()->whereNotNull('stage')->findOrFail($id);
+        $article = $client->articles()->shownToClient()->findOrFail($id);
         $readable = $article->stage === ArticleStage::ClientReview || $article->stage->isDone();
 
         return [...$this->piece($client, $article), 'body' => $readable ? $article->content_body : null,
@@ -106,7 +106,7 @@ class ClientPortalService
 
     public function decide(Client $client, User $user, int $id, bool $approve, ?string $note): array
     {
-        $article = $client->articles()->whereNotNull('stage')->findOrFail($id);
+        $article = $client->articles()->shownToClient()->findOrFail($id);
         $this->workflow->act($user, $article, $approve ? 'client_approve' : 'client_changes', ['note' => $note]);
 
         return $this->show($client, $id);
@@ -212,7 +212,7 @@ class ClientPortalService
     public function records(Client $client): array
     {
         $performance = $this->performance->dashboard($client, forAi: true);
-        $articles = fn () => $client->articles()->whereNotNull('stage');
+        $articles = fn () => $client->articles()->shownToClient();
         // The newest first, so a long history never pushes out what is happening now.
         $newest = $articles()->with($client->show_writer_names ? ['writer:id,name'] : [])->orderByRaw('coalesce(published_at::date, due_date, created_at::date) desc')->latest('id')->limit(200)->get();
         $figures = $this->pieces->forPieces($newest);

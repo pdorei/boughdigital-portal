@@ -16,6 +16,19 @@ class ContentCalendarEntry extends Model
 {
     use RecordsOrigin;
 
+    /** Statuses in which an entry is no longer something the client waits for. */
+    public const NOT_PLANNED = ['cancelled', 'published'];
+
+    /** The client's Team Leader has not shown it yet. Once work has started, the piece decides. */
+    public function awaitsRelease(): bool
+    {
+        if (in_array($this->status->value, self::NOT_PLANNED, true)) {
+            return false;
+        }
+
+        return $this->article_id ? $this->article?->stage && ! $this->article->visible_to_client : ! $this->visible_to_client;
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
@@ -44,6 +57,7 @@ class ContentCalendarEntry extends Model
             'search_intent' => SearchIntent::class,
             'secondary_keywords' => 'array',
             'performance_data' => 'array',
+            'visible_to_client' => 'boolean',
             'funnel_stage' => FunnelStage::class,
             'due_date' => 'date',
             'publish_date' => 'date',

@@ -62,10 +62,14 @@ trait CreatesPortalFixtures
 
     protected function piece(array $attributes = []): Article
     {
-        return Article::query()->create([
+        // Known to the client, like every piece from before a release was needed.
+        $piece = Article::query()->make([
             'workspace_id' => $this->space->id, 'client_id' => $this->account->id, 'title' => 'How to choose a lawyer', 'status' => 'draft', 'stage' => 'writing', 'content_type' => 'article',
             'word_target' => 10, 'assigned_writer_id' => $this->people['writer']->id, 'writer_rate' => 0.10, 'writer_rate_type' => 'per_word', 'content_body' => '<p>one two three four five</p>', 'word_count' => 5, ...$attributes,
-        ])->refresh();
+        ])->forceFill(['visible_to_client' => true]);
+        $piece->save();
+
+        return $piece->refresh();
     }
 
     /** For tests of the hours, the limit or the follow-ups. The review itself is in OutreachReviewTest. */

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarDays, Eye, FilePlus2, Pencil, PenLine, Send, Trash2, UserPlus } from 'lucide-react';
+import { CalendarDays, Eye, FilePlus2, Pencil, PenLine, Send, Trash2, UserCheck, UserPlus } from 'lucide-react';
 import GenerateButton from '@/components/delivery/GenerateButton';
 import Badge from '@/components/ui/Badge';
 import EmptyState from '@/components/ui/EmptyState';
@@ -11,13 +11,14 @@ import { formatNumber } from '@/utils/formatNumber';
 import { optionLabel } from '@/utils/options';
 import PillarName from '@/pages/clients/components/content/PillarName';
 
-export function calendarActions(entry, { articleUrl, onView, onEdit, onDelete, onCreateArticle, canCreateArticle, onStart = null, editorUrl = null, onAssign = null }) {
+export function calendarActions(entry, { articleUrl, onView, onEdit, onDelete, onCreateArticle, canCreateArticle, onStart = null, editorUrl = null, onAssign = null, onRelease = null }) {
     return [
         { label: 'View', icon: Eye, onClick: () => onView(entry) },
         entry.can?.update ? { label: 'Edit', icon: Pencil, onClick: () => onEdit(entry) } : null,
         entry.article?.stage_key && editorUrl ? { label: 'Open in the editor', icon: PenLine, href: editorUrl(entry.article.id) } : null,
         onAssign && !['approved', 'delivered', 'published'].includes(entry.article?.stage_key) ? { label: entry.writer ? 'Change writer' : 'Assign', icon: UserPlus, onClick: () => onAssign(entry) } : null,
         entry.article ? { label: 'Open article', icon: FilePlus2, href: articleUrl(entry.article.id) } : null,
+        onRelease && entry.awaits_release && entry.can?.update ? { label: 'Show to the client', icon: UserCheck, onClick: () => onRelease(entry) } : null,
         !entry.article && onStart ? { label: 'Start delivery', icon: Send, onClick: () => onStart(entry) } : null,
         !entry.article && canCreateArticle ? { label: 'Create article', icon: FilePlus2, onClick: () => onCreateArticle(entry) } : null,
         entry.can?.delete ? {
@@ -82,7 +83,7 @@ export default function CalendarTable({ entries, actions, onView, base, generate
                 { key: 'due_date', label: 'Due', cellClassName: 'cell-nowrap', render: (entry) => <>{formatDate(entry.due_date, 'No due date')}{entry.publish_date ? <span className="cell-sub">Publish {formatDate(entry.publish_date)}</span> : null}</> },
                 { key: 'pillar', label: 'Pillar', render: (entry) => <PillarName pillar={entry.pillar} /> },
                 { key: 'writer', label: 'Writer', render: (entry) => entry.writer?.name || <span className="table-muted">Unassigned</span> },
-                { key: 'status', label: 'Status', render: (entry) => <><Badge status={entry.status}>{optionLabel(options.content_calendar_statuses, entry.status)}</Badge>{entry.article?.stage ? <span className="cell-sub">{entry.article.stage}</span> : null}</> },
+                { key: 'status', label: 'Status', render: (entry) => <><Badge status={entry.status}>{optionLabel(options.content_calendar_statuses, entry.status)}</Badge>{entry.article?.stage ? <span className="cell-sub">{entry.article.stage}</span> : null}{entry.awaits_release ? <span className="cell-sub">Client cannot see it yet</span> : null}</> },
                 { key: 'brief', label: 'Brief', render: (entry) => <WorkCell entry={entry} kind="brief" base={base} generate={generate} writing={writing} /> },
                 { key: 'draft', label: 'Draft', render: (entry) => <WorkCell entry={entry} kind="draft" base={base} generate={generate} writing={writing} /> },
                 { key: 'results', label: 'Results', render: (entry) => <Results results={entry.results} url={entry.article?.published_url} /> },

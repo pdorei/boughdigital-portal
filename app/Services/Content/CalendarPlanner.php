@@ -15,6 +15,7 @@ use App\Models\TrackedKeyword;
 use App\Models\User;
 use App\Services\Ai\AiService;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Clients\ClientReleaseService;
 use App\Services\Delivery\ActionPlanService;
 use App\Services\Platform\PortalDefaults;
 use App\Services\Reporting\PerformanceService;
@@ -33,7 +34,7 @@ class CalendarPlanner
 {
     private const MAX_PIECES = 40;
 
-    public function __construct(private PerformanceService $performance, private ActionPlanService $plans, private ContentPillarService $pillars, private ActivityLogger $activity) {}
+    public function __construct(private PerformanceService $performance, private ActionPlanService $plans, private ContentPillarService $pillars, private ActivityLogger $activity, private ClientReleaseService $releases) {}
 
     /** What the calendar can be planned from. */
     public function research(Client $client, User $user): array
@@ -68,7 +69,7 @@ class CalendarPlanner
             $rows = $chosen->map(fn (array $row, int $index) => ['title' => mb_strtoupper(mb_substr($row['keyword'], 0, 1)).mb_substr($row['keyword'], 1), 'keyword' => $row['keyword'], 'why' => $row['why'], 'volume' => $row['volume'], 'intent' => $row['intent'], 'due' => $days[$index]])->all();
             if ($apply) {
                 ContentCalendarEntry::query()->whereKey($own->modelKeys())->delete();
-                array_walk($rows, fn (array $row) => $this->add($client, $row, 'planner'));
+                $this->releases->requestPlan($client, $user, array_map(fn (array $row) => $this->add($client, $row, 'planner'), $rows));
                 $this->activity->log(ActivityEvent::CalendarPlanned, $client->workspace, $user, $client, ['name' => $client->name, 'month' => $month->format('Y-m'), 'added' => count($rows), 'removed' => $own->count()]);
             }
 
@@ -168,7 +169,7 @@ class CalendarPlanner
             $taken = $this->taken($client);
             $pillars = $client->contentPillars()->pluck('id', 'name')->mapWithKeys(fn ($id, $name) => [mb_strtolower($name) => $id])->all();
             $mayAddPillars = $user->can('create', [ContentPillar::class, $client]);
-            $added = 0;
+            $added = [];
             foreach ($pieces as $piece) {
                 $keyword = mb_strtolower(trim((string) $piece['keyword']));
                 if ($taken->has($keyword)) {
@@ -178,13 +179,14 @@ class CalendarPlanner
                 if ($pillar !== '' && ! isset($pillars[$pillar]) && $mayAddPillars) {
                     $pillars[$pillar] = $this->pillars->create($client, $user, ['name' => trim($piece['pillar'])])->id;
                 }
-                $this->add($client, $piece, 'ai', $pillars[$pillar] ?? null);
+                $added[] = $this->add($client, $piece, 'ai', $pillars[$pillar] ?? null);
                 $taken->put($keyword, true);
                 if (filled($piece['topic'] ?? null)) {
                     $client->trackedKeywords()->whereIn('keyword', [$keyword, ...$piece['secondary_keywords'] ?? []])->whereNull('cluster')->update(['cluster' => $piece['topic']]);
                 }
-                $added++;
             }
+            $this->releases->requestPlan($client, $user, $added);
+            $added = count($added);
             if ($generation) {
                 ContentGeneration::query()->whereBelongsTo($client)->where('kind', 'plan')->whereKey($generation)->update(['result' => ['accepted' => true, 'added' => $added]]);
             }
@@ -207,10 +209,12 @@ class CalendarPlanner
             }
             $taken = $this->taken($client);
             $new = $keywords->reject(fn (TrackedKeyword $keyword) => $taken->has($keyword->keyword));
+            $added = [];
             foreach ($new as $keyword) {
-                $this->add($client, ['title' => mb_strtoupper(mb_substr($keyword->keyword, 0, 1)).mb_substr($keyword->keyword, 1), 'keyword' => $keyword->keyword, 'intent' => $keyword->intent, 'due' => null], 'person');
+                $added[] = $this->add($client, ['title' => mb_strtoupper(mb_substr($keyword->keyword, 0, 1)).mb_substr($keyword->keyword, 1), 'keyword' => $keyword->keyword, 'intent' => $keyword->intent, 'due' => null], 'person');
             }
             if ($new->isNotEmpty()) {
+                $this->releases->requestPlan($client, $user, $added);
                 $this->activity->log(ActivityEvent::CalendarPlanned, $client->workspace, $user, $client, ['name' => $client->name, 'added' => $new->count()]);
             }
 
@@ -218,14 +222,17 @@ class CalendarPlanner
         });
     }
 
-    private function add(Client $client, array $row, string $source, ?int $pillarId = null): void
+    private function add(Client $client, array $row, string $source, ?int $pillarId = null): int
     {
         $intent = mb_strtolower((string) ($row['intent'] ?? ''));
-        $client->calendarEntries()->make([
+        $entry = $client->calendarEntries()->make([
             'workspace_id' => $client->workspace_id, 'title' => mb_substr($row['title'], 0, 255), 'target_keyword' => $row['keyword'], 'status' => ContentCalendarStatus::Planned, 'content_type' => $row['content_type'] ?? ContentType::Article,
             'content_pillar_id' => $pillarId, 'secondary_keywords' => KeywordList::clean($row['secondary_keywords'] ?? null), 'topic' => $row['topic'] ?? null, 'angle' => $row['angle'] ?? null,
             'search_intent' => in_array($intent, ['informational', 'commercial', 'transactional', 'navigational'], true) ? $intent : null, 'due_date' => $row['due'],
-        ])->forceFill(['source' => $source])->save();
+        ])->forceFill(['source' => $source]);
+        $entry->save();
+
+        return $entry->id;
     }
 
     /** Missing keywords first, then untapped ones, then positions 4 to 20 that a new piece can lift. Most searched first. */

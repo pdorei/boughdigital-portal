@@ -41,7 +41,7 @@ export default function CalendarAgenda({ entries, actions, onView }) {
                                 <span className="agenda-body">
                                     <button type="button" className="client-link link-button" onClick={() => onView(entry)}>{entry.title}</button>
                                     <span className="table-muted">
-                                        {[entry.target_keyword ? `Keyword: ${entry.target_keyword}` : null, `Writer: ${entry.writer?.name || 'Unassigned'}`].filter(Boolean).join(' · ')}
+                                        {[entry.target_keyword ? `Keyword: ${entry.target_keyword}` : null, `Writer: ${entry.writer?.name || 'Unassigned'}`, entry.awaits_release ? 'Client cannot see it yet' : null].filter(Boolean).join(' · ')}
                                     </span>
                                 </span>
                                 <Badge status={entry.status}>{optionLabel(options.content_calendar_statuses, entry.status)}</Badge>

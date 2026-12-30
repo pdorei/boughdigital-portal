@@ -65,6 +65,7 @@ Route::prefix('{workspace}/api')
             Route::get('/', 'export')->middleware('throttle:20,1,calendar.export:')->name('clients.content-calendar.export');
             Route::post('google', 'exportToGoogle')->middleware('throttle:5,1,calendar.google:')->name('clients.content-calendar.google');
         });
+        Route::post('clients/{client}/content-calendar/{entry}/release', [ContentCalendarController::class, 'release'])->whereNumber(['client', 'entry'])->name('clients.content-calendar.release');
         Route::apiResource('clients.content-calendar', ContentCalendarController::class)
             ->parameters(['content-calendar' => 'entry'])
             ->where(['client' => '[0-9]+', 'entry' => '[0-9]+']);

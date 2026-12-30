@@ -43,6 +43,7 @@ Nothing new reaches a client without their own Team Leader.
 | A piece | In the delivery steps above |
 | An email | Outbox |
 | A survey, a shared document, a shared task | **Inbox → Outbox**, as a release (`ClientReleaseService`) |
+| Planned content in the calendar | **Inbox → Outbox**, one release for the whole plan of a client. Entries the Team Leader adds show at once. A changed title or keyword waits again; a changed date does not. Starting work on an entry does not show it |
 
 An Admin or Super Admin can ask for a release but not give it. If the client has no active Team Leader, the item is held and managers are told why.
 

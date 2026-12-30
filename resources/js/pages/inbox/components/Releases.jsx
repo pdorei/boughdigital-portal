@@ -10,12 +10,12 @@ import { useLive } from '@/hooks/useLive';
 import { useResource } from '@/hooks/useResource';
 import { useWorkspace } from '@/hooks/useWorkspace';
 
-const KINDS = { survey: 'Survey', document: 'Document', task: 'Task' };
+const KINDS = { survey: 'Survey', document: 'Document', task: 'Task', calendar: 'Planned content' };
 
 /** What waits for a Team Leader before the client can see it in the portal. Hidden when there is nothing. */
 export default function Releases({ base }) {
     const { workspaceSlug } = useWorkspace();
-    const { formatDateTime } = useDateFormatter();
+    const { formatDate, formatDateTime } = useDateFormatter();
     const { busy, feedback, notify, run } = useAction();
     const [declining, setDeclining] = useState(null);
     const resource = useResource(() => getReleases(workspaceSlug));
@@ -23,7 +23,9 @@ export default function Releases({ base }) {
     const rows = resource.data || [];
 
     async function release(row) {
-        if (await run(() => decideRelease(workspaceSlug, row.id, true), `${row.client.name} can see it now.`)) resource.reload();
+        await run(() => decideRelease(workspaceSlug, row.id, true, null, row.content_hash), `${row.client.name} can see it now.`);
+        // Also after a refusal: the plan may have changed since it was read.
+        resource.reload();
     }
 
     return (
@@ -39,6 +41,14 @@ export default function Releases({ base }) {
                                 <span>
                                     <strong>{row.label}</strong>
                                     <span className="cell-sub">{KINDS[row.type]} for <a className="link" href={`${base}/clients/${row.client.slug}`}>{row.client.name}</a>. Asked by {row.requested_by}, {formatDateTime(row.created_at)}</span>
+                                    {row.entries ? (
+                                        <details open>
+                                            <summary>{row.entries.length === 1 ? '1 entry the client cannot see yet' : `${row.entries.length} entries the client cannot see yet`}</summary>
+                                            <ul className="list">
+                                                {row.entries.map((entry) => <li key={entry.id}>{entry.title}<span className="cell-sub">{[entry.keyword ? `Keyword: ${entry.keyword}` : null, formatDate(entry.date, 'No date')].filter(Boolean).join(' · ')}</span></li>)}
+                                            </ul>
+                                        </details>
+                                    ) : null}
                                     {row.can.decide ? null : <span className="cell-sub">{row.problem ? `On hold. ${row.problem}` : `Only ${row.team_leader} can release it.`}</span>}
                                 </span>
                                 {row.can.decide ? (

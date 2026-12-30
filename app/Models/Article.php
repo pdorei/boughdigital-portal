@@ -8,6 +8,8 @@ use App\Enums\ArticleStatus;
 use App\Enums\SearchIntent;
 use App\Support\Content\AsContentType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -24,6 +26,20 @@ class Article extends Model
                 $article->revision = (int) $article->revision + 1;
             }
         });
+    }
+
+    /** Pieces in delivery that the client's Team Leader has shown. Every read for a client goes through this. */
+    #[Scope]
+    protected function shownToClient(Builder $query): void
+    {
+        $query->whereNotNull('stage')->where('visible_to_client', true);
+    }
+
+    /** In delivery, but the client does not know about it yet. */
+    #[Scope]
+    protected function awaitingRelease(Builder $query): void
+    {
+        $query->whereNotNull('stage')->where('visible_to_client', false);
     }
 
     public function transitions(): HasMany
@@ -105,6 +121,7 @@ class Article extends Model
     protected function casts(): array
     {
         return [
+            'visible_to_client' => 'boolean',
             'status' => ArticleStatus::class,
             'search_intent' => SearchIntent::class,
             'secondary_keywords' => 'array',

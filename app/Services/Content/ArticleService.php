@@ -12,6 +12,7 @@ use App\Models\ArticleScore;
 use App\Models\Client;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Clients\ClientReleaseService;
 use App\Services\Content\Concerns\ChecksContentRelations;
 use App\Services\Delivery\DeliveryWorkflowService;
 use App\Support\KeywordList;
@@ -93,6 +94,7 @@ class ArticleService
 
             if ($entryId) {
                 $client->calendarEntries()->whereKey($entryId)->update(['article_id' => $article->id]);
+                app(ClientReleaseService::class)->settlePlan($client);
             }
 
             return $article->setRelation('client', $client);

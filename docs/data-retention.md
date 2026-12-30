@@ -28,7 +28,7 @@ A search summary of Upwork’s API terms also says that data must not be fetched
 | Upwork | Job titles in older activity | Who did what, and when |
 | Semrush | Keyword positions, traffic and keyword counts | Positions of Search Console and of your own files |
 | Semrush | Volume, difficulty, cost and intent of a keyword | The keyword, when somebody typed, imported or follows it |
-| Semrush | Monthly figures of domains | |
+| Semrush | Monthly figures of domains. They are bought on day 1 to 28 only: those of the 1st expire around the 30th, and buying them again would cost a second time for the last hours of the month | |
 | Semrush | Search figures of leads and on proposal pages | The lead, and figures somebody typed |
 | Semrush | Figures behind plans and strategies | The text that somebody accepted |
 

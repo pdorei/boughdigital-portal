@@ -66,7 +66,12 @@ final class RowLevelSecurity
         // A writer reads only their own delivery work; older articles outside delivery stay readable, as in ArticlePolicy.
         $pieces = '('.$granted().') and ('.self::ROLE." <> 'writer' or stage is null or assigned_writer_id = $me)";
         $people = $space($in(self::MANAGERS).' or ('.self::ROLE." = 'team_leader' and ({$granted()}))");
-        $openTask = "client_id in (select rls_client_ids()) or assigned_to = $me or created_by = $me";
+        // A task without a client is also open to who assigned it and to the people added to it.
+        $openTask = "client_id in (select rls_client_ids()) or assigned_to = $me or created_by = $me or (client_id is null and (assigned_by = $me or id in (select rls_added_task_ids())))";
+        // The discussion asks for more than the task: whoever lost the client still sees a task of their own, never what was said about it.
+        $team = $in("('system', 'admin', 'team_leader', 'writer', 'va', 'employee')");
+        $discussed = "task_id in (select id from tasks where client_id is null or {$granted()})";
+        $said = fn (string $who) => "task_message_id in (select id from task_messages where $who)";
 
         return [
             // Clients and their work.
@@ -77,6 +82,11 @@ final class RowLevelSecurity
             'domain_snapshots' => [$clientStaff], 'client_reviews' => [$clientStaff], 'site_crawls' => [$clientStaff], 'link_prospects' => [$staffRows], 'link_records' => [$clientStaff], 'crawl_pages' => [$space("$staff and ".$parent('site_crawl_id', 'site_crawls'))], 'client_releases' => [$clientStaff], 'outbox_messages' => [$clientStaff],
             'outbox_approvals' => [$space("$staff and ".$parent('outbox_message_id', 'outbox_messages'))],
             'tasks' => [$space($in(self::MANAGERS)." or ($staff and ($openTask)) or (".self::ROLE." = 'client' and visible_to_client and client_id in (select rls_client_ids()))")],
+            // The staff discussion. Never for Sales or Client accounts. People write in their own name only; adding someone else is done for the workspace, after the checks.
+            'task_messages' => [$space("$team and $discussed"), $space($in("('system')")." or ($team and $own and $discussed)")],
+            'task_people' => [$space("$team and ($own or $discussed)"), $space($in("('system')")." or ($team and $own)")],
+            'task_mentions' => [$space("$team and ".$said('true')), $space($in("('system')")." or ($team and ".$said($own).')')],
+            'task_message_files' => [$space("$team and ".$said('true')), $space($in("('system')")." or ($team and ".$said($own).')')],
             // A client also reads back what they sent themselves. Their upload is written for the workspace, after the checks.
             'documents' => [$space("({$granted()}) and ($staff or visible_to_client or from_client)"), $space("({$granted()}) and ($staff or visible_to_client)")],
             // Who may open the task and is responsible for the work sees everyone's hours; others only their own.
@@ -115,7 +125,10 @@ final class RowLevelSecurity
             // Sales.
             'leads' => [$leads],
             // The conversation from before someone was a client is part of that client's record.
-            'lead_messages' => [$space($can('sales.leads.view')." or ($staff and client_id is not null and ({$granted()}))"), $leads], 'lead_proposals' => [$leads], 'outreach_sends' => [$leads], 'email_suppressions' => [$leads], 'email_templates' => [$leads], 'lead_import_profiles' => [$leads],
+            'lead_messages' => [$space($can('sales.leads.view')." or ($staff and client_id is not null and ({$granted()}))"), $leads], 'lead_proposals' => [$leads], 'outreach_sends' => [$leads],
+            // Approvals are added in one's own name and read, never changed.
+            'outreach_approvals' => [$leads, $platform, $space($can('sales.schedule.update')." and approved_by = $me")],
+            'email_suppressions' => [$leads], 'email_templates' => [$leads], 'lead_import_profiles' => [$leads],
 
             // Shared by the staff of a workspace.
             'sales_types' => [$staffRows], 'document_types' => [$staffRows], 'task_categories' => [$staffRows],
@@ -234,6 +247,7 @@ final class RowLevelSecurity
                 end"],
             'rls_client_ids()' => ['setof bigint', "select a.client_id from user_client_access a join clients c on c.id = a.client_id and c.workspace_id = a.workspace_id
                 where a.user_id = rls_user_id() and a.workspace_id = rls_workspace_id() and rls_role() in ('team_leader', 'writer', 'va', 'client', 'employee')"],
+            'rls_added_task_ids()' => ['setof bigint', "select p.task_id from task_people p where p.user_id = rls_user_id() and p.workspace_id = rls_workspace_id() and p.added_at is not null and rls_role() in ('admin', 'team_leader', 'writer', 'va', 'employee')"],
             'rls_can(permission text)' => ['boolean', "select rls_role() in ('system', 'super_admin') or exists (select 1 from role_permissions p where p.role = rls_role() and p.permission = rls_can.permission)"],
             'rls_member_of(workspace bigint)' => ['boolean', "select (rls_mode() = 'workspace' and workspace = rls_workspace_id())
                 or exists (select 1 from workspace_user m where m.user_id = rls_user_id() and m.workspace_id = rls_member_of.workspace)"],

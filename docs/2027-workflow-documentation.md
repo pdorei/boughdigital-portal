@@ -43,6 +43,7 @@ Nothing new reaches a client without their own Team Leader.
 | A piece | In the delivery steps above |
 | An email | Outbox |
 | A survey, a shared document, a shared task | **Inbox → Outbox**, as a release (`ClientReleaseService`) |
+| Planned content in the calendar | **Inbox → Outbox**, one release for the whole plan of a client. Entries the Team Leader adds show at once. A changed title or keyword waits again; a changed date does not. Starting work on an entry does not show it |
 
 An Admin or Super Admin can ask for a release but not give it. If the client has no active Team Leader, the item is held and managers are told why.
 
@@ -113,7 +114,7 @@ Messages come from the client portal, Gmail, WhatsApp, or are added by hand. Gma
 
 | Label | What happens |
 |---|---|
-| New request | A task is created for the client’s Team Leader, who is asked to set a due date |
+| New request | A task is suggested. **Make a task** asks for the title, owner and due date; nothing is made before that |
 | Billing | Goes to an Admin |
 | Complaint | Goes to the Team Leader, and managers are told |
 | Reply from a lead | The lead becomes Replied and its planned emails are cancelled |
@@ -150,10 +151,14 @@ Claude applies the label when it is connected; otherwise fixed rules do. An unce
 
 Lead statuses: Queued, Proposal ready, Sent, Opened, Replied, Meeting, Won, Lost.
 
-1. Add a lead or import a CSV or Excel file. The import shows a preview and skips duplicates by website or email.
+1. Add a lead or import a CSV or Excel file. The import shows a preview.
+   Every email address needs a source: who adds or changes it says where it came from, and the date and person are kept. An import asks once for the whole file. An address without a source is "unknown" and gets no first email or follow-up until a person confirms it. Their own message can still be answered.
+   Add, edit, import, search, Upwork and former clients use the same checks (`LeadChecks`). Someone who unsubscribed, bounced or is blocked is always refused. The same email address shows the existing lead, and an Admin may go on with a reason. A company that looks like a current client needs an Admin with a reason; Sales is told only that. Archived clients are allowed. An import lists every refused row with its reason and adds the others.
 2. Prepare the proposal page. It is private until someone shares it. The first time it is opened, its owner is told.
    Email addresses on websites are not saved (`PORTAL_COLLECT_WEBSITE_EMAILS`, off). A person enters or imports them. Contact pages are kept.
-3. Outreach is planned within the limits: 45 a day, between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. One-off email to a lead counts too.
+3. Outreach is planned within the limits: 45 a day (40 to 50 can be chosen, a warm-up may start lower), between 07:30 and 21:00, 3 to 30 minutes apart. A lead never gets the same step twice. A first email sent by hand follows the same hours and limit. An answer to someone who wrote to us goes at once.
+   **Pause sending** holds every planned email. **Resume sending** gives them new times from that moment, so they never leave all at once.
+   **Review before sending** is on by default; only an Admin switches it off. A person reads the email and its proposal page together and approves them. The approval keeps who, when and the exact text, and makes the page visible. If the email or the page changes before it leaves, it goes back to the list and needs a new approval. This also holds for automatic emails, follow-ups and a first email sent by hand. Who may change the schedule may approve, also their own text. The database refuses an email without a fitting approval.
 4. Up to four follow-ups can run, by default on days 0, 3, 7 and 14, and stay in the same conversation. They run only if the workspace switched them on, and stop at a reply, an unsubscribe, a bounce, or when the lead is won or lost.
 5. An unsubscribe or a bounce stops all outreach to that address. Addresses and domains of clients are refused, because client email must go through the outbox.
 6. Live outreach is refused until the postal address of the sender is set.

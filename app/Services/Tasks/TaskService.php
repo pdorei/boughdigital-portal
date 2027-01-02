@@ -6,6 +6,7 @@ use App\Enums\ActivityEvent;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Client;
+use App\Models\InboxMessage;
 use App\Models\Task;
 use App\Models\TaskCategory;
 use App\Models\User;
@@ -66,7 +67,8 @@ class TaskService
         return Task::query()->whereBelongsTo($workspace)->findOrFail($id);
     }
 
-    public function create(Workspace $workspace, User $user, array $data, string $source = 'portal'): Task
+    /** @param  ?InboxMessage  $message  the client's message this task was made from */
+    public function create(Workspace $workspace, User $user, array $data, string $source = 'portal', ?InboxMessage $message = null): Task
     {
         abort_unless($user->can('create', [Task::class, $workspace]), 403);
         if (isset($data['status']) && $data['status'] !== TaskStatus::Backlog->value) {
@@ -81,7 +83,8 @@ class TaskService
             'created_by' => $user->id,
             'status' => $data['status'] ?? TaskStatus::Backlog,
             'priority' => $data['priority'] ?? TaskPriority::Normal,
-            'source' => 'manual',
+            'source' => $message ? 'inbox' : 'manual',
+            ...$message ? ['metadata' => ['inbox_message_id' => $message->id]] : [],
         ]);
 
         $this->activity->log(ActivityEvent::TaskCreated, $workspace, $user, $task, [

@@ -1,22 +1,25 @@
 import React, { useState } from 'react';
-import { Check, MessageCircleQuestion, RotateCcw, X } from 'lucide-react';
+import { CalendarDays, Check, ListPlus, MessageCircleQuestion, RotateCcw, X } from 'lucide-react';
 import FormModal from '@/components/forms/FormModal';
 import Badge from '@/components/ui/Badge';
 import Button from '@/components/ui/Button';
 import { useDateFormatter } from '@/hooks/useDateFormatter';
 
-const ACTIONS = { approve: 'Record approval', changes: 'Request revisions', clarify: 'Ask the client', dismiss: 'Dismiss' };
-const DONE = { approve: 'Approval recorded', changes: 'Revisions requested', clarify: 'Question written', dismiss: 'Dismissed' };
+const ACTIONS = { approve: 'Record approval', changes: 'Request revisions', clarify: 'Ask the client', task: 'Make a task', dismiss: 'Dismiss' };
+const DONE = { approve: 'Approval recorded', changes: 'Revisions requested', clarify: 'Question written', task: 'Task made', dismiss: 'Dismissed' };
 const QUESTION = 'Hi,\n\nThank you for your message. Could you tell us which piece you mean and exactly what you would like us to change?\n\nThank you';
 
-/** What the message suggests for a piece of work. Nothing happens to the piece until a person confirms here. */
+/** What the message suggests. No piece moves and no task is made until a person confirms here. */
 export default function Suggestion({ message, base, busy, onDecide }) {
     const { formatDateTime } = useDateFormatter();
     const [choosing, setChoosing] = useState(null);
     const { suggestion } = message;
     const open = suggestion.status === 'open';
-    const possible = (action) => suggestion.pieces.filter((piece) => piece[action]);
+    // A new request is about work that does not exist yet.
+    const isRequest = message.category === 'new_request';
+    const possible = (action) => (isRequest ? [] : suggestion.pieces.filter((piece) => piece[action]));
     const buttons = !suggestion.can || suggestion.status === 'dismissed' ? [] : [
+        suggestion.task && { action: 'task', icon: ListPlus },
         possible('approve').length && { action: 'approve', icon: Check },
         possible('changes').length && { action: 'changes', icon: RotateCcw },
         message.can.reply && { action: 'clarify', icon: MessageCircleQuestion },
@@ -59,9 +62,14 @@ export default function Suggestion({ message, base, busy, onDecide }) {
                         approve: 'The piece becomes approved and goes to the upload queue.',
                         changes: 'The piece goes back to the writer. A piece that is already approved is reopened.',
                         clarify: "Your question goes to the outbox. The client's Team Leader approves it before it is sent.",
-                        dismiss: 'No piece is changed. The message stays in the inbox.',
+                        task: 'The task appears in Tasks and in the action plan. The client does not see it.',
+                        dismiss: 'No piece is changed and no task is made. The message stays in the inbox.',
                     }[choosing]}
-                    fields={[
+                    fields={choosing === 'task' ? [
+                        { name: 'title', label: 'Task', value: suggestion.task.title, required: true, maxLength: 255 },
+                        { name: 'assigned_to', label: 'Owner', type: 'select', value: suggestion.task.assigned_to ?? '', options: [{ value: '', label: 'Nobody yet' }, ...suggestion.task.assignees] },
+                        { name: 'due_date', label: 'Due date', type: 'date', icon: CalendarDays },
+                    ] : [
                         (choosing === 'approve' || choosing === 'changes') && {
                             name: 'article_id', label: 'Piece', type: 'select', value: suggested?.id ?? '',
                             options: [{ value: '', label: 'Choose the piece' }, ...possible(choosing).map((piece) => ({ value: piece.id, label: `${piece.title} (${piece.stage_label})` }))],
@@ -73,6 +81,12 @@ export default function Suggestion({ message, base, busy, onDecide }) {
                     submitLabel={ACTIONS[choosing]}
                     onClose={() => setChoosing(null)}
                     onSubmit={async (values) => {
+                        if (choosing === 'task') {
+                            await onDecide({ action: 'task', ...values, assigned_to: values.assigned_to ? Number(values.assigned_to) : null }, 'Task made.');
+                            setChoosing(null);
+
+                            return;
+                        }
                         const piece = suggestion.pieces.find((item) => item.id === Number(values.article_id));
                         await onDecide({ action: choosing, note: values.note, ...(piece ? { article_id: piece.id, stage: piece.stage } : {}) }, `${DONE[choosing]}.`);
                         setChoosing(null);

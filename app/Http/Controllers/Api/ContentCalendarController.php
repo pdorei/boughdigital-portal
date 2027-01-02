@@ -59,6 +59,12 @@ class ContentCalendarController extends Controller
         return new ContentCalendarEntryResource($this->calendar->update($entry, $request->user(), $request->validated()));
     }
 
+    /** Shows a planned entry to the client, or asks their Team Leader to. */
+    public function release(Request $request, string $workspace, int $client, int $entry): ContentCalendarEntryResource
+    {
+        return new ContentCalendarEntryResource($this->calendar->showToClient($this->entry('update', $client, $entry), $request->user()));
+    }
+
     public function destroy(Request $request, string $workspace, int $client, int $entry): Response
     {
         $this->calendar->delete($this->entry('delete', $client, $entry), $request->user());

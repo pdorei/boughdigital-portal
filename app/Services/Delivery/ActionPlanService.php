@@ -66,12 +66,12 @@ class ActionPlanService
     {
         $today = $this->today($client->workspace);
         $showNames = $client->show_writer_names;
-        $rows = $client->articles()->whereNotNull('stage')->whereNotNull('due_date')->with($showNames ? ['writer:id,name'] : [])->get()->map(fn (Article $article) => [
+        $rows = $client->articles()->shownToClient()->whereNotNull('due_date')->with($showNames ? ['writer:id,name'] : [])->get()->map(fn (Article $article) => [
             'id' => "article-$article->id", 'due' => $article->due_date->toDateString(), 'title' => $article->title, 'type' => $article->content_type?->label() ?? 'Content', 'status' => $article->stage->clientLabel(),
             'done' => $article->stage->isDone(), ...$showNames ? ['writer' => $article->writer?->name] : [],
         ])->concat($client->tasks()->where('visible_to_client', true)->whereNotNull('due_date')->get()->map(fn (Task $task) => [
             'id' => "task-$task->id", 'due' => $task->due_date->toDateString(), 'title' => $task->title, 'type' => $task->task_type ?? 'Task', 'status' => $task->status === TaskStatus::Completed ? 'Done' : 'Planned', 'done' => $task->status === TaskStatus::Completed,
-        ]))->concat($client->calendarEntries()->whereNull('article_id')->whereNotNull('due_date')->whereNotIn('status', ['cancelled', 'published'])->with($showNames ? ['writer:id,name'] : [])->get()->map(fn (ContentCalendarEntry $entry) => [
+        ]))->concat($client->calendarEntries()->where('visible_to_client', true)->whereNull('article_id')->whereNotNull('due_date')->whereNotIn('status', ContentCalendarEntry::NOT_PLANNED)->with($showNames ? ['writer:id,name'] : [])->get()->map(fn (ContentCalendarEntry $entry) => [
             'id' => "entry-$entry->id", 'due' => $entry->due_date->toDateString(), 'title' => $entry->title, 'type' => $entry->content_type->label(), 'status' => 'Planned', 'done' => false, ...$showNames ? ['writer' => $entry->writer?->name] : [],
         ]))->map(fn (array $row) => [...$row, 'flag' => $this->flag(['kind' => 'piece', ...$row], $today)])->sortBy('due')->values();
 

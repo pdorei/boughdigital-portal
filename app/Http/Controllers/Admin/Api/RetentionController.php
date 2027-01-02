@@ -19,7 +19,7 @@ class RetentionController extends Controller
     {
         return response()->json(['data' => [
             'services' => array_map(fn (string $key, string $label) => [
-                'key' => $key, 'label' => $label, ...ProviderRetention::settings($key), 'limit' => ProviderRetention::limit($key), 'limit_with_consent' => $key === ProviderRetention::SEMRUSH ? ProviderRetention::limit($key, true) : null,
+                'key' => $key, 'label' => $label, ...ProviderRetention::settings($key), 'limit' => ProviderRetention::limit($key), 'limit_with_consent' => ProviderRetention::limit($key, true),
                 'blocked' => ProviderRetention::blocked($key), 'stock' => $this->sweep->stock($key),
             ], array_keys(ProviderRetention::PROVIDERS), ProviderRetention::PROVIDERS),
             'history' => RetentionRun::query()->with('user:id,name')->latest('id')->limit(50)->get()->map($this->run(...)),
@@ -30,10 +30,10 @@ class RetentionController extends Controller
     {
         $data = $request->validate([
             'mode' => ['required', Rule::in([ProviderRetention::PREVIEW, ProviderRetention::DELETE])], 'period' => ['required', 'integer', 'min:1', 'max:1000'],
-            'reference' => ['nullable', 'string', 'max:300'], 'ai' => ['boolean'],
+            'reference' => ['nullable', 'string', 'max:300'], 'granted_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'ai' => ['boolean'],
         ]);
-        // Upwork is counted in hours, Semrush in days.
-        $this->retention->save($request->user(), $provider, [...$data, 'hours' => $data['period'] * ($provider === ProviderRetention::SEMRUSH ? 24 : 1)]);
+        // People choose days; the settings keep hours.
+        $this->retention->save($request->user(), $provider, [...$data, 'hours' => $data['period'] * 24]);
 
         return $this->show();
     }

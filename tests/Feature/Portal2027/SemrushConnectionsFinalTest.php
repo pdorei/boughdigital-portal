@@ -20,9 +20,12 @@ use App\Services\Anthropic\ClaudeClient;
 use App\Services\Connectors\GoogleApi;
 use App\Services\Connectors\ServiceConnections;
 use App\Services\Notifications\NotificationCopies;
+use App\Services\Retention\ProviderDataSweep;
 use App\Services\Semrush\SemrushClient;
 use App\Services\Semrush\SemrushException;
 use App\Services\Web\PublicPage;
+use App\Support\Tenancy\DatabaseContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -241,11 +244,61 @@ class SemrushConnectionsFinalTest extends TestCase
 
     public function test_the_monthly_comparison_stops_at_the_unit_limit_and_says_so(): void
     {
+        // Nothing is asked for at the end of a month, so there is no limit to reach then.
+        $this->travelTo('2026-03-10 03:00:00');
         $this->semrush(5);
         TakeDomainSnapshots::dispatchSync($this->space->id);
         Http::assertNothingSent();
         $this->assertSame(0, DomainSnapshot::query()->count());
         $this->as('team_leader')->getJson($this->url("reporting/clients/{$this->account->id}/performance"))->assertOk()->assertJsonPath('data.domains.problem', 'The monthly Semrush limit is used up.');
+    }
+
+    /** @return array<string, array{0: string, 1: bool}> a moment in Sydney, and whether figures are asked for */
+    public static function daysOfTheMonth(): array
+    {
+        return [
+            'the 28th' => ['2026-12-28 23:30', true], 'the 29th' => ['2026-12-29 00:30', false], 'the 30th' => ['2026-12-30 12:00', false], 'the 31st' => ['2026-12-31 23:30', false],
+            'new year' => ['2027-01-01 00:30', true], 'end of a 30 day month' => ['2026-04-30 12:00', false], 'end of February' => ['2026-02-28 23:30', true], 'the day after February' => ['2026-03-01 00:30', true],
+            'leap year, the 28th' => ['2028-02-28 12:00', true], 'leap day' => ['2028-02-29 12:00', false], 'after leap day' => ['2028-03-01 00:30', true],
+        ];
+    }
+
+    #[DataProvider('daysOfTheMonth')]
+    public function test_no_monthly_figures_are_bought_after_the_28th(string $moment, bool $asks): void
+    {
+        $this->travelTo(CarbonImmutable::parse($moment, 'Australia/Sydney'));
+        $this->semrush(5);
+        TakeDomainSnapshots::dispatchSync($this->space->id);
+        // With this limit nothing can be bought. The message shows whether the portal tried.
+        $this->as('team_leader')->getJson($this->url("reporting/clients/{$this->account->id}/performance"))->assertOk()->assertJsonPath('data.domains.problem', $asks ? 'The monthly Semrush limit is used up.' : null);
+        Http::assertNothingSent();
+    }
+
+    public function test_figures_that_expire_at_the_end_of_a_month_are_not_bought_twice(): void
+    {
+        $this->semrush();
+        $this->reports = ['domain_ranks' => "Domain;Organic Keywords;Organic Traffic\nx;25;1000\n", 'domain_organic' => "Keyword;Traffic (%)\nacorn legal;20.50\n"];
+        $this->answers = ['https://api.semrush.com/analytics/v1/' => fn () => Http::response("ascore;total;domains_num\n30;1000;40\n")];
+        $months = fn () => DatabaseContext::forWorkspace($this->space, fn () => DomainSnapshot::query()->orderBy('id')->pluck('month')->map(fn ($month) => CarbonImmutable::parse($month)->toDateString())->all());
+        $spent = fn () => 100000 - app(SemrushClient::class)->remaining();
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 12:00', 'Australia/Sydney'));
+        TakeDomainSnapshots::dispatchSync($this->space->id);
+        $this->assertSame(['2026-12-01'], $months());
+        $units = $spent();
+        $this->assertGreaterThan(0, $units);
+
+        // A month old, so the terms of Semrush want it gone. December is not bought again for its last hours.
+        $this->travelTo(CarbonImmutable::parse('2026-12-31 12:00', 'Australia/Sydney'));
+        app(ProviderDataSweep::class)->due();
+        $this->assertSame([], $months());
+        TakeDomainSnapshots::dispatchSync($this->space->id);
+        $this->assertSame([[], $units], [$months(), $spent()]);
+
+        $this->travelTo(CarbonImmutable::parse('2027-01-01 12:00', 'Australia/Sydney'));
+        app(ProviderDataSweep::class)->due();
+        TakeDomainSnapshots::dispatchSync($this->space->id);
+        $this->assertSame(['2027-01-01'], $months());
     }
 
     // Connections.

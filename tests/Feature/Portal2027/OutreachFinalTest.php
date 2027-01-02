@@ -31,6 +31,7 @@ class OutreachFinalTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
         Http::preventStrayRequests();
     }
 
@@ -150,7 +151,7 @@ class OutreachFinalTest extends TestCase
         $this->assertSame('bounced', CommercialEmail::suppression($this->space->id, 'hello@harbour.example'));
         $this->as('sales')->getJson($this->url('sales/leads?contact=problem'))->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.email_problem', 'hard');
 
-        $this->patchJson($this->url("sales/leads/$lead->id"), ['email' => 'new@harbour.example'])->assertOk()->assertJsonPath('data.email_problem', null);
+        $this->patchJson($this->url("sales/leads/$lead->id"), ['email' => 'new@harbour.example', 'email_source' => 'website'])->assertOk()->assertJsonPath('data.email_problem', null);
         $this->assertNull(CommercialEmail::suppression($this->space->id, 'new@harbour.example'));
     }
 
@@ -169,8 +170,8 @@ class OutreachFinalTest extends TestCase
         $this->assertSame(5, DB::table('outreach_sends')->where('status', 'scheduled')->count());
         // Other numbers keep the day it started; switching off brings back the normal limit.
         $this->travel(10)->days();
-        $this->patchJson($this->url('sales/schedule'), [...$settings, 'daily_limit' => 25])->assertJsonPath('data.limit_today', 15);
-        $this->patchJson($this->url('sales/schedule'), ['daily_limit' => 25, 'weekends' => true, 'warmup' => ['enabled' => false, 'start' => 5, 'days' => 20]])->assertJsonPath('data.limit_today', 25);
+        $this->patchJson($this->url('sales/schedule'), [...$settings, 'daily_limit' => 40])->assertJsonPath('data.limit_today', 22);
+        $this->patchJson($this->url('sales/schedule'), ['daily_limit' => 40, 'weekends' => true, 'warmup' => ['enabled' => false, 'start' => 5, 'days' => 20]])->assertJsonPath('data.limit_today', 40);
         $this->patchJson($this->url('sales/schedule'), [...$settings, 'warmup' => ['enabled' => true, 'start' => 0, 'days' => 500]])->assertUnprocessable();
     }
 
@@ -206,7 +207,7 @@ class OutreachFinalTest extends TestCase
         $type = $this->as('sales')->getJson($this->url('sales/options'))->json('data.types.0.value');
         $preview = $this->post($this->url('sales/import'), ['file' => $this->file($csv), 'preview' => 1])->assertOk()->json('data');
         $this->assertSame([0, 3], [$preview['mapping']['priority_score'], $preview['mapping']['industry']]);
-        $this->post($this->url('sales/import'), ['file' => $this->file($csv), 'preview' => 0, 'sales_type_id' => $type, 'mapping' => $preview['mapping'], 'remember' => 'Clutch list'])->assertOk()->assertJsonPath('data.created', 3);
+        $this->post($this->url('sales/import'), ['file' => $this->file($csv), 'preview' => 0, 'sales_type_id' => $type, 'email_source' => 'list', 'mapping' => $preview['mapping'], 'remember' => 'Clutch list'])->assertOk()->assertJsonPath('data.created', 3);
         $alpha = Lead::query()->where('company', 'Alpha')->firstOrFail();
         $this->assertSame(['Content Marketing', 80, 'Melbourne', '20% SEO, 60% Content Marketing'], [$alpha->industry, $alpha->priority_score, $alpha->city, $alpha->extra['Services Provided']]);
 

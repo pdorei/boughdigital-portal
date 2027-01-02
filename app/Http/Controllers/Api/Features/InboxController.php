@@ -98,8 +98,9 @@ class InboxController extends FeatureController
     public function decide(Request $request, string $workspace, int $message): JsonResponse
     {
         $data = $request->validate([
-            'action' => ['required', Rule::in(['approve', 'changes', 'clarify', 'dismiss'])], 'article_id' => ['nullable', 'integer'],
+            'action' => ['required', Rule::in(['approve', 'changes', 'clarify', 'dismiss', 'task'])], 'article_id' => ['nullable', 'integer'],
             'stage' => ['nullable', 'string', 'max:30'], 'note' => ['nullable', 'string', 'max:5000'],
+            'title' => ['required_if:action,task', 'nullable', 'string', 'max:255'], 'assigned_to' => ['nullable', 'integer'], 'due_date' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
         return $this->after($request, $this->inbox->decide($this->find($request, $message), $request->user(), $data));
@@ -193,7 +194,7 @@ class InboxController extends FeatureController
         return $this->data($this->email($this->outbox->send($this->findEmail($request, $email), $request->user())));
     }
 
-    /** Surveys, documents and tasks that wait for a Team Leader before the client sees them. */
+    /** Surveys, documents, tasks and content plans that wait for a Team Leader before the client sees them. */
     public function releases(Request $request): JsonResponse
     {
         return $this->data($this->releases->waiting($this->workspace(), $request->user()));
@@ -201,9 +202,9 @@ class InboxController extends FeatureController
 
     public function decideRelease(Request $request, string $workspace, int $release): JsonResponse
     {
-        $data = $request->validate(['approve' => ['required', 'boolean'], 'note' => ['nullable', 'string', 'max:1000']]);
+        $data = $request->validate(['approve' => ['required', 'boolean'], 'note' => ['nullable', 'string', 'max:1000'], 'content_hash' => ['nullable', 'string', 'size:64']]);
 
-        return $this->data($this->releases->decide($this->workspace(), $request->user(), $release, (bool) $data['approve'], $data['note'] ?? null)->only(['id', 'status']));
+        return $this->data($this->releases->decide($this->workspace(), $request->user(), $release, (bool) $data['approve'], $data['note'] ?? null, $data['content_hash'] ?? null)->only(['id', 'status']));
     }
 
     /** A file that came with a message; whoever may read the message may download it. */
@@ -266,6 +267,7 @@ class InboxController extends FeatureController
 
         return [
             'status' => $message->suggestion_status, 'action' => $message->suggested_action, 'article_id' => $message->suggested_article_id, 'reason' => $message->suggestion_reason,
+            'task' => $this->inbox->taskForm($message, $user),
             'pieces' => $message->suggestion_status === 'dismissed' ? [] : $this->inbox->choices($message, $user),
             'decisions' => $decisions->map(fn (MessageDecision $decision) => [
                 'id' => $decision->id, 'action' => $decision->action, 'outcome' => $decision->outcome, 'suggested_action' => $decision->suggested_action, 'category' => $decision->category?->label(), 'confidence' => $decision->confidence, 'classified_by' => $decision->classified_by,

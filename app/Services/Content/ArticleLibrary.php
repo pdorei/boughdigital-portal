@@ -11,6 +11,7 @@ use App\Models\LeadProposal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Sales\OutreachReview;
 use App\Support\Pagination;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -82,6 +83,7 @@ class ArticleLibrary
                 $examples[] = ['id' => $article->id, 'title' => $article->title, 'url' => $article->published_url];
             }
             $proposal->update(['content' => [...$proposal->content ?? [], 'examples' => $examples]]);
+            OutreachReview::hold($workspace);
             $this->activity->log(ActivityEvent::ProposalExamplesChanged, $workspace, $user, $proposal, ['name' => $proposal->lead->company, 'pieces' => count($examples)]);
         });
     }

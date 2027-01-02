@@ -37,11 +37,24 @@ class MessageToActionPlanTest extends TestCase
         return ContentCalendarEntry::query()->create(['workspace_id' => $this->space->id, 'client_id' => $this->account->id, 'title' => 'Undated entry', 'status' => 'planned', 'content_type' => 'article', ...$attributes])->refresh();
     }
 
-    /** A message a person confirmed as a new request, which makes the task. */
-    private function request(): array
+    private function newRequest(): InboxMessage
     {
         $message = app(InboxService::class)->receive($this->space, ['channel' => 'email', 'from_name' => 'Kim', 'from_address' => 'kim@acorn.example', 'body' => 'Could you add two pages about leases?']);
         $this->as('admin')->postJson($this->url("inbox/$message->id/confirm"), ['category' => 'new_request'])->assertOk();
+
+        return $message;
+    }
+
+    private function tasksMade(): int
+    {
+        return DatabaseContext::forWorkspace($this->space, fn () => Task::query()->count());
+    }
+
+    /** A new request from which a person made the task, for the Team Leader and without a date. */
+    private function request(): array
+    {
+        $message = $this->newRequest();
+        $this->postJson($this->url("inbox/$message->id/decide"), ['action' => 'task', 'title' => 'Two pages about leases', 'assigned_to' => $this->people['team_leader']->id])->assertOk();
 
         return DatabaseContext::forWorkspace($this->space, fn () => [InboxMessage::query()->findOrFail($message->id), Task::query()->where('metadata->inbox_message_id', $message->id)->sole()]);
     }
@@ -134,10 +147,10 @@ class MessageToActionPlanTest extends TestCase
         [$message, $task] = $this->request();
         $this->assertSame($this->people['team_leader']->id, $task->assigned_to);
 
-        $asked = DatabaseContext::forWorkspace($this->space, fn () => UserNotification::query()->where('event', 'task.needs_date')->get());
+        $asked = DatabaseContext::forWorkspace($this->space, fn () => UserNotification::query()->where('event', 'task.assigned')->get());
         $this->assertSame([$this->people['team_leader']->id], $asked->pluck('user_id')->all());
         $this->assertSame("/bough/tasks?task=$task->id", $asked[0]->path);
-        $this->assertStringContainsString('Set a due date', $asked[0]->text);
+        $this->assertStringContainsString('no due date yet', $asked[0]->text);
 
         $row = $this->plan('no_date')['rows'][0];
         $this->assertSame([$task->id, $message->id], [$row['task_id'], $row['message_id']]);
@@ -147,6 +160,57 @@ class MessageToActionPlanTest extends TestCase
 
         $this->patchJson($this->url("tasks/$task->id"), ['due_date' => '2026-03-20'])->assertOk()->assertJsonPath('data.needs_date', false)->assertJsonPath('data.message_id', $message->id);
         $this->getJson($this->url("inbox/$message->id"))->assertJsonPath('data.task.due_date', '2026-03-20')->assertJsonPath('data.task.needs_date', false);
+    }
+
+    public function test_a_new_request_becomes_a_task_only_when_a_person_confirms_it(): void
+    {
+        $message = $this->newRequest();
+        $this->assertSame(0, $this->tasksMade());
+        $shown = $this->as('team_leader')->getJson($this->url("inbox/$message->id"))->assertOk()->assertJsonPath('data.suggestion.action', 'task')->assertJsonPath('data.suggestion.status', 'open')->assertJsonPath('data.task', null)->json('data');
+        $this->assertSame(['Client request: Could you add two pages about leases?', $this->people['team_leader']->id], [$shown['suggestion']['task']['title'], $shown['suggestion']['task']['assigned_to']]);
+        $this->assertCount(1, $this->getJson($this->url('inbox?to_decide=1'))->json('data'));
+
+        $url = $this->url("inbox/$message->id/decide");
+        $this->postJson($url, ['action' => 'task'])->assertJsonValidationErrors('title');
+        $this->postJson($url, ['action' => 'task', 'title' => 'Leases', 'assigned_to' => $this->member($this->other, UserRole::Admin)->id])->assertJsonValidationErrors('assigned_to');
+        $this->assertSame(0, $this->tasksMade(), 'A refused form leaves nothing behind.');
+
+        $this->postJson($url, ['action' => 'task', 'title' => 'Leases', 'assigned_to' => $this->people['va']->id, 'due_date' => '2026-03-20'])->assertOk()
+            ->assertJsonPath('data.task.title', 'Leases')->assertJsonPath('data.task.needs_date', false)->assertJsonPath('data.suggestion.status', 'decided')->assertJsonPath('data.suggestion.task', null)
+            ->assertJsonPath('data.suggestion.decisions.0.action', 'task')->assertJsonPath('data.suggestion.decisions.0.outcome', 'confirmed');
+        $this->postJson($url, ['action' => 'task', 'title' => 'Again'])->assertJsonValidationErrors('action');
+        $task = DatabaseContext::forWorkspace($this->space, fn () => Task::query()->sole());
+        $this->assertSame(['inbox', 'Request', $this->account->id, 'Could you add two pages about leases?', false], [$task->source, $task->task_type, $task->client_id, $task->description, (bool) $task->visible_to_client]);
+        $this->assertCount(0, $this->getJson($this->url('inbox?to_decide=1'))->json('data'));
+    }
+
+    public function test_a_wrong_label_or_a_dismissed_request_leaves_no_task(): void
+    {
+        $wrong = $this->newRequest();
+        $this->postJson($this->url("inbox/$wrong->id/confirm"), ['category' => 'question'])->assertOk()->assertJsonPath('data.suggestion', null);
+        $this->postJson($this->url("inbox/$wrong->id/decide"), ['action' => 'task', 'title' => 'No'])->assertJsonValidationErrors('action');
+        $dismissed = $this->newRequest();
+        $this->postJson($this->url("inbox/$dismissed->id/decide"), ['action' => 'dismiss'])->assertOk()->assertJsonPath('data.suggestion.task', null);
+        $this->postJson($this->url("inbox/$dismissed->id/decide"), ['action' => 'task', 'title' => 'No'])->assertJsonValidationErrors('action');
+        $this->assertSame(0, $this->tasksMade());
+    }
+
+    public function test_a_task_from_before_this_step_is_not_suggested_again(): void
+    {
+        $message = app(InboxService::class)->receive($this->space, ['channel' => 'email', 'from_name' => 'Kim', 'from_address' => 'kim@acorn.example', 'body' => 'Hello there']);
+        DatabaseContext::forWorkspace($this->space, fn () => $this->task(['source' => 'inbox', 'metadata' => ['inbox_message_id' => $message->id]]));
+        $this->as('admin')->postJson($this->url("inbox/$message->id/confirm"), ['category' => 'new_request'])->assertOk()->assertJsonPath('data.suggestion', null);
+        $this->assertSame(1, $this->tasksMade());
+    }
+
+    public function test_making_a_task_needs_the_permission_for_tasks(): void
+    {
+        $message = $this->newRequest();
+        DB::table('role_permissions')->where(['role' => 'team_leader', 'permission' => 'operations.tasks.create'])->delete();
+        $this->as('team_leader')->getJson($this->url("inbox/$message->id"))->assertOk()->assertJsonPath('data.suggestion.task', null);
+        $this->postJson($this->url("inbox/$message->id/decide"), ['action' => 'task', 'title' => 'No'])->assertForbidden();
+        $this->as('va')->postJson($this->url("inbox/$message->id/decide"), ['action' => 'task', 'title' => 'No'])->assertNoAccess();
+        $this->assertSame(0, $this->tasksMade());
     }
 
     public function test_a_new_owner_is_asked_for_the_date_as_well(): void

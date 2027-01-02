@@ -7,6 +7,7 @@ use App\Services\Messaging\OutboundMail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One planned, sent or simulated email to a lead. "sent" means that it really left; test mode ends in "simulated".
@@ -20,6 +21,12 @@ class OutreachSend extends Model
     public function lead(): BelongsTo
     {
         return $this->belongsTo(Lead::class);
+    }
+
+    /** The latest one. Whether it still fits the text is decided by outreach_send_approved in the database. */
+    public function approval(): HasOne
+    {
+        return $this->hasOne(OutreachApproval::class)->latestOfMany();
     }
 
     protected static function booted(): void

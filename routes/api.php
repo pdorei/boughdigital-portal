@@ -65,6 +65,7 @@ Route::prefix('{workspace}/api')
             Route::get('/', 'export')->middleware('throttle:20,1,calendar.export:')->name('clients.content-calendar.export');
             Route::post('google', 'exportToGoogle')->middleware('throttle:5,1,calendar.google:')->name('clients.content-calendar.google');
         });
+        Route::post('clients/{client}/content-calendar/{entry}/release', [ContentCalendarController::class, 'release'])->whereNumber(['client', 'entry'])->name('clients.content-calendar.release');
         Route::apiResource('clients.content-calendar', ContentCalendarController::class)
             ->parameters(['content-calendar' => 'entry'])
             ->where(['client' => '[0-9]+', 'entry' => '[0-9]+']);
@@ -128,7 +129,12 @@ Route::prefix('{workspace}/api')
                 Route::get('pipeline', 'pipeline')->name('pipeline');
                 Route::get('schedule', 'schedule')->name('schedule');
                 Route::patch('schedule', 'updateSchedule')->name('schedule.update');
+                Route::post('schedule/pause', 'pause')->name('schedule.pause');
                 Route::delete('sends/{send}', 'cancelSend')->name('sends.destroy');
+                Route::patch('sends/{send}', 'rewriteSend')->name('sends.update');
+                Route::get('sends/{send}/review', 'reviewSend')->name('sends.review');
+                Route::post('sends/{send}/approve', 'approveSend')->name('sends.approve');
+                Route::post('leads/{lead}/review', 'reviewText')->name('leads.review');
                 Route::post('finder', 'finder')->middleware('throttle:10,1,finder:')->name('finder');
                 Route::get('leads/{lead}', 'show')->name('leads.show');
                 Route::patch('leads/{lead}', 'update')->name('leads.update');

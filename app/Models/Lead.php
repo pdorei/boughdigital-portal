@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\EmailSource;
 use App\Enums\LeadStatus;
 use App\Models\Concerns\BelongsToWorkspace;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,31 @@ class Lead extends Model
 
     protected $guarded = ['id'];
 
+    /** Said where the new address came from, in this save. */
+    private bool $sourceGiven = false;
+
+    protected static function booted(): void
+    {
+        // Whatever path writes an address: without an origin it is "unknown", and outreach waits for a person.
+        static::saving(function (Lead $lead): void {
+            $address = fn (?string $email) => mb_strtolower(trim((string) $email));
+            if ($address($lead->email) === '') {
+                $lead->forceFill(['email_source' => null, 'email_source_note' => null, 'email_source_at' => null, 'email_source_by' => null]);
+            } elseif (! $lead->sourceGiven && ($lead->exists ? $address($lead->email) !== $address($lead->getOriginal('email')) : $lead->email_source === null)) {
+                $lead->forceFill(['email_source' => EmailSource::Unknown, 'email_source_note' => null, 'email_source_at' => null, 'email_source_by' => null]);
+            }
+            $lead->sourceGiven = false;
+        });
+    }
+
+    /** The only way to say where the address of a lead came from. */
+    public function sourceOfEmail(EmailSource $source, ?string $note, ?int $userId): static
+    {
+        $this->sourceGiven = true;
+
+        return $this->forceFill(['email_source' => $source, 'email_source_note' => filled($note) ? mb_substr(trim($note), 0, 200) : null, 'email_source_at' => now(), 'email_source_by' => $userId]);
+    }
+
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
@@ -31,6 +57,11 @@ class Lead extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function emailSourceUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'email_source_by');
     }
 
     public function messages(): HasMany
@@ -58,8 +89,11 @@ class Lead extends Model
     {
         return [
             'status' => LeadStatus::class,
+            'email_source' => EmailSource::class,
+            'email_source_at' => 'datetime',
             'monthly_value' => 'decimal:2',
             'extra' => 'array',
+            'check_override' => 'array',
             'semrush_fields' => 'array',
             'semrush_at' => 'datetime',
             'last_contact_at' => 'datetime',

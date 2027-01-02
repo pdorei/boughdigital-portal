@@ -39,8 +39,9 @@ function Field({ field, error }) {
  * fields: { name, label, type, value, options, half, … }. Two `half` fields in
  * a row share a line. onSubmit receives the values (empty text as null,
  * checkboxes as booleans); throw or reject to keep the form open with its errors.
+ * `before` goes above the fields, children below them.
  */
-export default function FormModal({ title, description = null, fields, submitLabel = 'Save', submitVariant = 'primary', wide = false, children = null, onSubmit, onClose }) {
+export default function FormModal({ title, description = null, fields, submitLabel = 'Save', submitVariant = 'primary', wide = false, before = null, children = null, onSubmit, onClose }) {
     const [submitting, setSubmitting] = useState(false);
     const [errors, setErrors] = useState({});
     const [formError, setFormError] = useState(null);
@@ -84,6 +85,7 @@ export default function FormModal({ title, description = null, fields, submitLab
         <Modal title={title} description={description} onClose={onClose} busy={submitting} wide={wide}>
             <form className="form-stack" onSubmit={submit}>
                 {formError ? <ErrorState title="Could not save" copy={formError} /> : null}
+                {before}
                 {lines.map((line) => (line[0].half ? <div className="form-row" key={line[0].name}>{line.map(render)}</div> : render(line[0])))}
                 {children}
                 <div className="inline-actions action-group-end">

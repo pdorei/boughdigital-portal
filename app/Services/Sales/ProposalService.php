@@ -3,6 +3,7 @@
 namespace App\Services\Sales;
 
 use App\Enums\ActivityEvent;
+use App\Enums\EmailSource;
 use App\Enums\LeadStatus;
 use App\Enums\ProposalStage;
 use App\Enums\UserRole;
@@ -112,16 +113,22 @@ class ProposalService
         $proposal->refresh();
     }
 
-    /** The last step of a search or an import: share the page and plan the email. Only with the switch of the workspace on. */
+    /**
+     * The last step of a search or an import: share the page and plan the email. Only with the switch of the workspace on.
+     * With the review on, the page stays private and the email waits until a person approves both.
+     */
     private function schedule(LeadProposal $proposal, Lead $lead): void
     {
         $user = User::query()->find($proposal->created_by);
-        if (! $this->outreach->settings($lead->workspace)['automatic'] || ! $user?->hasPermission('sales.schedule.update', $lead->workspace) || ! $user->hasPermission('sales.proposals.update', $lead->workspace)) {
+        $settings = $this->outreach->settings($lead->workspace);
+        if (! $settings['automatic'] || ! $user?->hasPermission('sales.schedule.update', $lead->workspace) || ! $user->hasPermission('sales.proposals.update', $lead->workspace)) {
             return;
         }
         if (! $lead->email && $lead->contact_form_url) {
-            $this->publish($proposal, $user, true);
-            $proposal->update(['stage_note' => 'There is no email address. Send the page through the contact form of the website.']);
+            if (! $settings['review']) {
+                $this->publish($proposal, $user, true);
+            }
+            $proposal->update(['stage_note' => 'There is no email address. '.($settings['review'] ? 'Check the page and make it visible, then send it through the contact form of the website.' : 'Send the page through the contact form of the website.')]);
 
             return;
         }
@@ -130,7 +137,9 @@ class ProposalService
 
             return;
         }
-        $this->publish($proposal, $user, true);
+        if (! $settings['review']) {
+            $this->publish($proposal, $user, true);
+        }
         try {
             $email = $this->outreach->firstEmail($lead->load('proposal'));
             $this->outreach->enqueue($lead, $user, $email['subject'], $email['body'], automatic: true);
@@ -227,6 +236,9 @@ class ProposalService
             $proposal->update(['stage' => ProposalStage::FindingContact]);
             ['email' => $email, 'form_url' => $form] = $this->websites->contact($site);
             $review['contact_url'] = $form;
+            if ($email) {
+                $lead->sourceOfEmail(EmailSource::Collected, $site['url'], $proposal->created_by);
+            }
             $lead->update(array_filter(['email' => $email, 'contact_form_url' => $lead->contact_form_url ? null : ($form ? mb_substr($form, 0, 500) : null)]));
             if ($email) {
                 $review['email'] = $email;
@@ -336,6 +348,8 @@ class ProposalService
             $proposal->update(['content' => $clean, 'stage' => ProposalStage::Ready, 'stage_note' => null]);
         });
         app(LeadService::class)->move($proposal->lead, [LeadStatus::Queued], LeadStatus::ProposalReady);
+        // A planned email was approved with the page as it was.
+        OutreachReview::hold($proposal->workspace);
     }
 
     /** The page shows text only, so markup is removed rather than filtered. */

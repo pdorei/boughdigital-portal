@@ -29,6 +29,8 @@ class SimulatedSendsTest extends TestCase
     {
         parent::setUp();
         $this->setUpPortal();
+        $this->withoutReview();
+        $this->withoutReview($this->other);
         Http::preventStrayRequests();
         $this->travelTo(CarbonImmutable::parse('2026-03-10 09:00', 'Australia/Sydney'));
     }
@@ -206,7 +208,7 @@ class SimulatedSendsTest extends TestCase
     {
         $planned = $this->prospect('planned');
         $this->schedule($planned, 'Old text')->assertOk();
-        $this->as('sales')->patchJson($this->url('sales/schedule'), ['daily_limit' => 1, 'weekends' => true])->assertOk();
+        $this->as('sales')->patchJson($this->url('sales/schedule'), ['daily_limit' => 45, 'weekends' => true, 'warmup' => ['enabled' => true, 'start' => 1, 'days' => 90]])->assertOk();
         $queued = $this->prospect('queued');
         $this->schedule($queued, 'Old text')->assertOk();
         $this->assertSame(['scheduled', 'queued'], [$planned->sends()->sole()->status, $queued->sends()->sole()->status]);
@@ -244,7 +246,7 @@ class SimulatedSendsTest extends TestCase
 
     public function test_simulated_sends_do_not_use_up_the_real_limit_or_the_warm_up(): void
     {
-        $settings = ['daily_limit' => 2, 'weekends' => true];
+        $settings = ['daily_limit' => 45, 'weekends' => true, 'warmup' => ['enabled' => true, 'start' => 2, 'days' => 90]];
         $this->as('sales')->patchJson($this->url('sales/schedule'), $settings)->assertOk();
         foreach (['one', 'two'] as $name) {
             $this->postJson($this->url("sales/leads/{$this->prospect($name)->id}/reply"), ['body' => 'Hi'])->assertSuccessful();
@@ -261,7 +263,9 @@ class SimulatedSendsTest extends TestCase
         // A warm-up that ran in test mode only starts with the first real email.
         $this->mode(false);
         $this->travel(1)->days();
-        $this->patchJson($this->url('sales/schedule'), ['daily_limit' => 45, 'weekends' => true, 'warmup' => ['enabled' => true, 'start' => 5, 'days' => 20]])->assertOk();
+        foreach ([false, true] as $on) {
+            $this->patchJson($this->url('sales/schedule'), ['daily_limit' => 45, 'weekends' => true, 'warmup' => ['enabled' => $on, 'start' => 5, 'days' => 20]])->assertOk();
+        }
         $this->travel(20)->days();
         $outreach = app(OutreachService::class);
         $day = CarbonImmutable::now('Australia/Sydney');

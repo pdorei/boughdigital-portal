@@ -10,7 +10,7 @@ Read on 27 December 2026.
 
 | | Upwork | Semrush |
 |---|---|---|
-| Longest time | 24 hours | One month, longer only with written consent (§3.3) |
+| Longest time | 24 hours, longer only with written permission | One month, longer only with written consent (§3.3) |
 | Use by AI | Not confirmed. No clear text found | Not allowed without written consent (§3.3 r) |
 | Showing it to clients | Not applicable: Super Admins only | Unclear. The terms speak of internal use (§3.2) |
 | Source | Upwork’s own API document, sections on caching and limits | [Terms of service](https://www.semrush.com/company/legal/terms-of-service/), updated 25 August 2026 |
@@ -28,7 +28,7 @@ A search summary of Upwork’s API terms also says that data must not be fetched
 | Upwork | Job titles in older activity | Who did what, and when |
 | Semrush | Keyword positions, traffic and keyword counts | Positions of Search Console and of your own files |
 | Semrush | Volume, difficulty, cost and intent of a keyword | The keyword, when somebody typed, imported or follows it |
-| Semrush | Monthly figures of domains | |
+| Semrush | Monthly figures of domains. They are bought on day 1 to 28 only: those of the 1st expire around the 30th, and buying them again would cost a second time for the last hours of the month | |
 | Semrush | Search figures of leads and on proposal pages | The lead, and figures somebody typed |
 | Semrush | Figures behind plans and strategies | The text that somebody accepted |
 
@@ -42,14 +42,16 @@ Data that people wrote, chose or measured themselves does not expire. An importe
 |---|---|
 | Only count it (now) | Counts expired data once a day. Removes nothing. Nothing can be collected |
 | Remove it | Removes expired data every hour. Only now can collection start |
-| Period | At most 24 hours for Upwork and 30 days for Semrush. Shorter is possible |
+| Days to keep it | 1 day for Upwork, 30 days for Semrush. Longer only with the permission below |
+| Written permission of Upwork | Its date, and a note of who gave it and where it is kept. Both are needed. Allows up to 30 days |
 | Written consent of Semrush | Where the consent is kept. Allows up to two years |
 | Consent covers AI | Without it, Claude never gets Semrush figures, in the portal or over MCP |
 
-- Data goes a little before the limit: 2 hours early for Upwork, 12 hours for Semrush.
+- Data goes a little before the limit: 4 hours early for Upwork, so three missed runs do no harm, 12 hours for Semrush.
 - If removal has not worked for 6 hours, collection stops by itself.
 - **Preview** lists what would go and what stays, and changes nothing. **Change** shows the same list. Each run is listed with its counts, and each change of a setting is in the activity log.
 - The limits are in [config/retention.php](../config/retention.php). Raise them only with written permission.
+- A longer time that was saved without a permission counts as 1 day. The page says so until the permission is recorded.
 
 ## What this costs
 

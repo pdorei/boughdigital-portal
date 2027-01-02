@@ -146,11 +146,11 @@ class EmailCollectionTest extends TestCase
     public function test_an_address_a_person_enters_or_imports_stays(): void
     {
         $this->outside();
-        $typed = $this->as('sales')->postJson($this->url('sales/leads'), ['company' => 'Typed', 'website' => 'roofs.example', 'email' => 'jo@typed.example'])->assertCreated()->json('data.id');
+        $typed = $this->as('sales')->postJson($this->url('sales/leads'), ['company' => 'Typed', 'website' => 'roofs.example', 'email' => 'jo@typed.example', 'email_source' => 'referral'])->assertCreated()->json('data.id');
         $this->postJson($this->url("sales/leads/$typed/proposal"))->assertOk()->assertJsonPath('data.email', 'jo@typed.example');
         $file = UploadedFile::fake()->createWithContent('l.csv', "Company,Website,Email,Contact form\nImported,imported.example,sam@imported.example,imported.example/write\n");
         $type = $this->getJson($this->url('sales/options'))->json('data.types.0.value');
-        $this->post($this->url('sales/import'), ['file' => $file, 'sales_type_id' => $type, 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.created', 1);
+        $this->post($this->url('sales/import'), ['file' => $file, 'sales_type_id' => $type, 'email_source' => 'list', 'proposals' => '1'], ['Accept' => 'application/json'])->assertOk()->assertJsonPath('data.created', 1);
         $lead = Lead::query()->where('company', 'Imported')->sole();
         $this->assertSame(['sam@imported.example', 'https://imported.example/write'], [$lead->email, $lead->contact_form_url]);
         $this->assertNothingCollected();

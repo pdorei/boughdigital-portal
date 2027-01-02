@@ -85,7 +85,7 @@ class PerformanceService
     /** @param Collection<int, array> $keywords rows of dashboard() */
     private function content(Client $client, Collection $keywords): Collection
     {
-        $articles = $client->articles()->where('stage', ArticleStage::Published)->latest('published_at')->limit(100)->get(['id', 'client_id', 'title', 'content_type', 'primary_keyword', 'secondary_keywords', 'published_at', 'published_url']);
+        $articles = $client->articles()->shownToClient()->where('stage', ArticleStage::Published)->latest('published_at')->limit(100)->get(['id', 'client_id', 'title', 'content_type', 'primary_keyword', 'secondary_keywords', 'published_at', 'published_url']);
         $figures = $this->pieces->forPieces($articles);
         $volumes = $keywords->pluck('volume', 'keyword');
 

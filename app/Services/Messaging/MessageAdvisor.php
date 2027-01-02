@@ -11,8 +11,8 @@ use Illuminate\Support\Str;
 
 /**
  * Turns a labelled client message into a suggestion for the Team Leader. It
- * only ever fills the suggestion of the message: pieces are moved by a person
- * through InboxService::decide().
+ * only ever fills the suggestion of the message: pieces are moved and tasks are
+ * made by a person through InboxService::decide().
  */
 class MessageAdvisor
 {
@@ -45,6 +45,9 @@ class MessageAdvisor
      */
     public function advise(InboxMessage $message, array $ai = []): array
     {
+        if ($message->client && $message->category === InboxCategory::NewRequest && ! $message->hasTask()) {
+            return ['suggested_action' => 'task', 'suggested_article_id' => null, 'suggestion_reason' => 'The client asks for something new.', 'suggestion_status' => 'open'];
+        }
         if (! $message->client || ! in_array($message->category, self::ABOUT_WORK, true)) {
             return ['suggested_action' => null, 'suggested_article_id' => null, 'suggestion_reason' => null, 'suggestion_status' => null];
         }

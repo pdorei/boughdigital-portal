@@ -10,7 +10,7 @@ import ErrorState from '@/components/ui/ErrorState';
 import LoadingState from '@/components/ui/LoadingState';
 import Pagination from '@/components/ui/Pagination';
 import Toast from '@/components/ui/Toast';
-import { deleteCalendarEntry, getCalendarEntries, getPillars, updateCalendarEntry } from '@/api/content';
+import { deleteCalendarEntry, getCalendarEntries, getPillars, releaseCalendarEntry, updateCalendarEntry } from '@/api/content';
 import { generateEntryBrief, generateForPiece, startCalendarEntry } from '@/api/delivery';
 import AssignWriterModal from '@/components/delivery/AssignWriterModal';
 import FormModal from '@/components/forms/FormModal';
@@ -64,6 +64,15 @@ export default function CalendarManager({ client, base, writers, canCreateArticl
         }
     }
 
+    async function release(entry) {
+        try {
+            const { data } = await releaseCalendarEntry(workspaceSlug, client.id, entry.id);
+            saved(null, data.awaits_release ? 'The client sees it once their Team Leader releases it.' : 'The client can see it now.');
+        } catch (error) {
+            setFeedback({ message: error.message, tone: 'error' });
+        }
+    }
+
     async function start(entry) {
         try {
             const response = await startCalendarEntry(workspaceSlug, client.id, entry.id);
@@ -101,6 +110,7 @@ export default function CalendarManager({ client, base, writers, canCreateArticl
         onView: (item) => setModal({ type: 'details', entry: item }),
         onEdit: (item) => setModal({ type: 'form', entry: item }),
         onDelete: remove,
+        onRelease: release,
         onStart: manages ? start : null,
         onCreateArticle: (item) => window.location.assign(`${base}/clients/${client.slug}/articles/create?calendar_entry=${item.id}`),
     });

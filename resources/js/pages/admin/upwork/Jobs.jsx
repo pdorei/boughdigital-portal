@@ -77,7 +77,7 @@ export default function UpworkJobs() {
             <PageHeader
                 eyebrow="Upwork"
                 title="Jobs" count={list.meta?.total}
-                description="Every job found, with the decision behind it. The history stays until the removal of Upwork data is switched on in System settings; then a job is removed within 24 hours of the last read."
+                description="Every job found, with the decision behind it. The history stays until the removal of Upwork data is switched on in System settings; then a job is removed within 24 hours of the first read, unless a longer time was permitted."
                 action={<CheckForJobs onFinished={list.reload} />}
             />
             <ModeNotice />

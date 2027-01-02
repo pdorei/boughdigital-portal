@@ -78,7 +78,7 @@ class UpworkRemovalScopeTest extends TestCase
 
     private function switchOn(): void
     {
-        $this->as('owner')->putJson('/admin/api/retention/upwork', ['mode' => 'delete', 'period' => 24])->assertOk();
+        $this->as('owner')->putJson('/admin/api/retention/upwork', ['mode' => 'delete', 'period' => 1])->assertOk();
     }
 
     public function test_a_preview_says_what_would_go_and_changes_nothing(): void
@@ -100,10 +100,10 @@ class UpworkRemovalScopeTest extends TestCase
         $this->assertSame(2, UpworkJob::query()->count());
     }
 
-    public function test_removal_happens_before_24_hours_are_over_and_not_much_earlier(): void
+    public function test_removal_happens_before_the_chosen_day_is_over_and_not_much_earlier(): void
     {
         $this->switchOn();
-        $this->travel(21)->hours();
+        $this->travel(19)->hours();
         $this->hourly();
         $this->assertSame(['Invented job', 'Invented job with proposal'], UpworkJob::query()->orderBy('id')->pluck('title')->all());
 

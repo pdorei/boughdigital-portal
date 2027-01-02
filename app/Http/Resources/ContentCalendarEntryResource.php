@@ -40,6 +40,7 @@ class ContentCalendarEntryResource extends JsonResource
                 ...$this->article->only(['published_url', 'brief_doc_url', 'draft_doc_url']),
             ] : null),
             'results' => $this->whenLoaded('results'),
+            'awaits_release' => $this->resource->awaitsRelease(),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
             'can' => $this->when($request->user() !== null, fn () => [

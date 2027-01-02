@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Clock, Eye, FileText, Settings2, Trash2 } from 'lucide-react';
+import { CalendarDays, Clock, Eye, FileText, Settings2, Trash2 } from 'lucide-react';
 import { getRetention, previewRetention, removeExpired, saveRetention } from '@/api/operations';
 import FormModal from '@/components/forms/FormModal';
 import Badge from '@/components/ui/Badge';
@@ -15,11 +15,12 @@ import { useDateFormatter } from '@/hooks/useDateFormatter';
 import { useResource } from '@/hooks/useResource';
 import { formatNumber } from '@/utils/formatNumber';
 
-const period = (service, hours) => (service.key === 'semrush' ? `${hours / 24} days` : `${hours} hours`);
+// An earlier setting may still be shorter than a day.
+const period = (hours) => (hours % 24 ? `${hours} hours` : hours === 24 ? '1 day' : `${hours / 24} days`);
 const expired = (service) => service.stock.reduce((sum, row) => sum + row.expired, 0);
 
 const TERMS = {
-    upwork: 'Upwork allows its data to be kept for 24 hours. After that the portal removes jobs without a proposal and empties the job of the others. Your letters, bids and answers stay.',
+    upwork: 'Upwork allows its data to be kept for 24 hours, longer only with its written permission. Shortly before the time is over the portal removes jobs without a proposal and empties the job of the others. Your letters, bids and answers stay.',
     semrush: 'Semrush allows its data to be kept for one month, longer only with its written consent. Keywords and figures people typed or imported, and figures of Google, stay.',
 };
 
@@ -35,7 +36,7 @@ function Stock({ rows, removes = false }) {
 }
 
 function Service({ service, busy, onEdit, onPreview, onRemove }) {
-    const { formatDateTime } = useDateFormatter();
+    const { formatDate, formatDateTime } = useDateFormatter();
     const removes = service.mode === 'delete';
 
     return (
@@ -49,12 +50,13 @@ function Service({ service, busy, onEdit, onPreview, onRemove }) {
                 </div>
             </div>
             <p className="muted text-sm">{TERMS[service.key]}</p>
+            {service.capped ? <p className="notice notice-warning" role="status">{period(service.capped)} was saved, but no written permission of {service.label} is on record. Data is kept for {period(service.hours)} until you record the permission under Change.</p> : null}
             {service.blocked ? <p className="text-sm" role="status">{service.blocked}</p> : null}
             <DetailList items={[
-                { label: 'Kept for', value: period(service, service.hours) },
-                { label: 'Longest allowed', value: period(service, service.consent ? service.limit_with_consent : service.limit) },
+                { label: 'Kept for', value: period(service.hours) },
+                { label: 'Longest allowed', value: period(service.consent ? service.limit_with_consent : service.limit) },
                 { label: 'Last removal', value: service.removed_at ? formatDateTime(service.removed_at) : 'Never' },
-                service.key === 'semrush' ? { label: 'Written consent', value: service.consent ? `${service.consent.reference} (${service.consent.by}, ${formatDateTime(service.consent.at)})` : 'None' } : null,
+                { label: 'Written permission', value: service.consent ? `${service.consent.date ? `${formatDate(service.consent.date)}. ` : ''}${service.consent.reference} (${service.consent.by}, ${formatDateTime(service.consent.at)})` : 'None' },
                 service.key === 'semrush' ? { label: 'Claude may read it', value: service.consent?.ai ? 'Yes' : 'No' } : null,
             ].filter(Boolean)} />
             <Stock rows={service.stock} />
@@ -110,10 +112,12 @@ export default function DataRetention() {
             {modal?.type === 'edit' ? (
                 <FormModal
                     title={`${service.label} data`}
-                    description="While expired data is only counted, the portal reads nothing new from this service. Once removal is on, it runs every hour and cannot be undone."
+                    description={`While expired data is only counted, the portal reads nothing new from this service. Once removal is on, it runs every hour and cannot be undone.${service.key === 'upwork' ? ' More than 1 day needs the written permission of Upwork, with its date and a note.' : ''}`}
                     fields={[
                         { name: 'mode', label: 'When data has expired', type: 'select', value: service.mode, options: [{ value: 'preview', label: 'Only count it' }, { value: 'delete', label: 'Remove it' }] },
-                        { name: 'period', label: service.key === 'semrush' ? 'Days to keep it' : 'Hours to keep it', type: 'number', icon: Clock, min: 1, max: (service.limit_with_consent || service.limit) / (service.key === 'semrush' ? 24 : 1), value: service.hours / (service.key === 'semrush' ? 24 : 1), required: true },
+                        { name: 'period', label: 'Days to keep it', type: 'number', icon: Clock, min: 1, max: service.limit_with_consent / 24, value: Math.max(1, Math.round(service.hours / 24)), required: true },
+                        service.key === 'upwork' ? { name: 'granted_on', label: 'Written permission of Upwork: date', type: 'date', icon: CalendarDays, value: service.consent?.date } : null,
+                        service.key === 'upwork' ? { name: 'reference', label: 'Written permission of Upwork: note', icon: FileText, value: service.consent?.reference, placeholder: 'Who gave it and where it is kept', maxLength: 300 } : null,
                         service.key === 'semrush' ? { name: 'reference', label: 'Written consent of Semrush: where is it kept?', icon: FileText, value: service.consent?.reference, placeholder: 'Leave empty without consent', maxLength: 300 } : null,
                         service.key === 'semrush' ? { name: 'ai', label: 'The consent says that Claude may read Semrush data', type: 'checkbox', value: service.consent?.ai } : null,
                     ]}
@@ -135,7 +139,7 @@ export default function DataRetention() {
                 </Modal>
             ) : null}
             {modal?.type === 'remove' ? (
-                <ConfirmDialog title={`Remove expired ${service.label} data?`} description={`${formatNumber(expired(service))} records are older than ${period(service, service.hours)}. They cannot be brought back.`} confirmLabel="Remove" loading={busy} onCancel={() => setModal(null)} onConfirm={remove} />
+                <ConfirmDialog title={`Remove expired ${service.label} data?`} description={`${formatNumber(expired(service))} records are older than ${period(service.hours)}. They cannot be brought back.`} confirmLabel="Remove" loading={busy} onCancel={() => setModal(null)} onConfirm={remove} />
             ) : null}
         </div>
     );

@@ -16,6 +16,7 @@ export const fetchMessageFile = (slug, id) => workspaceRequest(slug, `/inbox/${i
 export const getMessageSettings = (slug) => workspaceRequest(slug, '/message-settings');
 export const saveMessageSettings = (slug, data) => workspaceRequest(slug, '/message-settings', jsonBody('PUT', data));
 export const getReleases = (slug) => workspaceRequest(slug, '/releases');
-export const decideRelease = (slug, id, approve, note = null) => workspaceRequest(slug, `/releases/${id}/decision`, jsonBody('POST', { approve, note }));
+/** hash: the content plan as it was read. */
+export const decideRelease = (slug, id, approve, note = null, hash = null) => workspaceRequest(slug, `/releases/${id}/decision`, jsonBody('POST', { approve, note, content_hash: hash }));
 export const getNotifications = (slug) => workspaceRequest(slug, '/notifications');
 export const readNotifications = (slug, id = null) => workspaceRequest(slug, '/notifications/read', jsonBody('POST', id ? { id } : {}));

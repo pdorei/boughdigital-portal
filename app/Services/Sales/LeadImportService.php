@@ -41,30 +41,32 @@ class LeadImportService
     public function __construct(private ActivityLogger $activity) {}
 
     /** Without chosen columns, a saved choice is used when this file has all of its headings. */
-    public function preview(Workspace $workspace, UploadedFile $file, ?array $mapping = null, ?int $profileId = null): array
+    public function preview(Workspace $workspace, UploadedFile $file, ?array $mapping = null, ?int $profileId = null, bool $mayKnow = false): array
     {
         $rows = SpreadsheetReader::rows($file->getRealPath(), $file->getClientOriginalExtension());
         $headers = array_shift($rows) ?? throw ValidationException::withMessages(['file' => 'This file is empty.']);
         $profiles = LeadImportProfile::query()->whereBelongsTo($workspace)->orderBy('name')->get();
         $profile = $profileId ? $profiles->find($profileId) : ($mapping === null ? $profiles->first(fn (LeadImportProfile $row) => $row->columns && ! array_diff($row->columns, $headers)) : null);
         $mapping = $this->mapping($headers, $profile ? array_map(fn (string $heading) => ($index = array_search($heading, $headers, true)) === false ? null : $index, $profile->columns) : $mapping, strict: ! $profile);
-        $result = $this->evaluate($workspace, $rows, $headers, $mapping);
+        $result = $this->evaluate($workspace, $rows, $headers, $mapping, $mayKnow);
 
         return [
             'profiles' => $profiles->map->only(['id', 'name'])->values(), 'profile_id' => $profile?->id,
             'headers' => $headers, 'mapping' => $mapping, 'fields' => array_keys(self::COLUMNS), 'total' => count($rows),
-            'new' => count($result['new']), 'duplicates' => $result['duplicates'], 'invalid' => array_slice($result['invalid'], 0, 20), 'invalid_total' => count($result['invalid']),
+            'new' => count($result['new']), ...self::totals($result['refused']), 'refused' => $result['refused'],
             'sample' => array_slice(array_map(fn ($lead) => array_diff_key($lead, ['identity' => 1, 'extra' => 1]), $result['new']), 0, 8),
         ];
     }
 
-    public function import(Workspace $workspace, User $user, UploadedFile $file, int $salesTypeId, ?array $mapping = null, bool $prepare = false, ?string $remember = null, bool $semrush = false): array
+    public function import(Workspace $workspace, User $user, UploadedFile $file, int $salesTypeId, ?array $mapping = null, bool $prepare = false, ?string $remember = null, bool $semrush = false, array $source = []): array
     {
         abort_unless($user->hasPermission('sales.leads.import', $workspace), 403);
         $type = SalesType::query()->whereBelongsTo($workspace)->find($salesTypeId) ?? throw ValidationException::withMessages(['sales_type_id' => 'Choose a sales type.']);
         $rows = SpreadsheetReader::rows($file->getRealPath(), $file->getClientOriginalExtension());
         $headers = array_shift($rows) ?? [];
         $mapping = $this->mapping($headers, $mapping);
+        // Asked once for the whole file, and only when it has addresses.
+        [$origin, $note] = $mapping['email'] === null ? [null, null] : LeadService::sourceOfFile($source, $file->getClientOriginalName());
 
         if (filled($remember)) {
             LeadImportProfile::query()->updateOrCreate(['workspace_id' => $workspace->id, 'name' => trim($remember)], [
@@ -74,26 +76,33 @@ class LeadImportService
 
         $prepare = $prepare && $user->hasPermission('sales.proposals.create', $workspace);
 
-        return DB::transaction(function () use ($workspace, $user, $type, $rows, $headers, $mapping, $prepare, $semrush) {
-            $result = $this->evaluate($workspace, $rows, $headers, $mapping);
+        $done = DB::transaction(function () use ($workspace, $user, $type, $rows, $headers, $mapping, $prepare, $semrush, $origin, $note) {
+            $result = $this->evaluate($workspace, $rows, $headers, $mapping, LeadChecks::isAdmin($user, $workspace));
+            $totals = self::totals($result['refused']);
             $created = 0;
             $last = (int) Lead::query()->whereBelongsTo($workspace)->max('id');
             foreach (array_chunk($result['new'], 500) as $chunk) {
                 $created += Lead::query()->insertOrIgnore(array_map(fn ($lead) => [
                     // An export of Semrush: its figures are removed in time, and columns without a field are not kept at all.
                     ...$lead, 'extra' => $lead['extra'] && ! $semrush ? json_encode($lead['extra']) : null, 'semrush_at' => $semrush ? now() : null, 'semrush_fields' => $semrush ? json_encode(Lead::SEARCH_FIGURES) : null, 'workspace_id' => $workspace->id, 'sales_type_id' => $type->id,
+                    ...$lead['email'] ? ['email_source' => $origin->value, 'email_source_note' => $note, 'email_source_at' => now(), 'email_source_by' => $user->id] : ['email_source' => null, 'email_source_note' => null, 'email_source_at' => null, 'email_source_by' => null],
                     'owner_id' => $user->isSuperAdmin() ? null : $user->id, 'created_by' => $user->id, 'status' => LeadStatus::Queued->value, 'created_at' => now(), 'updated_at' => now(),
                 ], $chunk));
             }
-            $this->activity->log(ActivityEvent::LeadsImported, $workspace, $user, null, ['created' => $created, 'duplicates' => $result['duplicates'], 'invalid' => count($result['invalid']), 'sales_type' => $type->name]);
+            $this->activity->log(ActivityEvent::LeadsImported, $workspace, $user, null, ['created' => $created, 'duplicates' => $totals['duplicates'], 'invalid' => $totals['invalid_total'], 'sales_type' => $type->name, ...$origin ? ['email_source' => $origin->value] : []]);
 
             if ($prepare && $created) {
                 Lead::query()->whereBelongsTo($workspace)->where('id', '>', $last)->where('created_by', $user->id)->whereIn('identity', array_column($result['new'], 'identity'))->orderBy('id')->pluck('id')
                     ->chunk(100)->each(fn ($ids) => PrepareProposals::dispatch($workspace->id, $user->id, $ids->values()->all()));
             }
 
-            return ['prepared' => $prepare ? $created : 0, 'created' => $created, 'duplicates' => $result['duplicates'] + count($result['new']) - $created, 'invalid' => count($result['invalid'])];
+            return ['prepared' => $prepare ? $created : 0, 'created' => $created, 'duplicates' => $totals['duplicates'] + count($result['new']) - $created, 'invalid' => $totals['invalid_total'], 'refused' => $result['refused']];
         });
+        if (! LeadChecks::isAdmin($user, $workspace)) {
+            LeadChecks::askAdmin($workspace, $user, array_column(array_filter($done['refused'], fn (array $row) => $row['code'] === LeadChecks::CLIENT), 'company'));
+        }
+
+        return $done;
     }
 
     public function deleteProfile(Workspace $workspace, User $user, int $id): void
@@ -137,11 +146,19 @@ class LeadImportService
         return $mapping;
     }
 
-    private function evaluate(Workspace $workspace, array $rows, array $headers, array $mapping): array
+    /** @param list<array{code: string}> $refused @return array{duplicates: int, invalid_total: int} */
+    private static function totals(array $refused): array
     {
-        $seen = array_flip(Lead::query()->whereBelongsTo($workspace)->pluck('identity')->all());
-        $new = $invalid = [];
-        $duplicates = 0;
+        $duplicates = count(array_filter($refused, fn (array $row) => in_array($row['code'], [LeadChecks::SAME_WEBSITE, LeadChecks::SAME_EMAIL], true)));
+
+        return ['duplicates' => $duplicates, 'invalid_total' => count($refused) - $duplicates];
+    }
+
+    /** A row that fails a check is listed with its reason and the next one goes on. */
+    private function evaluate(Workspace $workspace, array $rows, array $headers, array $mapping, bool $mayKnow): array
+    {
+        $checks = LeadChecks::for($workspace);
+        $new = $refused = [];
         $used = array_filter($mapping, fn ($index) => $index !== null);
 
         foreach ($rows as $number => $row) {
@@ -149,13 +166,13 @@ class LeadImportService
             $line = $number + 2;
             $company = $value('company');
             if (! $company) {
-                $invalid[] = ['row' => $line, 'reason' => 'No company name'];
+                $refused[] = ['row' => $line, 'company' => null, 'code' => 'company', 'reason' => 'There is no company name.'];
 
                 continue;
             }
             $email = $value('email');
-            if ($email && ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $invalid[] = ['row' => $line, 'reason' => "Not an email address: $email"];
+            if ($found = $checks->findings(['company' => $company, 'website' => $value('website'), 'email' => $email], $mayKnow)) {
+                $refused[] = ['row' => $line, 'company' => $company, 'code' => $found[0]['code'], 'reason' => implode(' ', array_column($found, 'message'))];
 
                 continue;
             }
@@ -164,14 +181,9 @@ class LeadImportService
             if ($city && ! $country && ($comma = mb_strrpos($city, ',')) && SemrushClient::knowsCountry($last = trim(mb_substr($city, $comma + 1)))) {
                 [$city, $country] = [trim(mb_substr($city, 0, $comma)), $last];
             }
-            $website = LeadService::normaliseWebsite($value('website'));
+            $website = LeadChecks::website($value('website')) ?: null;
             $identity = LeadService::identity($company, $website);
-            if (isset($seen[$identity])) {
-                $duplicates++;
-
-                continue;
-            }
-            $seen[$identity] = true;
+            $checks->remember($identity, $email, $line);
             $extra = [];
             foreach ($headers as $index => $header) {
                 if (! in_array($index, $used, true) && $header !== '' && ($row[$index] ?? '') !== '') {
@@ -190,6 +202,6 @@ class LeadImportService
             ];
         }
 
-        return compact('new', 'invalid', 'duplicates');
+        return compact('new', 'refused');
     }
 }

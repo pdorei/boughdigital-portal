@@ -24,6 +24,7 @@ import { useWorkspace } from '@/hooks/useWorkspace';
 import LeadDrawer from '@/pages/sales/components/LeadDrawer';
 import LeadImportModal from '@/pages/sales/components/LeadImportModal';
 import { leadFields } from '@/pages/sales/components/leadFields';
+import { useLeadChecks } from '@/pages/sales/components/useLeadChecks';
 import { formatNumber } from '@/utils/formatNumber';
 import { formatMoney } from '@/utils/money';
 
@@ -35,6 +36,8 @@ export default function LeadManager({ choices, onChoicesChanged }) {
     const [view, setView] = useState('table');
     const [openId, setOpenId] = useState(null);
     const [modal, setModal] = useState(null);
+    const checks = useLeadChecks((id) => { closeCreate(); setOpenId(id); });
+    const closeCreate = () => { setModal(null); checks.reset(); };
     const list = usePaginatedList((params) => getLeads(workspaceSlug, params), {
         initialFilters: { search: '', status: '', sales_type_id: '', country: '', contact: '', category: '', tier: '', sort: '' }, perPage: 25,
     });
@@ -58,7 +61,7 @@ export default function LeadManager({ choices, onChoicesChanged }) {
                 <Select label="Category" value={category} onChange={filter('category')} options={[{ value: '', label: 'All categories' }, ...choices.categories.map((name) => ({ value: name, label: name }))]} />
                 <Select label="Priority" value={tier} onChange={filter('tier')} options={[{ value: '', label: 'Any priority' }, { value: '1', label: 'Tier 1 (score 40 or more)' }, { value: '2', label: 'Tier 2 (score 25 to 39)' }, { value: '3', label: 'Tier 3 (score below 25)' }]} />
                 {view === 'table' ? <Select label="Sort by" value={list.filters.sort} onChange={filter('sort')} options={[{ value: '', label: 'Last change' }, { value: 'priority', label: 'Priority, highest first' }]} /> : null}
-                <Select label="Contact" value={contact} onChange={filter('contact')} options={[{ value: '', label: 'Any contact' }, { value: 'email', label: 'Has an email address' }, { value: 'form', label: 'Contact form only' }, { value: 'problem', label: 'Needs a new address' }, { value: 'none', label: 'No contact yet' }]} />
+                <Select label="Contact" value={contact} onChange={filter('contact')} options={[{ value: '', label: 'Any contact' }, { value: 'email', label: 'Has an email address' }, { value: 'form', label: 'Contact form only' }, { value: 'problem', label: 'Needs a new address' }, { value: 'unconfirmed', label: 'Address not confirmed' }, { value: 'none', label: 'No contact yet' }]} />
             </FilterBar>
             <div className="between-row">
                 <div className="inline-actions" role="group" aria-label="Lead view">
@@ -84,7 +87,7 @@ export default function LeadManager({ choices, onChoicesChanged }) {
                                 columns={[
                                     { key: 'company', label: 'Company', render: (lead) => <><button className="client-link link-button" type="button" onClick={() => setOpenId(lead.id)}>{lead.company}</button><span className="cell-sub">{[lead.website, [lead.city, lead.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}</span></> },
                                     { key: 'type', label: 'Type', render: (lead) => <>{lead.type || 'No type'}{lead.tier ? ` · Tier ${lead.tier}` : ''}<span className="cell-sub">{[lead.industry, lead.monthly_value && `${formatMoney(lead.monthly_value, 'AUD', 0)} a month`].filter(Boolean).join(' · ')}</span></> },
-                                    { key: 'contact', label: 'Contact', cellClassName: 'cell-break', render: (lead) => <>{lead.email_problem ? <Badge status="error">{lead.email_problem === 'hard' ? 'Needs a new address' : 'Came back once'}</Badge> : null}{lead.contact_name || (lead.email ? null : 'No name')}<span className="cell-sub">{lead.email || (lead.contact_form_url ? <a className="link" href={lead.contact_form_url} target="_blank" rel="noopener noreferrer">Contact form</a> : 'No contact yet')}</span></> },
+                                    { key: 'contact', label: 'Contact', cellClassName: 'cell-break', render: (lead) => <>{lead.email_problem ? <Badge status="error">{lead.email_problem === 'hard' ? 'Needs a new address' : 'Came back once'}</Badge> : null}{lead.email_unconfirmed ? <Badge status="warning">Address not confirmed</Badge> : null}{lead.contact_name || (lead.email ? null : 'No name')}<span className="cell-sub">{lead.email || (lead.contact_form_url ? <a className="link" href={lead.contact_form_url} target="_blank" rel="noopener noreferrer">Contact form</a> : 'No contact yet')}</span></> },
                                     { key: 'semrush', label: 'Search', render: (lead) => (lead.organic_traffic === null && lead.organic_keywords === null && lead.keyword_gap === null ? <span className="table-muted">No figures</span> : <>{lead.organic_traffic === null ? 'Visits unknown' : `${formatNumber(lead.organic_traffic)} visits`}<span className="cell-sub">{[lead.organic_keywords !== null && `${formatNumber(lead.organic_keywords)} keywords`, lead.keyword_gap !== null && `${formatNumber(lead.keyword_gap)} missing`].filter(Boolean).join(' · ')}</span></>) },
                                     { key: 'proposal', label: 'Proposal', render: (lead) => (lead.has_proposal ? <>{lead.proposal_url ? <a className="link" href={lead.proposal_url} target="_blank" rel="noopener noreferrer">Open page</a> : 'Private'}<span className="cell-sub">{formatNumber(lead.views)} {lead.views === 1 ? 'view' : 'views'}</span></> : <span className="table-muted">None</span>) },
                                     { key: 'status', label: 'Status', render: (lead) => <><Badge status={lead.status}>{lead.status_label}</Badge><span className="cell-sub">{formatNumber(lead.messages_count)} {lead.messages_count === 1 ? 'message' : 'messages'}</span></> },
@@ -125,19 +128,20 @@ export default function LeadManager({ choices, onChoicesChanged }) {
                 <FormModal
                     title="Add lead"
                     wide
-                    fields={leadFields({}, choices)}
+                    fields={[checks.reason, ...leadFields({}, choices)]}
+                    before={checks.notice}
                     submitLabel="Add lead"
-                    onClose={() => setModal(null)}
+                    onClose={closeCreate}
                     onSubmit={async (values) => {
-                        const response = await createLead(workspaceSlug, values);
-                        setModal(null);
+                        const response = await checks.guard(() => createLead(workspaceSlug, values));
+                        closeCreate();
                         notify('Lead added.');
                         reload();
                         list.highlight(response.data.id);
                     }}
                 />
             ) : null}
-            {modal === 'import' ? <LeadImportModal choices={choices} onClose={() => setModal(null)} onImported={(message) => { setModal(null); notify(message); reload(); onChoicesChanged(); }} /> : null}
+            {modal === 'import' ? <LeadImportModal choices={choices} onClose={() => setModal(null)} onImported={() => { reload(); onChoicesChanged(); }} /> : null}
         </div>
     );
 }

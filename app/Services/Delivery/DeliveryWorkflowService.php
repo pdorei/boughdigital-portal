@@ -17,6 +17,7 @@ use App\Models\OutboxMessage;
 use App\Models\User;
 use App\Models\WriterProfile;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Clients\ClientReleaseService;
 use App\Services\Clients\TeamLeaderService;
 use App\Services\Content\ContentTypeService;
 use App\Services\Messaging\OutboxService;
@@ -81,6 +82,7 @@ class DeliveryWorkflowService
     public function start(User $user, Article $article, array $data = []): Article
     {
         return DB::transaction(function () use ($user, $article, $data) {
+            $this->lockClient($article->client);
             $article = $this->lock($article);
             abort_unless($this->manages($user, $article), 403);
             if ($article->stage) {
@@ -91,6 +93,8 @@ class DeliveryWorkflowService
             }
             $article->fill(Arr::only($data, ['content_type', 'word_target', 'due_date', 'brief']));
             $this->takeRules($article);
+            // Starting work shows nothing new: the client goes on seeing what they saw, and the rest waits for their Team Leader.
+            $article->visible_to_client = (bool) $article->calendarEntry()->value('visible_to_client');
             $this->move($article, Stage::NotStarted, $user);
             $this->rememberBrief($article, $user);
             // Every piece in delivery has its place in the client's calendar.
@@ -100,6 +104,8 @@ class DeliveryWorkflowService
                     'content_pillar_id' => $article->content_pillar_id, 'assigned_writer_id' => $article->assigned_writer_id, 'status' => ContentCalendarStatus::Planned, 'content_type' => $article->content_type ?? ContentType::Article, 'search_intent' => $article->search_intent, 'due_date' => $article->due_date,
                 ])->forceFill(['source' => 'delivery'])->save();
             }
+            app(ClientReleaseService::class)->requestPlan($article->client, $user, $article->calendarEntry()->pluck('id')->all());
+            $article->refresh();
 
             return $article;
         });
@@ -111,6 +117,7 @@ class DeliveryWorkflowService
         abort_unless($user->hasPermission('delivery.workflow.manage', $client->workspace_id) && $this->reaches($user, $client), 403);
 
         return DB::transaction(function () use ($user, $entry, $data, $client) {
+            $this->lockClient($client);
             $entry = ContentCalendarEntry::query()->lockForUpdate()->findOrFail($entry->id);
             if ($entry->article_id) {
                 throw ValidationException::withMessages(['calendar_entry' => 'That calendar entry already has a piece.']);
@@ -358,6 +365,10 @@ class DeliveryWorkflowService
         $note = trim((string) ($data['note'] ?? '')) ?: null;
 
         $article = DB::transaction(function () use ($user, $article, $action, $data, $from, $to, $note) {
+            $releases = in_array($action, ['send_to_client', 'release'], true);
+            if ($releases) {
+                $this->lockClient($article->client);
+            }
             $article = $this->lock($article);
             $this->explainMissingLeader($user, $article, $action);
             abort_unless($article->stage && $this->mayTake($user, $article, $action), 403);
@@ -399,7 +410,13 @@ class DeliveryWorkflowService
             if (in_array($action, ['client_changes', 'request_revisions'], true)) {
                 $article->comments()->create(['workspace_id' => $article->workspace_id, 'user_id' => $user->id, 'body' => $note, 'from_client' => $isClient]);
             }
+            if ($releases) {
+                app(ClientReleaseService::class)->showPiece($article);
+            }
             $this->move($article, $to, $user, $note);
+            if ($releases) {
+                app(ClientReleaseService::class)->settlePlan($article->client);
+            }
             if ($action === 'submit') {
                 $this->move($article, Stage::AiCheck, null, 'Checking quality');
             }
@@ -558,6 +575,12 @@ class DeliveryWorkflowService
             'send_to_client', 'release', 'client_approve', 'client_changes' => $this->leads($user, $article->client) && $this->manages($user, $article) && $user->hasPermission('delivery.articles.approve', $workspace),
             default => $this->manages($user, $article),
         };
+    }
+
+    /** Always before the piece or its entry, in the same order as a release of the plan. */
+    private function lockClient(Client $client): void
+    {
+        Client::query()->lockForUpdate()->find($client->id);
     }
 
     private function leads(User $user, Client $client): bool

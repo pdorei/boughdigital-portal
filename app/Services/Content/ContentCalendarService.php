@@ -9,6 +9,7 @@ use App\Models\Client;
 use App\Models\ContentCalendarEntry;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Clients\ClientReleaseService;
 use App\Services\Content\Concerns\ChecksContentRelations;
 use App\Services\Delivery\PiecePerformance;
 use App\Support\KeywordList;
@@ -34,12 +35,12 @@ class ContentCalendarService
     /** What the strategy says about a piece, as in the calendars of our clients. */
     public const PLANNING = ['persona', 'funnel_stage', 'business_goal', 'search_volume', 'keyword_difficulty', 'word_target', 'meta_title', 'meta_description', 'schema_markup', 'faq', 'internal_links', 'optimisation_url'];
 
-    private const RELATIONS = ['pillar:id,name,color', 'writer:id,name', 'article:id,client_id,assigned_writer_id,title,status,stage,word_count,brief,expected_volume,published_url,published_at,primary_keyword,secondary_keywords,brief_doc_url,draft_doc_url', 'article.generations'];
+    private const RELATIONS = ['pillar:id,name,color', 'writer:id,name', 'article:id,client_id,assigned_writer_id,title,status,stage,visible_to_client,word_count,brief,expected_volume,published_url,published_at,primary_keyword,secondary_keywords,brief_doc_url,draft_doc_url', 'article.generations'];
 
     /** Where an entry sits in the calendar: its publish date, or its due date until one is chosen. */
     private const ON = 'coalesce(publish_date, due_date)';
 
-    public function __construct(private ActivityLogger $activity, private PiecePerformance $pieces) {}
+    public function __construct(private ActivityLogger $activity, private PiecePerformance $pieces, private ClientReleaseService $releases) {}
 
     public function list(Client $client, User $user, array $filters = []): LengthAwarePaginator
     {
@@ -110,30 +111,66 @@ class ContentCalendarService
     public function create(Client $client, ?User $user, array $data, string $source = 'portal'): ContentCalendarEntry
     {
         $this->authorizeReferences($client, $user, $data);
-        $entry = $client->calendarEntries()->create([
-            ...$this->prepare($client, $data),
-            'workspace_id' => $client->workspace_id,
-            'status' => $data['status'] ?? ContentCalendarStatus::Planned,
-            'content_type' => $data['content_type'] ?? ContentType::Article,
-        ])->setRelation('client', $client);
 
-        $this->log(ActivityEvent::CalendarEntryCreated, $entry, $user, $source, ['status' => $entry->status->value]);
+        return DB::transaction(function () use ($client, $user, $data, $source) {
+            $entry = $client->calendarEntries()->create([
+                ...$this->prepare($client, $data),
+                'workspace_id' => $client->workspace_id,
+                'status' => $data['status'] ?? ContentCalendarStatus::Planned,
+                'content_type' => $data['content_type'] ?? ContentType::Article,
+            ])->setRelation('client', $client);
 
-        return $entry->load(self::RELATIONS);
+            $this->log(ActivityEvent::CalendarEntryCreated, $entry, $user, $source, ['status' => $entry->status->value]);
+
+            return $this->showToClient($entry, $user);
+        });
     }
 
     public function update(ContentCalendarEntry $entry, ?User $user, array $data, string $source = 'portal'): ContentCalendarEntry
     {
         $this->authorizeReferences($entry->client, $user, $data);
-        $entry->fill($this->prepare($entry->client, $data, $entry));
-        $changed = array_keys($entry->getDirty());
-        $entry->save();
 
-        if ($changed !== []) {
-            $this->log(ActivityEvent::CalendarEntryUpdated, $entry, $user, $source, ['fields' => $changed]);
-        }
+        return DB::transaction(function () use ($entry, $user, $data, $source) {
+            // The Team Leader may be releasing the plan at this moment.
+            $client = $entry->client;
+            Client::query()->lockForUpdate()->find($client->id);
+            $this->readVisibility($entry);
+            $entry->fill($this->prepare($client, $data, $entry));
+            $changed = array_keys($entry->getDirty());
+            $leads = $user && $client->team_leader_id === $user->id;
+            // Dates follow by themselves. Other words are something new to show, unless the Team Leader wrote them.
+            $reworded = $entry->isDirty(['title', 'target_keyword']);
+            if ($reworded && ! $leads) {
+                $entry->visible_to_client = false;
+            }
+            $entry->save();
+
+            if ($changed !== []) {
+                $this->log(ActivityEvent::CalendarEntryUpdated, $entry, $user, $source, ['fields' => $changed]);
+            }
+            if ($leads) {
+                $this->releases->settlePlan($client);
+            } elseif ($reworded || array_intersect(['status', 'article_id'], $changed)) {
+                $this->releases->requestPlan($client, $user, [$entry->id]);
+            }
+
+            return $entry->load(self::RELATIONS);
+        });
+    }
+
+    /** Shows a planned entry when the client's Team Leader asks; anyone else only puts it before them. */
+    public function showToClient(ContentCalendarEntry $entry, ?User $user): ContentCalendarEntry
+    {
+        $this->releases->requestPlan($entry->client, $user, [$entry->id]);
+        $this->readVisibility($entry);
 
         return $entry->load(self::RELATIONS);
+    }
+
+    private function readVisibility(ContentCalendarEntry $entry): void
+    {
+        $entry->visible_to_client = (bool) ContentCalendarEntry::query()->whereKey($entry->id)->value('visible_to_client');
+        $entry->syncOriginalAttribute('visible_to_client');
     }
 
     public function delete(ContentCalendarEntry $entry, User $user, string $source = 'portal'): void
@@ -142,6 +179,7 @@ class ContentCalendarService
             $this->log(ActivityEvent::CalendarEntryDeleted, $entry, $user, $source);
 
             $entry->delete();
+            $this->releases->settlePlan($entry->client);
         });
     }
 
